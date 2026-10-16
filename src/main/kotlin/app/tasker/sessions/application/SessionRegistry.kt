@@ -1,0 +1,107 @@
+package app.tasker.sessions.application
+
+import app.tasker.sessions.domain.LaunchSpec
+import app.tasker.sessions.domain.SessionEvent
+import app.tasker.sessions.domain.SessionLifecycle
+import app.tasker.shared.events.EventBus
+import app.tasker.shared.kernel.Clock
+import app.tasker.shared.kernel.TerminalId
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Owns every live session. The single place that talks to the [TerminalRuntime] port.
+ * Also throttles screen snapshots: previews refresh at most 4x/s, the focused terminal ~30x/s.
+ */
+class SessionRegistry(
+    private val runtime: TerminalRuntime,
+    private val events: EventBus,
+    private val clock: Clock,
+    scope: CoroutineScope,
+) {
+    private val sessions = ConcurrentHashMap<TerminalId, SessionHandle>()
+    private val handlesState = MutableStateFlow<Map<TerminalId, SessionHandle>>(emptyMap())
+
+    /** Every live handle; a new map is emitted whenever a session starts, restarts or stops. */
+    val handles: StateFlow<Map<TerminalId, SessionHandle>> = handlesState.asStateFlow()
+
+    @Volatile var focused: TerminalId? = null
+        internal set
+
+    init {
+        scope.launch {
+            while (isActive) {
+                refreshSnapshots()
+                delay(FRAME_MILLIS)
+            }
+        }
+    }
+
+    operator fun get(id: TerminalId): SessionHandle? = sessions[id]
+    fun all(): Collection<SessionHandle> = sessions.values
+
+    internal fun launch(id: TerminalId, spec: LaunchSpec): SessionHandle {
+        terminate(id)
+        val handle = SessionHandle(id, spec)
+        sessions[id] = handle
+        handlesState.value = sessions.toMap()
+        handle.startedAt.set(clock.nowMillis())
+        try {
+            handle.terminal = runtime.start(id, spec, listenerFor(handle))
+            handle.lifecycleState.value = SessionLifecycle.Running
+            events.publish(SessionEvent.SessionStarted(id))
+        } catch (e: Exception) {
+            val reason = e.message ?: e::class.simpleName ?: "unknown error"
+            handle.lifecycleState.value = SessionLifecycle.FailedToStart(reason)
+            events.publish(SessionEvent.SessionFailedToStart(id, reason))
+        }
+        return handle
+    }
+
+    internal fun terminate(id: TerminalId) {
+        sessions.remove(id)?.terminal?.stop()
+        handlesState.value = sessions.toMap()
+        if (focused == id) focused = null
+    }
+
+    internal fun stopAll() = sessions.keys.toList().forEach(::terminate)
+
+    private fun listenerFor(handle: SessionHandle) = object : TerminalListener {
+        override fun onOutput(atMillis: Long) {
+            handle.lastOutputAt.set(atMillis)
+            handle.dirty.set(true)
+        }
+
+        override fun onBell(atMillis: Long) {
+            handle.lastBellAt.set(atMillis)
+        }
+
+        override fun onExit(exitCode: Int) {
+            handle.lifecycleState.value = SessionLifecycle.Exited(exitCode)
+            handle.dirty.set(true)
+            events.publish(SessionEvent.SessionExited(handle.id, exitCode))
+        }
+    }
+
+    private fun refreshSnapshots() {
+        val now = clock.nowMillis()
+        for (handle in sessions.values) {
+            val interval = if (handle.id == focused) FRAME_MILLIS else PREVIEW_MILLIS
+            if (now - handle.lastSnapshotAt < interval || !handle.dirty.getAndSet(false)) continue
+            val terminal = handle.terminal ?: continue
+            handle.screenState.value = terminal.snapshot()
+            handle.lastSnapshotAt = now
+        }
+    }
+
+    private companion object {
+        const val FRAME_MILLIS = 33L
+        const val PREVIEW_MILLIS = 250L
+    }
+}

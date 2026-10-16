@@ -1,0 +1,57 @@
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+
+plugins {
+    kotlin("jvm") version "2.1.21"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.1.21"
+    id("org.jetbrains.compose") version "1.8.2"
+}
+
+group = "app.tasker"
+version = "0.1.0"
+
+repositories {
+    mavenCentral()
+    google()
+    // JetBrains publishes JediTerm (the terminal emulator used by its IDEs) here, not on Maven Central.
+    maven("https://packages.jetbrains.team/maven/p/ij/intellij-dependencies") {
+        content { includeGroup("org.jetbrains.jediterm") }
+    }
+}
+
+dependencies {
+    implementation(compose.desktop.currentOs)
+    implementation(compose.material3)
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
+
+    // Terminals: PTYs (ConPTY on Windows, forkpty on macOS) and the VT emulator used by JetBrains IDEs.
+    implementation("org.jetbrains.pty4j:pty4j:0.13.10-1")
+    implementation("org.jetbrains.jediterm:jediterm-core:3.64")
+    runtimeOnly("org.slf4j:slf4j-nop:2.0.17")
+
+    testImplementation(kotlin("test"))
+}
+
+kotlin {
+    // Build and run on the JetBrains Runtime 21 (the JDK IntelliJ ships). Downloaded automatically if missing.
+    jvmToolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+        vendor = JvmVendorSpec.JETBRAINS
+    }
+}
+
+tasks.test {
+    useJUnitPlatform()
+}
+
+compose.desktop {
+    application {
+        mainClass = "app.tasker.app.MainKt"
+        nativeDistributions {
+            targetFormats(TargetFormat.Dmg, TargetFormat.Msi)
+            packageName = "Tasker"
+            packageVersion = "1.0.0"
+            macOS { bundleID = "app.tasker" }
+            windows { menuGroup = "Tasker"; upgradeUuid = "6c1f6a8e-2b5d-4c55-9a7e-4f0f6c3a9d21" }
+        }
+    }
+}

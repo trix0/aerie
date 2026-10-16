@@ -1,0 +1,46 @@
+package app.tasker.monitoring.domain
+
+/**
+ * A regex that, when it matches near the bottom of the screen, means the program is waiting for an answer.
+ * [linesFromBottom] limits where it may match: a shell prompt must be on the last line, while an agent's
+ * menu can span several. Old prompts that have scrolled up therefore never count.
+ */
+data class PromptRule(val name: String, val pattern: Regex, val linesFromBottom: Int = 1)
+
+/** Tunable detection settings. Profiles let agents like Claude Code get their own prompt rules. */
+data class DetectorProfile(
+    val name: String,
+    val rules: List<PromptRule>,
+    /** Output within this window counts as Working. */
+    val workingWindowMillis: Long = 3_000,
+    /** A prompt must sit still this long before it counts as Needs input. */
+    val promptSettleMillis: Long = 700,
+    /** Typing this recently suppresses Needs input (the user is already answering). */
+    val recentInputMillis: Long = 1_500,
+) {
+    companion object {
+        private fun rule(name: String, regex: String, lines: Int = 1) =
+            PromptRule(name, Regex(regex, RegexOption.IGNORE_CASE), lines)
+
+        val Generic = DetectorProfile(
+            name = "Generic",
+            rules = listOf(
+                rule("yes/no", """[(\[]\s*y(es)?\s*/\s*n(o)?\s*[)\]]"""),
+                rule("do you want", """\bdo you want to\b.*\?"""),
+                rule("are you sure", """\bare you sure\b"""),
+                rule("continue?", """\b(continue|proceed)\s*\?\s*$"""),
+                rule("press enter", """\bpress (enter|return|any key)\b"""),
+                rule("password", """(password|passphrase)[^:\n]*:\s*$"""),
+            ),
+        )
+
+        /** Claude Code permission dialogs show a numbered menu with a selection arrow near the bottom. */
+        val ClaudeCode = Generic.copy(
+            name = "Claude Code",
+            rules = Generic.rules + rule("numbered choice", """^\s*[│|]?\s*[❯>]\s*1\.\s+\S""", lines = 10),
+        )
+
+        fun forCommand(command: String): DetectorProfile =
+            if (command.trim().split(' ').firstOrNull() == "claude") ClaudeCode else Generic
+    }
+}

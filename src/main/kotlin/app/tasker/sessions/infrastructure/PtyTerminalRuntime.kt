@@ -1,0 +1,210 @@
+package app.tasker.sessions.infrastructure
+
+import app.tasker.sessions.application.RunningTerminal
+import app.tasker.sessions.application.TerminalListener
+import app.tasker.sessions.application.TerminalRuntime
+import app.tasker.sessions.domain.LaunchSpec
+import app.tasker.sessions.domain.ScreenLine
+import app.tasker.sessions.domain.ScreenSnapshot
+import app.tasker.sessions.domain.StyledRun
+import app.tasker.sessions.domain.TerminalSize
+import app.tasker.shared.kernel.TerminalId
+import com.jediterm.core.util.TermSize
+import com.jediterm.terminal.RequestOrigin
+import com.jediterm.terminal.TerminalColor
+import com.jediterm.terminal.TerminalDisplay
+import com.jediterm.terminal.TerminalOutputStream
+import com.jediterm.terminal.TextStyle
+import com.jediterm.terminal.emulator.JediEmulator
+import com.jediterm.terminal.model.JediTerminal
+import com.jediterm.terminal.model.StyleState
+import com.jediterm.terminal.model.TerminalLine
+import com.jediterm.terminal.model.TerminalTextBuffer
+import com.pty4j.PtyProcess
+import com.pty4j.PtyProcessBuilder
+import com.pty4j.WinSize
+import java.io.IOException
+import java.io.InputStreamReader
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.concurrent.thread
+
+/** Adapter: real PTYs via pty4j (ConPTY on Windows, forkpty on macOS) and JediTerm's VT emulator, headless. */
+class PtyTerminalRuntime : TerminalRuntime {
+    override fun start(id: TerminalId, spec: LaunchSpec, listener: TerminalListener): RunningTerminal =
+        PtyTerminal(id, spec, listener).also { it.start() }
+}
+
+internal class PtyTerminal(
+    private val id: TerminalId,
+    private val spec: LaunchSpec,
+    private val listener: TerminalListener,
+) : RunningTerminal {
+
+    private val styleState = StyleState()
+    private val textBuffer = TerminalTextBuffer(spec.size.columns, spec.size.rows, styleState)
+
+    @Volatile private var cursorVisible = true
+    @Volatile private var windowTitle = ""
+    private val version = AtomicLong()
+
+    private val display: TerminalDisplay = proxyOf { method, args ->
+        when (method) {
+            "beep" -> listener.onBell(System.currentTimeMillis())
+            "setCursorVisible" -> cursorVisible = args[0] as Boolean
+            "setWindowTitle" -> windowTitle = args[0] as String
+            "getWindowTitle" -> windowTitle
+            else -> null
+        }
+    }
+
+    private val terminal = JediTerminal(display, textBuffer, styleState)
+    private lateinit var process: PtyProcess
+    private val writeLock = Any()
+
+    fun start() {
+        val environment = HashMap(System.getenv()).apply {
+            put("TERM", "xterm-256color")
+            put("COLORTERM", "truecolor")
+            put("TERM_PROGRAM", "Tasker")
+            putAll(spec.environment)
+        }
+        process = PtyProcessBuilder(ShellResolver.shellCommand())
+            .setEnvironment(environment)
+            .setDirectory(ShellResolver.resolveDirectory(spec.workingDirectory))
+            .setInitialColumns(spec.size.columns)
+            .setInitialRows(spec.size.rows)
+            .setUseWinConPty(true)
+            .start()
+
+        // Replies to terminal queries (cursor position, device attributes) go back to the program.
+        terminal.setTerminalOutput(proxyOf<TerminalOutputStream> { method, args ->
+            when (method) {
+                "sendBytes" -> writeBytes(args[0] as ByteArray)
+                "sendString" -> write(args[0] as String)
+                else -> null
+            }
+        })
+
+        thread(name = "tasker-pty-read-${id.value}", isDaemon = true) { readLoop() }
+        thread(name = "tasker-pty-wait-${id.value}", isDaemon = true) {
+            val code = try { process.waitFor() } catch (_: InterruptedException) { -1 }
+            listener.onExit(code)
+        }
+
+        if (spec.command.isNotBlank()) write(spec.command + "\r")
+    }
+
+    private fun readLoop() {
+        val stream = ReaderDataStream(InputStreamReader(process.inputStream, Charsets.UTF_8)) {
+            listener.onOutput(System.currentTimeMillis())
+        }
+        val emulator = JediEmulator(stream, terminal)
+        try {
+            while (emulator.hasNext()) emulator.next()
+        } catch (_: IOException) {
+            // PTY closed: the wait thread reports the exit code.
+        }
+    }
+
+    override fun write(text: String) = writeBytes(text.toByteArray(Charsets.UTF_8))
+
+    private fun writeBytes(bytes: ByteArray) {
+        synchronized(writeLock) {
+            try {
+                process.outputStream.write(bytes)
+                process.outputStream.flush()
+            } catch (_: IOException) {
+                // Process already gone.
+            }
+        }
+    }
+
+    override fun resize(size: TerminalSize) {
+        if (size.columns == textBuffer.width && size.rows == textBuffer.height) return
+        // Once the process has exited, ConPTY's handle is closed and resizing it throws.
+        if (!::process.isInitialized || !process.isAlive) return
+        try {
+            process.winSize = WinSize(size.columns, size.rows)
+            terminal.resize(TermSize(size.columns, size.rows), RequestOrigin.User)
+        } catch (_: Exception) {
+            // The process exited between the check and the call; nothing to resize.
+        }
+    }
+
+    override fun snapshot(): ScreenSnapshot {
+        textBuffer.lock()
+        try {
+            val columns = textBuffer.width
+            val rows = textBuffer.height
+            val lines = (0 until rows).map { toScreenLine(textBuffer.getLine(it)) }
+            return ScreenSnapshot(
+                size = TerminalSize(columns.coerceAtLeast(20), rows.coerceAtLeast(5)),
+                lines = lines,
+                cursorColumn = terminal.cursorX - 1,
+                cursorRow = terminal.cursorY - 1,
+                cursorVisible = cursorVisible,
+                version = version.incrementAndGet(),
+            )
+        } finally {
+            textBuffer.unlock()
+        }
+    }
+
+    override fun stop() {
+        try {
+            if (::process.isInitialized && process.isAlive) process.destroy()
+        } catch (_: Exception) {
+            // Already gone.
+        }
+    }
+
+    private fun toScreenLine(line: TerminalLine): ScreenLine {
+        val runs = ArrayList<StyledRun>()
+        for (entry in line.entries) {
+            val raw = entry.text.toString()
+            val text = buildString(raw.length) {
+                for (c in raw) when (c) {
+                    DOUBLE_WIDTH_FILLER -> Unit
+                    '\u0000' -> append(' ')
+                    else -> append(c)
+                }
+            }
+            if (text.isEmpty()) continue
+            runs += toRun(text, entry.style)
+        }
+        return ScreenLine(runs)
+    }
+
+    private fun toRun(text: String, style: TextStyle): StyledRun {
+        var fg = color(style.foreground, XtermPalette.DEFAULT_FOREGROUND)
+        var bg = color(style.background, XtermPalette.DEFAULT_BACKGROUND)
+        if (style.hasOption(TextStyle.Option.INVERSE)) fg = bg.also { bg = fg }
+        if (style.hasOption(TextStyle.Option.DIM)) fg = dim(fg)
+        if (style.hasOption(TextStyle.Option.HIDDEN)) fg = bg
+        return StyledRun(
+            text = text,
+            foreground = fg,
+            background = bg,
+            bold = style.hasOption(TextStyle.Option.BOLD),
+            italic = style.hasOption(TextStyle.Option.ITALIC),
+            underline = style.hasOption(TextStyle.Option.UNDERLINED),
+        )
+    }
+
+    private fun color(color: TerminalColor?, default: Int): Int = when {
+        color == null -> default
+        color.isIndexed -> XtermPalette.indexed(color.colorIndex)
+        else -> color.toColor().let { XtermPalette.argb(it.red, it.green, it.blue) }
+    }
+
+    private fun dim(argb: Int): Int {
+        val r = (argb shr 16 and 0xFF) * 2 / 3
+        val g = (argb shr 8 and 0xFF) * 2 / 3
+        val b = (argb and 0xFF) * 2 / 3
+        return XtermPalette.argb(r, g, b)
+    }
+
+    private companion object {
+        const val DOUBLE_WIDTH_FILLER = '\uE000' // JediTerm's marker for the 2nd cell of a wide char
+    }
+}

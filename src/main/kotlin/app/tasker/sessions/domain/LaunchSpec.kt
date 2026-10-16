@@ -1,0 +1,21 @@
+package app.tasker.sessions.domain
+
+/** Everything needed to start a terminal session. */
+data class LaunchSpec(
+    /** Command typed into the shell after it starts (e.g. `claude`). Blank = plain shell. */
+    val command: String,
+    val workingDirectory: String,
+    val size: TerminalSize = TerminalSize.PREVIEW,
+    val environment: Map<String, String> = emptyMap(),
+)
+
+data class TerminalSize(val columns: Int, val rows: Int) {
+    init {
+        require(columns >= 20 && rows >= 5) { "Terminal too small: ${columns}x$rows" }
+    }
+
+    companion object {
+        /** Size used while a card is shown on the board. */
+        val PREVIEW = TerminalSize(110, 32)
+    }
+}
