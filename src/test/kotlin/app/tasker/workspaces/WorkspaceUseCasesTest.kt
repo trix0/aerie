@@ -34,6 +34,7 @@ import app.tasker.shared.kernel.WorldPoint
 import app.tasker.workspaces.application.CheckWorkspacesOnLaunch
 import app.tasker.workspaces.application.CloseWorkspace
 import app.tasker.workspaces.application.CreateWorkspace
+import app.tasker.workspaces.application.DeleteBoard
 import app.tasker.workspaces.application.ListBranches
 import app.tasker.workspaces.application.RetryWorkspaceSetup
 import app.tasker.workspaces.application.WorktreeSetup
@@ -146,6 +147,7 @@ class WorkspaceUseCasesTest {
     private val create = CreateWorkspace(store, git, setup)
     private val close = CloseWorkspace(store, git, StopSession(sessions))
     private val retry = RetryWorkspaceSetup(store, setup)
+    private val deleteBoard = DeleteBoard(store, close)
 
     private val plainProject = store.projects.value.activeId
     private val plainBoard = CreateBoard(store)(WorldPoint(0f, 0f), "Scratch")
@@ -268,6 +270,36 @@ class WorkspaceUseCasesTest {
         val result = assertIs<CloseWorkspace.Result.Closed>(close(id))
         assertTrue("tasker/refund-api" in result.warning!!)
         assertNull(store.findWorkspace(id))
+    }
+
+    @Test fun `deleting a board closes its git workspaces, listing their work at risk first`() {
+        val first = created("Refund API")
+        val second = created("Login")
+        git.risk = WorkAtRisk(listOf(" M README.md"))
+        val risks = deleteBoard.workAtRisk(board, shop)
+        assertEquals(listOf(first, second), risks.map { it.workspace.id })
+        assertTrue(risks.all { it.work == git.risk })
+
+        assertEquals(DeleteBoard.Result.Deleted(), deleteBoard(board, shop))
+        assertNull(store.canvasOf(shop)!!.canvas.value.board(board))
+        assertTrue(listOf("remove refund-api", "delete tasker/refund-api", "remove login", "delete tasker/login").all { it in git.calls })
+        assertFalse(File(worktrees, "login").exists())
+    }
+
+    @Test fun `deleting a board stops when a workspace cannot be closed and keeps the board`() {
+        val id = created("Refund API")
+        git.failRemove = "Permission denied"
+        assertEquals(DeleteBoard.Result.Failed("Refund API", "Permission denied"), deleteBoard(board, shop))
+        assertNotNull(store.canvasOf(shop)!!.canvas.value.board(board))
+        assertNotNull(store.findWorkspace(id))
+    }
+
+    @Test fun `deleting a board collects warnings about kept branches`() {
+        created("Refund API")
+        git.failDeleteBranch = "branch is checked out"
+        val result = assertIs<DeleteBoard.Result.Deleted>(deleteBoard(board, shop))
+        assertTrue("tasker/refund-api" in result.warnings.single())
+        assertEquals(DeleteBoard.Result.NotFound, deleteBoard(board, shop))
     }
 
     @Test fun `closing works in a project that is not on screen and for plain workspaces`() {

@@ -9,7 +9,6 @@ import app.tasker.canvas.application.ChangeViewport
 import app.tasker.canvas.application.CreateBoard
 import app.tasker.canvas.application.MoveBoard
 import app.tasker.canvas.application.MoveWorkspace
-import app.tasker.canvas.application.RemoveBoard
 import app.tasker.canvas.application.RenameBoard
 import app.tasker.canvas.application.RenameWorkspace
 import app.tasker.canvas.application.ResizeBoard
@@ -36,6 +35,7 @@ import app.tasker.shared.kernel.Clock
 import app.tasker.workspaces.application.CheckWorkspacesOnLaunch
 import app.tasker.workspaces.application.CloseWorkspace
 import app.tasker.workspaces.application.CreateWorkspace
+import app.tasker.workspaces.application.DeleteBoard
 import app.tasker.workspaces.application.ListBranches
 import app.tasker.workspaces.application.RetryWorkspaceSetup
 import app.tasker.workspaces.application.WorktreeSetup
@@ -69,7 +69,6 @@ class TaskerServices {
     val resizeBoard = ResizeBoard(projects)
     val arrangeBoard = ArrangeBoard(projects)
     val styleItems = StyleBoardItems(projects)
-    val removeBoard = RemoveBoard(projects)
     val moveWorkspace = MoveWorkspace(projects)
     val renameWorkspace = RenameWorkspace(projects)
     val changeViewport = ChangeViewport(projects)
@@ -87,6 +86,7 @@ class TaskerServices {
     private val worktreeSetup = WorktreeSetup(git, scope)
     val createWorkspace = CreateWorkspace(projects, git, worktreeSetup)
     val closeWorkspace = CloseWorkspace(projects, git, stopSession)
+    val deleteBoard = DeleteBoard(projects, closeWorkspace)
     val retryWorkspaceSetup = RetryWorkspaceSetup(projects, worktreeSetup)
     val listBranches = ListBranches(projects, git)
     private val checkWorkspaces = CheckWorkspacesOnLaunch(projects, worktreeSetup)
@@ -111,7 +111,7 @@ class TaskerServices {
     // Automation API (MCP) so Claude can drive the canvas
     val apiSettings = ApiSettings()
     val automation: TaskerAutomation = TaskerAutomation(
-        projects, addProject, switchProject, listBranches, createBoard, renameBoard, removeBoard, arrangeBoard, styleItems,
+        projects, addProject, switchProject, listBranches, createBoard, renameBoard, deleteBoard, arrangeBoard, styleItems,
         createWorkspace, closeWorkspace, retryWorkspaceSetup, moveWorkspace, renameWorkspace, sessions, startSession, sendInput,
         monitor.statuses, clock,
     )

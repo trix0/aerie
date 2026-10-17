@@ -30,6 +30,7 @@ import androidx.compose.ui.input.key.type
 import app.tasker.app.TaskerServices
 import app.tasker.workspaces.application.CloseWorkspace
 import app.tasker.workspaces.application.CreateWorkspace
+import app.tasker.workspaces.application.DeleteBoard
 import app.tasker.monitoring.domain.SessionStatus
 import app.tasker.projects.application.AddProject
 import app.tasker.shared.kernel.BoardId
@@ -37,6 +38,7 @@ import app.tasker.shared.kernel.ProjectId
 import app.tasker.shared.kernel.TerminalId
 import app.tasker.ui.canvas.CanvasScreen
 import app.tasker.ui.canvas.CloseWorkspaceDialog
+import app.tasker.ui.canvas.DeleteBoardDialog
 import app.tasker.ui.canvas.ContextMenu
 import app.tasker.ui.canvas.MenuEntry
 import app.tasker.ui.canvas.NewWorkspaceDialog
@@ -70,6 +72,7 @@ fun TaskerApp(services: TaskerServices) {
     var focused by remember { mutableStateOf<TerminalId?>(null) }
     var addingTo by remember { mutableStateOf<BoardId?>(null) }
     var closing by remember { mutableStateOf<TerminalId?>(null) }
+    var deletingBoard by remember { mutableStateOf<BoardId?>(null) }
     var settingsFor by remember { mutableStateOf<ProjectId?>(null) }
     var sidebarCollapsed by remember { mutableStateOf(false) }
     var showBoard by remember { mutableStateOf<ShowBoard?>(null) }
@@ -135,6 +138,9 @@ fun TaskerApp(services: TaskerServices) {
                             onOpenTerminal = open,
                             onAddWorkspace = { addingTo = it },
                             onCloseWorkspace = { closing = it },
+                            onDeleteBoard = { id ->
+                                if (canvas.board(id)?.workspaces?.isEmpty() == true) services.deleteBoard(id) else deletingBoard = id
+                            },
                             showBoard = showBoard,
                             onBoardShown = { showBoard = null },
                         )
@@ -212,6 +218,27 @@ fun TaskerApp(services: TaskerServices) {
                         }
                     },
                     onCancel = { closing = null },
+                )
+            }
+
+            deletingBoard?.let { canvas.board(it) }?.let { board ->
+                DeleteBoardDialog(
+                    board = board,
+                    loadWorkAtRisk = { services.deleteBoard.workAtRisk(board.id, projects.activeId) },
+                    onDelete = {
+                        deletingBoard = null
+                        if (board.workspaces.any { it.id == focused }) close()
+                        val project = projects.activeId
+                        scope.launch {
+                            notice = when (val result = withContext(Dispatchers.IO) { services.deleteBoard(board.id, project) }) {
+                                is DeleteBoard.Result.Deleted -> result.warnings.joinToString("\n").ifEmpty { null }
+                                DeleteBoard.Result.NotFound -> null
+                                is DeleteBoard.Result.Failed ->
+                                    "Could not close “${result.workspace}”: ${result.reason}. The board was kept with its remaining workspaces."
+                            }
+                        }
+                    },
+                    onCancel = { deletingBoard = null },
                 )
             }
 

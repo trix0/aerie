@@ -122,10 +122,14 @@ class McpTools(private val automation: TaskerAutomation) {
 
         Tool(
             "delete_board",
-            "Delete a board. Plain terminals in it are closed. Refused while it holds workspaces with their own branch: " +
-                "close those first with close_workspace.",
-            listOf(Param("board", "string", "Board id or title", required = true), project),
-        ) { a -> automation.deleteBoard(a.string("board"), a.project) },
+            "Delete a board and close its workspaces (worktrees and branches deleted, plain terminals stopped). Refused when " +
+                "that would lose work in any of them (like close_workspace); the refusal lists it. Pass discard_work: true to delete anyway.",
+            listOf(
+                Param("board", "string", "Board id or title", required = true),
+                Param("discard_work", "boolean", "Delete even if work would be lost (default false)"),
+                project,
+            ),
+        ) { a -> automation.deleteBoard(a.string("board"), a.bool("discard_work") ?: false, a.project) },
 
         Tool(
             "arrange_board",

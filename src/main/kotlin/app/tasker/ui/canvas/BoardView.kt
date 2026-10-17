@@ -170,7 +170,8 @@ fun BoardView(
             PillButton(if (auto) "Auto-arrange ✓" else "Auto-arrange", { current.onToggleAutoArrange() }, if (auto) TaskerColors.accent else TaskerColors.textMuted)
             PillButton("+ Terminal", { current.onAddWorkspace() })
             CloseButton(if (confirmDelete) "Delete board?" else null) {
-                if (confirmDelete) current.onDelete() else confirmDelete = true
+                // A board with workspaces asks in a dialog instead.
+                if (confirmDelete || board.workspaces.isNotEmpty()) current.onDelete() else confirmDelete = true
             }
         }
 

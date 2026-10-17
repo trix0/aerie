@@ -80,6 +80,7 @@ fun CanvasScreen(
     onOpenTerminal: (TerminalId) -> Unit,
     onAddWorkspace: (BoardId) -> Unit,
     onCloseWorkspace: (TerminalId) -> Unit,
+    onDeleteBoard: (BoardId) -> Unit,
     showBoard: ShowBoard?,
     onBoardShown: () -> Unit,
 ) {
@@ -177,7 +178,7 @@ fun CanvasScreen(
                             onGestureEnd = { guides = emptyList() },
                             onFront = { services.moveBoard.bringToFront(board.id) },
                             onRename = { services.renameBoard(board.id, it); newBoardId = null },
-                            onDelete = { services.removeBoard(board.id) },
+                            onDelete = { onDeleteBoard(board.id) },
                             onAddWorkspace = { onAddWorkspace(board.id) },
                             onToggleAutoArrange = { services.arrangeBoard.setAutoArrange(board.id, board.layout != BoardLayout.Grid) },
                             onContextMenu = { menu = menuAt(lastPress, viewport, density, board = board.id) },
@@ -264,7 +265,7 @@ fun CanvasScreen(
         }
 
         menu?.let { m ->
-            ContextMenu(m.screen, menuEntries(m, canvas, services, onAddWorkspace, onCloseWorkspace, onOpenTerminal) { newBoardId = it }) { menu = null }
+            ContextMenu(m.screen, menuEntries(m, canvas, services, onAddWorkspace, onCloseWorkspace, onDeleteBoard, onOpenTerminal) { newBoardId = it }) { menu = null }
         }
     }
 }
@@ -275,6 +276,7 @@ private fun menuEntries(
     services: TaskerServices,
     onAddWorkspace: (BoardId) -> Unit,
     onCloseWorkspace: (TerminalId) -> Unit,
+    onDeleteBoard: (BoardId) -> Unit,
     onOpenTerminal: (TerminalId) -> Unit,
     onNewBoard: (BoardId) -> Unit,
 ): List<MenuEntry> {
@@ -308,7 +310,7 @@ private fun menuEntries(
         MenuEntry.Colors("Board colour", board.tint) { services.styleItems.tintBoard(board.id, it) },
         MenuEntry.Divider,
         MenuEntry.Item("New board here") { onNewBoard(services.createBoard(m.world)) },
-        MenuEntry.Item("Delete board", danger = true) { services.removeBoard(board.id) },
+        MenuEntry.Item(if (board.workspaces.isEmpty()) "Delete board" else "Delete board…", danger = true) { onDeleteBoard(board.id) },
     )
 }
 

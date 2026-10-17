@@ -4,7 +4,6 @@ import app.tasker.canvas.application.ArrangeBoard
 import app.tasker.canvas.application.CanvasStore
 import app.tasker.canvas.application.CreateBoard
 import app.tasker.canvas.application.MoveWorkspace
-import app.tasker.canvas.application.RemoveBoard
 import app.tasker.canvas.application.RenameBoard
 import app.tasker.canvas.application.RenameWorkspace
 import app.tasker.canvas.application.StyleBoardItems
@@ -14,6 +13,7 @@ import app.tasker.canvas.domain.BoardLayout
 import app.tasker.canvas.domain.Workspace
 import app.tasker.canvas.domain.WorkspaceSetup
 import app.tasker.git.application.GitException
+import app.tasker.git.domain.WorkAtRisk
 import app.tasker.monitoring.domain.SessionStatus
 import app.tasker.monitoring.domain.StatusInfo
 import app.tasker.monitoring.domain.StatusSummary
@@ -29,6 +29,7 @@ import app.tasker.shared.kernel.TerminalId
 import app.tasker.shared.kernel.WorldPoint
 import app.tasker.workspaces.application.CloseWorkspace
 import app.tasker.workspaces.application.CreateWorkspace
+import app.tasker.workspaces.application.DeleteBoard
 import app.tasker.workspaces.application.ListBranches
 import app.tasker.workspaces.application.RetryWorkspaceSetup
 import kotlinx.coroutines.flow.StateFlow
@@ -49,7 +50,7 @@ class TaskerAutomation(
     private val listBranches: ListBranches,
     private val createBoard: CreateBoard,
     private val renameBoard: RenameBoard,
-    private val removeBoard: RemoveBoard,
+    private val deleteBoard: DeleteBoard,
     private val arrangeBoard: ArrangeBoard,
     private val styleItems: StyleBoardItems,
     private val createWorkspace: CreateWorkspace,
@@ -127,16 +128,33 @@ class TaskerAutomation(
         return boardView(store(project).canvas.value.board(board.id)!!)
     }
 
-    fun deleteBoard(boardRef: String, projectRef: String?): Map<String, Any?> {
+    /** Deletes a board and closes its workspaces. Refuses while that would lose work, unless [discardWork]. */
+    fun deleteBoard(boardRef: String, discardWork: Boolean, projectRef: String?): Map<String, Any?> {
         val (project, board) = resolveBoard(boardRef, projectRef)
-        if (board.workspaces.any { it.code != null }) {
-            throw AutomationException(
-                "'${board.title}' holds workspaces with their own branches. Close them first with close_workspace " +
-                    "(it checks for unsaved work), then delete the board.",
-            )
+        if (!discardWork) {
+            val atRisk = deleteBoard.workAtRisk(board.id, project.id).filter { it.work?.isEmpty != true }
+            if (atRisk.isNotEmpty()) {
+                throw AutomationException(
+                    "Deleting '${board.title}' would delete work that exists nowhere else. Ask the workspaces' agents to " +
+                        "commit and push or merge it first, or pass discard_work: true.\n" +
+                        atRisk.joinToString("\n") { risk ->
+                            val work = risk.work
+                            "'${risk.workspace.title}':\n" +
+                                if (work == null) "Could not check for unsaved work (${risk.error}).\n" else workAtRiskText(work, risk.workspace.code!!.branch)
+                        },
+                )
+            }
         }
-        removeBoard.invoke(board.id, project.id)
-        return mapOf("deleted" to board.title, "closedWorkspaces" to board.workspaces.map { it.title })
+        return when (val result = deleteBoard.invoke(board.id, project.id)) {
+            is DeleteBoard.Result.Deleted -> mapOf(
+                "deleted" to board.title,
+                "closedWorkspaces" to board.workspaces.map { it.title },
+                "warnings" to result.warnings.ifEmpty { null },
+            )
+            DeleteBoard.Result.NotFound -> throw AutomationException("'${board.title}' no longer exists.")
+            is DeleteBoard.Result.Failed ->
+                throw AutomationException("Could not close '${result.workspace}': ${result.reason}. The board was kept with its remaining workspaces.")
+        }
     }
 
     fun arrangeBoard(boardRef: String, autoArrange: Boolean?, projectRef: String?): Map<String, Any?> {
@@ -203,8 +221,7 @@ class TaskerAutomation(
                 throw AutomationException(
                     "Closing '${workspace.title}' would delete work that exists nowhere else. Commit and push or merge it first, " +
                         "or pass discard_work: true.\n" +
-                        (if (risk.uncommittedFiles.isEmpty()) "" else "Uncommitted files:\n" + risk.uncommittedFiles.joinToString("\n") + "\n") +
-                        (if (risk.unsavedCommits.isEmpty()) "" else "Commits only on ${code.branch}:\n" + risk.unsavedCommits.joinToString("\n")),
+                        workAtRiskText(risk, code.branch),
                 )
             }
         }
@@ -214,6 +231,10 @@ class TaskerAutomation(
             is CloseWorkspace.Result.Failed -> throw AutomationException("Could not close '${workspace.title}': ${result.reason}")
         }
     }
+
+    private fun workAtRiskText(risk: WorkAtRisk, branch: String): String =
+        (if (risk.uncommittedFiles.isEmpty()) "" else "Uncommitted files:\n" + risk.uncommittedFiles.joinToString("\n") + "\n") +
+            (if (risk.unsavedCommits.isEmpty()) "" else "Commits only on $branch:\n" + risk.unsavedCommits.joinToString("\n") + "\n")
 
     /** Creates a failed or missing workspace's worktree again; its terminal starts once it is ready. */
     fun retryWorkspaceSetup(workspaceRef: String, projectRef: String?): Map<String, Any?> {

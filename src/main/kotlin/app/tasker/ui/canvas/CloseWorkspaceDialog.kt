@@ -77,7 +77,7 @@ fun CloseWorkspaceDialog(workspace: Workspace, loadWorkAtRisk: () -> WorkAtRisk,
 }
 
 @Composable
-private fun WorkAtRiskList(risk: WorkAtRisk) {
+internal fun WorkAtRiskList(risk: WorkAtRisk, showHint: Boolean = true) {
     Text("⚠ This work would be lost:", color = TaskerColors.error, fontSize = 13.sp)
     Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (risk.uncommittedFiles.isNotEmpty()) {
@@ -90,5 +90,7 @@ private fun WorkAtRiskList(risk: WorkAtRisk) {
             risk.unsavedCommits.forEach { Text(it, color = TaskerColors.textMuted, fontSize = 12.sp, fontFamily = FontFamily.Monospace) }
         }
     }
-    Text("To keep it, ask the agent in the workspace to commit and push (or open a pull request) first.", color = TaskerColors.textMuted, fontSize = 12.sp)
+    if (showHint) Text(KEEP_WORK_HINT, color = TaskerColors.textMuted, fontSize = 12.sp)
 }
+
+internal const val KEEP_WORK_HINT = "To keep it, ask the agent in the workspace to commit and push (or open a pull request) first."
