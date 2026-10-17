@@ -96,9 +96,9 @@ class TaskerServices {
         restoreSessions()
     }
 
-    /** On launch, every saved workspace gets its session (and command) started again. */
+    /** On launch, every saved workspace whose code is in place gets its session (and command) started again. */
     private fun restoreSessions() {
-        canvasStore.canvas.value.allWorkspaces.forEach { startSession(it.id, it.config.command, it.config.workingDirectory, it.config.environment) }
+        canvasStore.canvas.value.allWorkspaces.filter { it.canRun }.forEach { startSession(it.id, it.config.command, it.config.workingDirectory, it.config.environment) }
     }
 
     fun shutdown() {

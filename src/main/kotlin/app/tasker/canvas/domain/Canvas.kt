@@ -13,7 +13,10 @@ data class TerminalConfig(
     val environment: Map<String, String> = emptyMap(),
 )
 
-/** A terminal tile. [position] is relative to its board's top-left corner. */
+/**
+ * One task: exactly one terminal, optionally in its own git worktree ([code]). [position] is relative to its
+ * board's top-left corner. A workspace and its terminal session share the id.
+ */
 data class Workspace(
     val id: TerminalId,
     val title: String,
@@ -23,9 +26,15 @@ data class Workspace(
     val tint: Tint? = null,
     /** Collapsed workspaces show only their title bar, like a closed folder. */
     val collapsed: Boolean = false,
+    /** Null for a plain workspace that runs in a folder without its own worktree. */
+    val code: WorkspaceCode? = null,
+    val setup: WorkspaceSetup = WorkspaceSetup.Ready,
 ) {
     /** The size the workspace takes on the canvas right now. */
     val displaySize: WorldSize get() = if (collapsed) WorldSize(size.width, COLLAPSED_HEIGHT) else size
+
+    /** Whether its terminal may be started (the code is in place). */
+    val canRun: Boolean get() = setup == WorkspaceSetup.Ready
 
     companion object {
         const val COLLAPSED_HEIGHT = 36f
@@ -251,6 +260,28 @@ data class Canvas(val boards: List<Board> = emptyList(), val viewport: Viewport 
     /** Collapses a workspace to its title bar or opens it again; grid boards re-tidy so the space is reclaimed. */
     fun setWorkspaceCollapsed(id: TerminalId, collapsed: Boolean): CanvasChange = updateWorkspace(id) { it.copy(collapsed = collapsed) }
 
+    /** The worktree is in place (created, or recreated after going missing): the terminal may start. */
+    fun markWorkspaceReady(id: TerminalId): CanvasChange {
+        val (_, workspace) = findWorkspace(id) ?: return CanvasChange.none(this)
+        if (workspace.setup != WorkspaceSetup.Preparing && workspace.setup != WorkspaceSetup.Missing) return CanvasChange.none(this)
+        val change = updateWorkspace(id) { it.copy(setup = WorkspaceSetup.Ready) }
+        return change.copy(events = listOf(CanvasEvent.WorkspaceReady(change.canvas.findWorkspace(id)!!.second)))
+    }
+
+    /** Creating the worktree did not work; the workspace stays so the user sees why. */
+    fun markWorkspaceFailed(id: TerminalId, reason: String): CanvasChange {
+        val (_, workspace) = findWorkspace(id) ?: return CanvasChange.none(this)
+        if (workspace.setup != WorkspaceSetup.Preparing) return CanvasChange.none(this)
+        return updateWorkspace(id) { it.copy(setup = WorkspaceSetup.Failed(reason.trim().ifEmpty { "Unknown error" })) }
+    }
+
+    /** The worktree folder of a ready workspace has disappeared. Plain workspaces are never missing. */
+    fun markWorkspaceMissing(id: TerminalId): CanvasChange {
+        val (_, workspace) = findWorkspace(id) ?: return CanvasChange.none(this)
+        if (workspace.code == null || workspace.setup != WorkspaceSetup.Ready) return CanvasChange.none(this)
+        return updateWorkspace(id) { it.copy(setup = WorkspaceSetup.Missing) }
+    }
+
     private fun updateWorkspace(id: TerminalId, transform: (Workspace) -> Workspace): CanvasChange {
         val (board, workspace) = findWorkspace(id) ?: return CanvasChange.none(this)
         val updated = board.copy(workspaces = board.workspaces.map { if (it.id == workspace.id) transform(it) else it })
@@ -287,16 +318,30 @@ data class Canvas(val boards: List<Board> = emptyList(), val viewport: Viewport 
         return if (boards.last() == board) this else copy(boards = boards - board + board)
     }
 
+    /**
+     * Adds a workspace to a board. With [code] it starts out [WorkspaceSetup.Preparing] and its terminal runs in
+     * the worktree once [markWorkspaceReady] is called; without, it is ready at once.
+     */
     fun addWorkspace(
         boardId: BoardId,
         id: TerminalId,
         title: String,
         config: TerminalConfig,
         size: WorldSize = DEFAULT_CARD_SIZE,
+        code: WorkspaceCode? = null,
     ): CanvasChange {
         val board = board(boardId) ?: return CanvasChange.none(this)
         require(findWorkspace(id) == null) { "Terminal $id already on the board" }
-        val workspace = Workspace(id, cleanTitle(title, "Terminal"), board.nextWorkspaceSlot(size), size, config)
+        val workspace = Workspace(
+            id = id,
+            title = cleanTitle(title, "Terminal"),
+            position = board.nextWorkspaceSlot(size),
+            size = size,
+            // A workspace with its own worktree always runs there.
+            config = code?.let { config.copy(workingDirectory = it.worktreePath) } ?: config,
+            code = code,
+            setup = if (code == null) WorkspaceSetup.Ready else WorkspaceSetup.Preparing,
+        )
         // Grow the board if the new workspace does not fit.
         val grown = board.copy(
             workspaces = board.workspaces + workspace,

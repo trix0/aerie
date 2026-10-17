@@ -5,6 +5,8 @@ import app.tasker.canvas.domain.Board
 import app.tasker.canvas.domain.BoardLayout
 import app.tasker.canvas.domain.Canvas
 import app.tasker.canvas.domain.Workspace
+import app.tasker.canvas.domain.WorkspaceCode
+import app.tasker.canvas.domain.WorkspaceSetup
 import app.tasker.canvas.domain.TerminalConfig
 import app.tasker.canvas.domain.Tint
 import app.tasker.canvas.domain.Viewport
@@ -61,6 +63,9 @@ class JsonCanvasRepository(private val file: File = defaultFile()) : CanvasRepos
                         "env" to c.config.environment,
                         "tint" to c.tint?.name,
                         "collapsed" to c.collapsed,
+                        "code" to c.code?.let { code(it) },
+                        "setup" to setupName(c.setup),
+                        "setupError" to (c.setup as? WorkspaceSetup.Failed)?.reason,
                     )
                 },
             )
@@ -96,11 +101,33 @@ class JsonCanvasRepository(private val file: File = defaultFile()) : CanvasRepos
                             ),
                             tint = Tint.entries.firstOrNull { it.name == c["tint"] },
                             collapsed = c["collapsed"] as? Boolean ?: false,
+                            code = (c["code"] as? Map<*, *>)?.let { codeOf(it) },
+                            setup = setupOf(c["setup"] as? String, c["setupError"] as? String),
                         )
                     },
                 )
             },
         )
+    }
+
+    private fun code(c: WorkspaceCode) =
+        mapOf("repo" to c.repoPath, "branch" to c.branch, "base" to c.baseBranch, "worktree" to c.worktreePath)
+
+    private fun codeOf(m: Map<*, *>) =
+        WorkspaceCode(m["repo"] as String, m["branch"] as String, m["base"] as String, m["worktree"] as String)
+
+    private fun setupName(s: WorkspaceSetup) = when (s) {
+        WorkspaceSetup.Preparing -> "preparing"
+        WorkspaceSetup.Ready -> "ready"
+        WorkspaceSetup.Missing -> "missing"
+        is WorkspaceSetup.Failed -> "failed"
+    }
+
+    private fun setupOf(name: String?, error: String?): WorkspaceSetup = when (name) {
+        "preparing" -> WorkspaceSetup.Preparing
+        "missing" -> WorkspaceSetup.Missing
+        "failed" -> WorkspaceSetup.Failed(error ?: "Unknown error")
+        else -> WorkspaceSetup.Ready
     }
 
     private fun rect(r: WorldRect) = mapOf("x" to r.x, "y" to r.y, "w" to r.width, "h" to r.height)

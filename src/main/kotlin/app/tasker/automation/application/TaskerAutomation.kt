@@ -14,6 +14,7 @@ import app.tasker.canvas.domain.Tint
 import app.tasker.canvas.domain.Board
 import app.tasker.canvas.domain.BoardLayout
 import app.tasker.canvas.domain.Workspace
+import app.tasker.canvas.domain.WorkspaceSetup
 import app.tasker.monitoring.domain.SessionStatus
 import app.tasker.monitoring.domain.StatusInfo
 import app.tasker.sessions.application.SendInput
@@ -184,6 +185,7 @@ class TaskerAutomation(
 
     fun restartTerminal(terminalRef: String): Map<String, Any?> {
         val (_, workspace) = resolveWorkspace(terminalRef)
+        if (!workspace.canRun) throw AutomationException("'${workspace.title}' cannot start yet: its worktree is ${setupName(workspace.setup)}.")
         startSession(workspace.id, workspace.config.command, workspace.config.workingDirectory, workspace.config.environment)
         return terminalView(workspace)
     }
@@ -257,7 +259,17 @@ class TaskerAutomation(
             "workingDirectory" to workspace.config.workingDirectory,
             "color" to workspace.tint?.name?.lowercase(),
             "collapsed" to workspace.collapsed,
+            "branch" to workspace.code?.branch,
+            "baseBranch" to workspace.code?.baseBranch,
+            "setup" to setupName(workspace.setup),
         )
+    }
+
+    private fun setupName(setup: WorkspaceSetup): String = when (setup) {
+        WorkspaceSetup.Preparing -> "preparing"
+        WorkspaceSetup.Ready -> "ready"
+        WorkspaceSetup.Missing -> "missing"
+        is WorkspaceSetup.Failed -> "failed (${setup.reason})"
     }
 
     private fun requireRunning(workspace: Workspace) {

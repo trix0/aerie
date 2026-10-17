@@ -1,14 +1,15 @@
 package app.tasker.sessions.application
 
 import app.tasker.canvas.domain.CanvasEvent
+import app.tasker.canvas.domain.Workspace
 import app.tasker.shared.events.EventBus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
 /**
- * Policy: keep sessions in step with the canvas. A new workspace starts a process; a removed workspace or
- * board stops it. Moving a workspace between boards deliberately does nothing here.
+ * Policy: keep sessions in step with the canvas. A workspace starts a process once its code is ready; removing
+ * the workspace or its board stops it. Moving a workspace between boards deliberately does nothing here.
  */
 class SessionsReactToCanvas(
     private val events: EventBus,
@@ -18,11 +19,15 @@ class SessionsReactToCanvas(
     fun attach(scope: CoroutineScope) = scope.launch(start = CoroutineStart.UNDISPATCHED) {
         events.stream.collect { event ->
             when (event) {
-                is CanvasEvent.WorkspaceAdded -> event.workspace.config.let { start(event.workspace.id, it.command, it.workingDirectory, it.environment) }
+                is CanvasEvent.WorkspaceAdded -> if (event.workspace.canRun) startTerminal(event.workspace)
+                is CanvasEvent.WorkspaceReady -> startTerminal(event.workspace)
                 is CanvasEvent.WorkspaceRemoved -> stop(event.terminalId)
                 is CanvasEvent.BoardRemoved -> event.removedTerminals.forEach { stop(it) }
                 else -> Unit
             }
         }
     }
+
+    private fun startTerminal(workspace: Workspace) =
+        workspace.config.let { start(workspace.id, it.command, it.workingDirectory, it.environment) }
 }
