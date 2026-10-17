@@ -291,7 +291,7 @@ private fun menuEntries(
     }
     val auto = board.layout == BoardLayout.Grid
     return listOf(
-        MenuEntry.Item("Add terminal") { onAddWorkspace(board.id) },
+        MenuEntry.Item("Add workspace") { onAddWorkspace(board.id) },
         MenuEntry.Item("Arrange terminals now") { services.arrangeBoard.now(board.id) },
         MenuEntry.Item(if (auto) "Turn auto-arrange off" else "Turn auto-arrange on") { services.arrangeBoard.setAutoArrange(board.id, !auto) },
         MenuEntry.Colors("Board colour", board.tint) { services.styleItems.tintBoard(board.id, it) },

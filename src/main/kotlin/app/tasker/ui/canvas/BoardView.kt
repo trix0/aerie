@@ -174,7 +174,7 @@ fun BoardView(
         }
 
         if (board.workspaces.isEmpty()) {
-            Box(Modifier.align(Alignment.Center)) { PillButton("+ Add a terminal", { current.onAddWorkspace() }) }
+            Box(Modifier.align(Alignment.Center)) { PillButton("+ Add a workspace", { current.onAddWorkspace() }) }
         }
 
         board.workspaces.forEach { workspace ->

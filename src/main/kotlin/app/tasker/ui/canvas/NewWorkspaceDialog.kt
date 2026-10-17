@@ -1,17 +1,10 @@
 package app.tasker.ui.canvas
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -20,76 +13,84 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.tasker.canvas.domain.Board
+import app.tasker.git.domain.WorkspaceNaming
 import app.tasker.projects.domain.Project
+import app.tasker.ui.common.BranchPicker
+import app.tasker.ui.common.DialogFrame
 import app.tasker.ui.common.TaskerColors
+import app.tasker.workspaces.application.CreateWorkspace
+import app.tasker.workspaces.application.ListBranches
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
- * Asks for a title, command and folder for a new terminal, with one-click presets. The folder starts in the
- * project's repository (if it has one), else the board's default folder.
+ * Asks for a title and command for a new workspace, with one-click presets. In a git project it also asks which
+ * branch to start from and what to call the new branch (made from the title until edited); in a plain project
+ * it asks for the folder instead.
  */
 @Composable
-fun NewWorkspaceDialog(board: Board, project: Project, onCreate: (title: String, command: String, cwd: String) -> Unit, onCancel: () -> Unit) {
+fun NewWorkspaceDialog(
+    board: Board,
+    project: Project,
+    loadBranches: () -> ListBranches.Result,
+    onCreate: (CreateWorkspace.Input) -> Unit,
+    onCancel: () -> Unit,
+) {
     var title by remember { mutableStateOf("") }
     var command by remember { mutableStateOf(board.defaultCommand.ifBlank { project.defaultCommand }) }
-    var cwd by remember { mutableStateOf(project.repoPath ?: board.defaultWorkingDirectory) }
+    var cwd by remember { mutableStateOf(board.defaultWorkingDirectory) }
+    var base by remember { mutableStateOf<String?>(null) }
+    var name by remember { mutableStateOf<String?>(null) } // null: follow the title
+    val branches by produceState<ListBranches.Result?>(null) { value = withContext(Dispatchers.IO) { loadBranches() } }
+    LaunchedEffect(branches) { (branches as? ListBranches.Result.Branches)?.let { if (base == null) base = it.default } }
+    val git = project.repoPath != null
     val focus = remember { FocusRequester() }
+
+    fun shownTitle() = title.ifBlank { command.ifBlank { "Shell" }.substringBefore(' ') }
     val submit = {
-        val name = title.ifBlank { command.ifBlank { "Shell" }.substringBefore(' ') }
-        onCreate(name, command, cwd)
+        onCreate(CreateWorkspace.Input(board.id, shownTitle(), command, baseBranch = base, name = name, workingDirectory = cwd))
     }
 
-    Box(
-        Modifier.fillMaxSize().background(Color(0x99000000)).pointerInput(Unit) { detectTapGestures { onCancel() } },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            Modifier
-                .width(460.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(TaskerColors.workspace)
-                .pointerInput(Unit) { detectTapGestures { } } // clicks inside don't close
-                .onPreviewKeyEvent {
-                    when {
-                        it.type == KeyEventType.KeyDown && it.key == Key.Enter -> { submit(); true }
-                        it.type == KeyEventType.KeyDown && it.key == Key.Escape -> { onCancel(); true }
-                        else -> false
-                    }
-                }
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text("New terminal in “${board.title}”", color = TaskerColors.text)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PillButton("Shell", { command = ""; if (title.isBlank()) title = "Shell" })
-                PillButton("Claude Code", { command = "claude"; if (title.isBlank()) title = "Claude" })
+    DialogFrame(if (git) "New workspace in “${board.title}”" else "New terminal in “${board.title}”", onCancel, submit) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillButton("Shell", { command = ""; if (title.isBlank()) title = "Shell" })
+            PillButton("Claude Code", { command = "claude"; if (title.isBlank()) title = "Claude" })
+        }
+        OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text("Title") }, singleLine = true)
+        OutlinedTextField(
+            command, { command = it }, Modifier.fillMaxWidth(),
+            label = { Text("Command to run (empty = plain shell)") }, singleLine = true,
+        )
+        if (git) {
+            when (val result = branches) {
+                null -> Text("Reading branches…", color = TaskerColors.textMuted, fontSize = 12.sp)
+                is ListBranches.Result.Branches ->
+                    BranchPicker("Start from branch", result.branches, base, "No branches yet (make a first commit)") { base = it }
+                is ListBranches.Result.Failed -> Text("Could not read branches: ${result.reason}", color = TaskerColors.error, fontSize = 12.sp)
+                else -> {}
             }
-            OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text("Title") }, singleLine = true)
             OutlinedTextField(
-                command, { command = it }, Modifier.fillMaxWidth(),
-                label = { Text("Command to run (empty = plain shell)") }, singleLine = true,
+                name ?: WorkspaceNaming.slug(shownTitle()), { name = it }, Modifier.fillMaxWidth(),
+                label = { Text("New branch") }, singleLine = true,
+                prefix = { Text(WorkspaceNaming.BRANCH_PREFIX, color = TaskerColors.textMuted) },
+                supportingText = { Text("Its own folder next to the repository; a number is added if the name is taken.") },
             )
+        } else {
             OutlinedTextField(cwd, { cwd = it }, Modifier.fillMaxWidth(), label = { Text("Working directory") }, singleLine = true)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onCancel) { Text("Cancel") }
-                Spacer(Modifier.width(8.dp))
-                Button(onClick = submit) { Text("Create") }
-            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onCancel) { Text("Cancel") }
+            Spacer(Modifier.width(8.dp))
+            Button(onClick = submit) { Text("Create") }
         }
     }
     LaunchedEffect(Unit) { focus.requestFocus() }

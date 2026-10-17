@@ -34,6 +34,7 @@ import app.tasker.shared.kernel.WorldPoint
 import app.tasker.workspaces.application.CheckWorkspacesOnLaunch
 import app.tasker.workspaces.application.CloseWorkspace
 import app.tasker.workspaces.application.CreateWorkspace
+import app.tasker.workspaces.application.ListBranches
 import app.tasker.workspaces.application.RetryWorkspaceSetup
 import app.tasker.workspaces.application.WorktreeSetup
 import kotlinx.coroutines.CoroutineScope
@@ -283,5 +284,16 @@ class WorkspaceUseCasesTest {
         assertEquals(mapOf(gone to WorkspaceSetup.Missing, interrupted to WorkspaceSetup.Preparing), seenWhenStarting)
         assertEquals(WorkspaceSetup.Missing, workspace(gone).setup)
         assertEquals(WorkspaceSetup.Ready, workspace(interrupted).setup)
+    }
+
+    @Test fun `branches to start from default to the project's base branch`() {
+        git.branches += "develop"
+        val listed = assertIs<ListBranches.Result.Branches>(ListBranches(store, git)(shop))
+        assertEquals(setOf("trunk", "develop"), listed.branches.toSet())
+        assertEquals("trunk", listed.default)
+
+        UpdateProjectSettings(store)(shop, baseBranch = "develop")
+        assertEquals("develop", assertIs<ListBranches.Result.Branches>(ListBranches(store, git)(shop)).default)
+        assertEquals(ListBranches.Result.PlainProject, ListBranches(store, git)(plainProject))
     }
 }

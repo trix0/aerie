@@ -28,7 +28,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import app.tasker.app.TaskerServices
-import app.tasker.canvas.application.AddWorkspace
+import app.tasker.workspaces.application.CreateWorkspace
 import app.tasker.monitoring.domain.SessionStatus
 import app.tasker.projects.application.AddProject
 import app.tasker.shared.kernel.BoardId
@@ -152,9 +152,17 @@ fun TaskerApp(services: TaskerServices) {
                 NewWorkspaceDialog(
                     board = board,
                     project = projects.active,
-                    onCreate = { title, command, cwd ->
-                        services.addWorkspace(AddWorkspace.Input(board.id, title, command, cwd))
+                    loadBranches = { services.listBranches(projects.activeId) },
+                    onCreate = { input ->
                         addingTo = null
+                        scope.launch {
+                            notice = when (val result = withContext(Dispatchers.IO) { services.createWorkspace(input) }) {
+                                is CreateWorkspace.Result.Created -> null
+                                CreateWorkspace.Result.BoardNotFound -> "That board no longer exists."
+                                CreateWorkspace.Result.NoBaseBranch -> "The repository has no branch to start from yet. Make a first commit."
+                                is CreateWorkspace.Result.Failed -> "Could not create the workspace: ${result.reason}"
+                            }
+                        }
                     },
                     onCancel = { addingTo = null },
                 )

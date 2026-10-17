@@ -38,6 +38,7 @@ import app.tasker.shared.kernel.Clock
 import app.tasker.workspaces.application.CheckWorkspacesOnLaunch
 import app.tasker.workspaces.application.CloseWorkspace
 import app.tasker.workspaces.application.CreateWorkspace
+import app.tasker.workspaces.application.ListBranches
 import app.tasker.workspaces.application.RetryWorkspaceSetup
 import app.tasker.workspaces.application.WorktreeSetup
 import kotlinx.coroutines.CoroutineScope
@@ -91,6 +92,7 @@ class TaskerServices {
     val createWorkspace = CreateWorkspace(projects, git, worktreeSetup)
     val closeWorkspace = CloseWorkspace(projects, git, stopSession)
     val retryWorkspaceSetup = RetryWorkspaceSetup(projects, worktreeSetup)
+    val listBranches = ListBranches(projects, git)
     private val checkWorkspaces = CheckWorkspacesOnLaunch(projects, worktreeSetup)
 
     // Monitoring
