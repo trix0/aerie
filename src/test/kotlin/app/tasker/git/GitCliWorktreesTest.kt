@@ -1,0 +1,157 @@
+package app.tasker.git
+
+import app.tasker.git.application.GitException
+import app.tasker.git.infrastructure.GitCliWorktrees
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Runs against real temporary repositories. Skipped (passes trivially) when git is not installed. */
+class GitCliWorktreesTest {
+    private val root = Files.createTempDirectory("tasker-git").toFile().canonicalFile
+    private val repo = File(root, "shop")
+    private val git = GitCliWorktrees()
+    private val gitInstalled = runCatching { sh(root, "--version") }.isSuccess
+
+    @AfterTest fun cleanUp() {
+        root.deleteRecursively()
+    }
+
+    /** A repository whose main branch is called "trunk", with one commit. */
+    private fun newRepo(dir: File = repo): File {
+        dir.mkdirs()
+        sh(dir, "init", "-q", "-b", "trunk")
+        File(dir, "README.md").writeText("shop\n")
+        commitAll(dir, "First commit")
+        return dir
+    }
+
+    private fun commitAll(dir: File, message: String) {
+        sh(dir, "add", "-A")
+        sh(dir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "-m", message)
+    }
+
+    private fun sh(dir: File, vararg args: String): String {
+        val p = ProcessBuilder(listOf(GitCliWorktrees.findGit(), "-C", dir.path) + args).redirectErrorStream(true).start()
+        val out = p.inputStream.bufferedReader().readText()
+        check(p.waitFor() == 0) { "git ${args.joinToString(" ")} failed: $out" }
+        return out
+    }
+
+    private fun worktree(name: String) = File(root, "shop.tasker-worktrees/$name").path
+
+    @Test fun `finds the repository root from a subfolder`() {
+        if (!gitInstalled) return
+        newRepo()
+        val sub = File(repo, "src/app").apply { mkdirs() }
+        assertEquals(repo.canonicalPath, git.repoRoot(sub.path))
+        assertNull(git.repoRoot(root.path))
+        assertNull(git.repoRoot(File(root, "nope").path))
+    }
+
+    @Test fun `the default branch is never assumed to be main`() {
+        if (!gitInstalled) return
+        newRepo()
+        assertEquals("trunk", git.defaultBranch(repo.path))
+        // A clone takes the remote's default branch, even with another branch checked out.
+        val clone = File(root, "clone")
+        sh(root, "clone", "-q", repo.path, clone.path)
+        sh(clone, "switch", "-q", "-c", "feature")
+        assertEquals("trunk", git.defaultBranch(clone.path))
+    }
+
+    @Test fun `a repository without commits has no default branch`() {
+        if (!gitInstalled) return
+        repo.mkdirs()
+        sh(repo, "init", "-q", "-b", "trunk")
+        assertNull(git.defaultBranch(repo.path))
+    }
+
+    @Test fun `creates a worktree on a new branch from the base`() {
+        if (!gitInstalled) return
+        newRepo()
+        git.addWorktree(repo.path, worktree("refund-api"), "tasker/refund-api", "trunk")
+        assertTrue(File(worktree("refund-api"), "README.md").isFile)
+        assertEquals("tasker/refund-api", sh(File(worktree("refund-api")), "branch", "--show-current").trim())
+        assertEquals(listOf("tasker/refund-api", "trunk"), git.localBranches(repo.path).sorted())
+    }
+
+    @Test fun `a branch that already exists is refused with git's message`() {
+        if (!gitInstalled) return
+        newRepo()
+        sh(repo, "branch", "tasker/taken")
+        val e = assertFailsWith<GitException> { git.addWorktree(repo.path, worktree("taken"), "tasker/taken", "trunk") }
+        assertTrue("already exists" in e.message!!, e.message)
+    }
+
+    @Test fun `an unknown base branch is refused`() {
+        if (!gitInstalled) return
+        newRepo()
+        assertFailsWith<GitException> { git.addWorktree(repo.path, worktree("x"), "tasker/x", "main") }
+    }
+
+    @Test fun `a fresh worktree has nothing at risk`() {
+        if (!gitInstalled) return
+        newRepo()
+        git.addWorktree(repo.path, worktree("a"), "tasker/a", "trunk")
+        assertTrue(git.workAtRisk(repo.path, worktree("a"), "tasker/a").isEmpty)
+    }
+
+    @Test fun `uncommitted files and unsaved commits are reported`() {
+        if (!gitInstalled) return
+        newRepo()
+        val wt = File(worktree("a"))
+        git.addWorktree(repo.path, wt.path, "tasker/a", "trunk")
+        File(wt, "refund.kt").writeText("fun refund() = Unit\n")
+        commitAll(wt, "Add refund")
+        File(wt, "README.md").appendText("more\n")
+        File(wt, "notes/todo.txt").apply { parentFile.mkdirs() }.writeText("x")
+
+        val risk = git.workAtRisk(repo.path, wt.path, "tasker/a")
+        assertEquals(setOf(" M README.md", "?? notes/todo.txt"), risk.uncommittedFiles.toSet())
+        assertEquals(1, risk.unsavedCommits.size)
+        assertTrue(risk.unsavedCommits.single().endsWith(" Add refund"))
+    }
+
+    @Test fun `commits that another branch also has are safe`() {
+        if (!gitInstalled) return
+        newRepo()
+        val wt = File(worktree("a"))
+        git.addWorktree(repo.path, wt.path, "tasker/a", "trunk")
+        File(wt, "refund.kt").writeText("x")
+        commitAll(wt, "Add refund")
+        sh(repo, "merge", "-q", "--ff-only", "tasker/a")
+        assertTrue(git.workAtRisk(repo.path, wt.path, "tasker/a").isEmpty)
+    }
+
+    @Test fun `removing deletes the folder and the branch, even with uncommitted work`() {
+        if (!gitInstalled) return
+        newRepo()
+        val wt = File(worktree("a"))
+        git.addWorktree(repo.path, wt.path, "tasker/a", "trunk")
+        File(wt, "draft.txt").writeText("unsaved")
+        git.removeWorktree(repo.path, wt.path)
+        git.deleteBranch(repo.path, "tasker/a")
+        assertFalse(wt.exists())
+        assertEquals(listOf("trunk"), git.localBranches(repo.path))
+    }
+
+    @Test fun `removing works when the folder was already deleted by hand`() {
+        if (!gitInstalled) return
+        newRepo()
+        val wt = File(worktree("a"))
+        git.addWorktree(repo.path, wt.path, "tasker/a", "trunk")
+        wt.deleteRecursively()
+        assertTrue(git.workAtRisk(repo.path, wt.path, "tasker/a").isEmpty)
+        git.removeWorktree(repo.path, wt.path)
+        git.deleteBranch(repo.path, "tasker/a")
+        git.deleteBranch(repo.path, "tasker/a") // twice is fine
+        assertEquals(listOf("trunk"), git.localBranches(repo.path))
+    }
+}
