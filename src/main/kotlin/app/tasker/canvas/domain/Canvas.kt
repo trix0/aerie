@@ -190,6 +190,12 @@ data class Canvas(val boards: List<Board> = emptyList(), val viewport: Viewport 
         return CanvasChange(copy(boards = boards + board), listOf(CanvasEvent.BoardCreated(id)))
     }
 
+    /** Where a board created without a click position goes: right of all others, level with the topmost. */
+    fun freeSpotForBoard(): WorldPoint {
+        if (boards.isEmpty()) return WorldPoint(0f, 0f)
+        return WorldPoint(boards.maxOf { it.bounds.x + it.bounds.width } + BOARD_GAP, boards.minOf { it.bounds.y })
+    }
+
     fun renameBoard(id: BoardId, title: String): CanvasChange =
         updateBoard(id) { it.copy(title = cleanTitle(title, it.title)) }?.let {
             CanvasChange(it, listOf(CanvasEvent.BoardRenamed(id)))
@@ -425,5 +431,6 @@ data class Canvas(val boards: List<Board> = emptyList(), val viewport: Viewport 
     companion object {
         val DEFAULT_CARD_SIZE = WorldSize(440f, 290f)
         private const val CONTENT_TOP_GAP = Board.CONTENT_TOP
+        private const val BOARD_GAP = 60f
     }
 }

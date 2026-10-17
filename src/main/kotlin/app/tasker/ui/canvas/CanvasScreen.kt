@@ -61,9 +61,12 @@ import kotlinx.coroutines.delay
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 
+/** A request (from the sidebar) to bring a board on screen, and optionally start renaming it. */
+data class ShowBoard(val id: BoardId, val rename: Boolean = false)
+
 /**
  * The infinite canvas. Right-click for menus, drag empty space or scroll to pan, Cmd/Ctrl + scroll to zoom.
- * Zoom buttons on the left, minimap on the right.
+ * Zoom buttons top left (next to the sidebar), minimap on the right.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -75,6 +78,8 @@ fun CanvasScreen(
     now: Long,
     onOpenTerminal: (TerminalId) -> Unit,
     onAddWorkspace: (BoardId) -> Unit,
+    showBoard: ShowBoard?,
+    onBoardShown: () -> Unit,
 ) {
     val density = LocalDensity.current.density
     var viewport by remember { mutableStateOf(canvas.viewport) }
@@ -90,19 +95,27 @@ fun CanvasScreen(
     val screenH = canvasSize.height / density
     val snapThreshold = SNAP_PX / viewport.zoom
 
-    fun fitAll() {
-        if (canvas.boards.isEmpty()) {
-            viewport = Viewport()
-            return
-        }
-        val all = unionOf(canvas.boards.map { it.bounds })
-        val zoom = minOf((screenW - 2 * FIT_MARGIN) / all.width, (screenH - 2 * FIT_MARGIN) / all.height)
-            .coerceIn(Viewport.MIN_ZOOM, 1.25f)
+    fun fit(area: WorldRect, maxZoom: Float) {
+        val zoom = minOf((screenW - 2 * FIT_MARGIN) / area.width, (screenH - 2 * FIT_MARGIN) / area.height)
+            .coerceIn(Viewport.MIN_ZOOM, maxZoom)
         viewport = Viewport(
-            panX = (screenW - all.width * zoom) / 2f - all.x * zoom,
-            panY = (screenH - all.height * zoom) / 2f - all.y * zoom,
+            panX = (screenW - area.width * zoom) / 2f - area.x * zoom,
+            panY = (screenH - area.height * zoom) / 2f - area.y * zoom,
             zoom = zoom,
         )
+    }
+
+    fun fitAll() {
+        if (canvas.boards.isEmpty()) viewport = Viewport() else fit(unionOf(canvas.boards.map { it.bounds }), 1.25f)
+    }
+
+    // Keyed on the boards too: a board just created from the sidebar reaches this screen a moment after the request.
+    LaunchedEffect(showBoard, canvas.boards) {
+        val request = showBoard ?: return@LaunchedEffect
+        val board = canvas.board(request.id) ?: return@LaunchedEffect
+        fit(board.bounds, 1f)
+        if (request.rename) newBoardId = board.id
+        onBoardShown()
     }
 
     fun centerOn(p: WorldPoint) {
@@ -199,7 +212,7 @@ fun CanvasScreen(
 
         if (canvas.boards.isEmpty()) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                BasicText("Right-click anywhere to create a board", style = TextStyle(color = TaskerColors.text, fontSize = 18.sp))
+                BasicText("Right-click anywhere (or “+ New board” on the left) to create a board", style = TextStyle(color = TaskerColors.text, fontSize = 18.sp))
                 BasicText(
                     "Boards are your steps — e.g. Running, Questions, Review. Add terminals inside them.",
                     Modifier.padding(top = 6.dp),
@@ -209,7 +222,7 @@ fun CanvasScreen(
         }
 
         ZoomControls(
-            modifier = Modifier.align(Alignment.CenterStart).padding(start = 14.dp),
+            modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
             onZoomIn = { viewport = viewport.zoomedAt(screenW / 2f, screenH / 2f, 1.2f) },
             onZoomOut = { viewport = viewport.zoomedAt(screenW / 2f, screenH / 2f, 1f / 1.2f) },
             onFit = { fitAll() },

@@ -1,7 +1,11 @@
 package app.tasker.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -10,9 +14,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -23,16 +30,27 @@ import androidx.compose.ui.input.key.type
 import app.tasker.app.TaskerServices
 import app.tasker.canvas.application.AddWorkspace
 import app.tasker.monitoring.domain.SessionStatus
+import app.tasker.projects.application.AddProject
 import app.tasker.shared.kernel.BoardId
+import app.tasker.shared.kernel.ProjectId
 import app.tasker.shared.kernel.TerminalId
 import app.tasker.ui.canvas.CanvasScreen
+import app.tasker.ui.canvas.ContextMenu
+import app.tasker.ui.canvas.MenuEntry
 import app.tasker.ui.canvas.NewWorkspaceDialog
+import app.tasker.ui.canvas.ShowBoard
 import app.tasker.ui.common.TaskerColors
 import app.tasker.ui.common.isMac
+import app.tasker.ui.common.pickFolder
+import app.tasker.ui.sidebar.Sidebar
 import app.tasker.ui.terminal.FocusedTerminal
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
-/** Root of the UI: the canvas, plus the maximised terminal and the new-terminal dialog on top. */
+/** Root of the UI: the sidebar and the canvas, plus menus, the maximised terminal and the new-terminal dialog on top. */
 @Composable
 fun TaskerApp(services: TaskerServices) {
     val projects by services.projects.projects.collectAsState()
@@ -48,6 +66,25 @@ fun TaskerApp(services: TaskerServices) {
     }
     var focused by remember { mutableStateOf<TerminalId?>(null) }
     var addingTo by remember { mutableStateOf<BoardId?>(null) }
+    var sidebarCollapsed by remember { mutableStateOf(false) }
+    var showBoard by remember { mutableStateOf<ShowBoard?>(null) }
+    var projectMenu by remember { mutableStateOf<Offset?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    val addProject: () -> Unit = {
+        pickFolder("Add project: choose a folder in a git repository")?.let { folder ->
+            notice = "Adding project…"
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { services.addProject(folder) }
+                notice = if (result == AddProject.Result.NotARepository) "“${File(folder).name}” is not inside a git repository." else null
+            }
+        }
+    }
+
+    // Projects not on screen keep running; the menu tells how many of their terminals wait for the user.
+    fun waitingIn(id: ProjectId): Int =
+        services.projects.canvasOf(id)?.canvas?.value?.allWorkspaces?.count { statuses[it.id]?.status == SessionStatus.NeedsInput } ?: 0
 
     val open: (TerminalId) -> Unit = { focused = it }
     val close: () -> Unit = {
@@ -67,17 +104,48 @@ fun TaskerApp(services: TaskerServices) {
                 }
             },
         ) {
-            // Keyed by project so the screen (viewport, menus, drags) starts fresh on a switch.
-            key(projects.activeId) {
-                CanvasScreen(
-                    services = services,
+            Row(Modifier.fillMaxSize()) {
+                Sidebar(
+                    project = projects.active,
                     canvas = canvas,
                     statuses = statuses,
-                    handles = handles,
-                    now = now,
-                    onOpenTerminal = open,
-                    onAddWorkspace = { addingTo = it },
+                    collapsed = sidebarCollapsed,
+                    notice = notice,
+                    onToggle = { sidebarCollapsed = !sidebarCollapsed },
+                    onOpenProjectMenu = { projectMenu = it },
+                    onShowBoard = { showBoard = ShowBoard(it) },
+                    onNewBoard = { showBoard = ShowBoard(services.createBoard.atFreeSpot(), rename = true) },
                 )
+                Box(Modifier.width(1.dp).fillMaxHeight().background(TaskerColors.boardBorder))
+                // Keyed by project so the screen (viewport, menus, drags) starts fresh on a switch.
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    key(projects.activeId) {
+                        CanvasScreen(
+                            services = services,
+                            canvas = canvas,
+                            statuses = statuses,
+                            handles = handles,
+                            now = now,
+                            onOpenTerminal = open,
+                            onAddWorkspace = { addingTo = it },
+                            showBoard = showBoard,
+                            onBoardShown = { showBoard = null },
+                        )
+                    }
+                }
+            }
+
+            projectMenu?.let { at ->
+                val entries = projects.projects.map { p ->
+                    val waiting = waitingIn(p.id)
+                    val label = (if (p.id == projects.activeId) "✓  " else "     ") + p.name + (if (waiting > 0) "  ·  $waiting need input" else "")
+                    MenuEntry.Item(label) {
+                        notice = null
+                        showBoard = null
+                        services.switchProject(p.id)
+                    }
+                } + MenuEntry.Divider + MenuEntry.Item("Add project…", onClick = addProject)
+                ContextMenu(at, entries) { projectMenu = null }
             }
 
             addingTo?.let { canvas.board(it) }?.let { board ->

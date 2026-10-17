@@ -155,6 +155,13 @@ class CanvasTest {
         assertEquals(listOf<CanvasEvent>(CanvasEvent.BoardRemoved(impl, listOf(term))), change.events)
     }
 
+    @Test fun `a board without a position goes right of the others`() {
+        assertEquals(WorldPoint(0f, 0f), Canvas().freeSpotForBoard())
+        val spot = canvas().moveBoard(review, WorldPoint(1200f, -50f)).canvas.freeSpotForBoard()
+        assertEquals(1200f + Board.DEFAULT_SIZE.width + 60f, spot.x)
+        assertEquals(-50f, spot.y)
+    }
+
     @Test fun `zoom keeps the point under the cursor fixed`() {
         val v = Viewport(100f, 50f, 1f)
         val before = v.toWorld(400f, 300f)
