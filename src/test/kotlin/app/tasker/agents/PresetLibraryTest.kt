@@ -9,7 +9,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertSame
-import kotlin.test.assertTrue
 
 class PresetLibraryTest {
     private val builtIn = PresetLibrary.builtIn()
@@ -49,23 +48,5 @@ class PresetLibraryTest {
         val updated = list.update(AgentPreset(custom, " Aider ", "aider", taskInput = TaskInput.LastArgument))
         assertEquals(AgentPreset(custom, "Aider", "aider", taskInput = TaskInput.LastArgument), updated.find(custom))
         assertEquals("Agent", builtIn.add(AgentPreset(custom, "", "")).find(custom)!!.name)
-    }
-
-    @Test fun `forCommand maps an old default command to a preset`() {
-        assertEquals(builtIn to PresetLibrary.SHELL, builtIn.forCommand("  "))
-        assertEquals(builtIn to PresetLibrary.CLAUDE_CODE, builtIn.forCommand(" claude "))
-
-        val (list, id) = builtIn.forCommand("claude --model opus") { custom }
-        assertEquals(custom, id)
-        assertEquals(AgentPreset(custom, "claude --model opus", "claude --model opus"), list.find(custom))
-        // The same command again reuses the new preset.
-        assertSame(list, list.forCommand("claude --model opus") { error("no new preset expected") }.first)
-    }
-
-    @Test fun `forCommand does not reuse a preset that sets environment variables`() {
-        val withEnv = PresetLibrary.builtIn().update(builtIn.find(PresetLibrary.CODEX)!!.copy(environment = mapOf("K" to "v")))
-        val (list, id) = withEnv.forCommand("codex") { custom }
-        assertEquals(custom, id)
-        assertTrue(list.find(custom)!!.environment.isEmpty())
     }
 }

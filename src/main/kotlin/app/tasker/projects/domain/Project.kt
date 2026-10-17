@@ -13,10 +13,7 @@ data class Project(
     val repoPath: String? = null,
     /** The branch new workspaces start from; detected from the repo when the project is added. */
     val baseBranch: String? = null,
-    /**
-     * Command new workspaces run, e.g. `claude`. Empty means just a shell. Being replaced by [defaultPresetId]:
-     * `MigrateDefaultCommands` moves it into a preset and clears it.
-     */
+    /** Command new workspaces run, e.g. `claude`. Empty means just a shell. Removed in favour of [defaultPresetId] in step 3.2. */
     val defaultCommand: String = "",
     /** The agent preset new workspaces start with; null (or a deleted preset) means Shell. */
     val defaultPresetId: PresetId? = null,
@@ -55,10 +52,6 @@ data class ProjectList(val projects: List<Project>, val activeId: ProjectId) {
                 )
             },
         )
-
-    /** Makes [preset] the project's default preset and drops its old default command (which the preset replaces). */
-    fun adoptPreset(id: ProjectId, preset: PresetId): ProjectList =
-        copy(projects = projects.map { p -> if (p.id != id) p else p.copy(defaultPresetId = preset, defaultCommand = "") })
 
     /** Whether [id] may be removed: the last project cannot be. */
     fun canRemove(id: ProjectId): Boolean = find(id) != null && projects.size > 1

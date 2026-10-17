@@ -33,18 +33,6 @@ data class PresetLibrary(val presets: List<AgentPreset>) {
 
     fun remove(id: PresetId): PresetLibrary = if (!canRemove(id)) this else copy(presets = presets.filterNot { it.id == id })
 
-    /**
-     * The preset that runs [command] (an old project "default command"): blank is Shell, an existing preset with the
-     * same command and no environment is reused, anything else becomes a new custom preset named after the command.
-     */
-    fun forCommand(command: String, newId: () -> PresetId = PresetId::new): Pair<PresetLibrary, PresetId> {
-        val line = command.trim()
-        if (line.isEmpty()) return this to SHELL
-        presets.firstOrNull { it.command == line && it.environment.isEmpty() }?.let { return this to it.id }
-        val id = newId()
-        return add(AgentPreset(id, line, line)) to id
-    }
-
     private fun AgentPreset.cleaned() = copy(
         name = name.trim().ifEmpty { command.trim().ifEmpty { "Agent" } },
         command = command.trim(),
