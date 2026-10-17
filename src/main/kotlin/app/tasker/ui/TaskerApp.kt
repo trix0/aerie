@@ -44,6 +44,7 @@ import app.tasker.ui.canvas.ShowBoard
 import app.tasker.ui.common.TaskerColors
 import app.tasker.ui.common.isMac
 import app.tasker.ui.common.pickFolder
+import app.tasker.ui.sidebar.ProjectSettingsDialog
 import app.tasker.ui.sidebar.Sidebar
 import app.tasker.ui.terminal.FocusedTerminal
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +70,7 @@ fun TaskerApp(services: TaskerServices) {
     var focused by remember { mutableStateOf<TerminalId?>(null) }
     var addingTo by remember { mutableStateOf<BoardId?>(null) }
     var closing by remember { mutableStateOf<TerminalId?>(null) }
+    var settingsFor by remember { mutableStateOf<ProjectId?>(null) }
     var sidebarCollapsed by remember { mutableStateOf(false) }
     var showBoard by remember { mutableStateOf<ShowBoard?>(null) }
     var projectMenu by remember { mutableStateOf<Offset?>(null) }
@@ -116,6 +118,7 @@ fun TaskerApp(services: TaskerServices) {
                     notice = notice,
                     onToggle = { sidebarCollapsed = !sidebarCollapsed },
                     onOpenProjectMenu = { projectMenu = it },
+                    onOpenSettings = { settingsFor = projects.activeId },
                     onShowBoard = { showBoard = ShowBoard(it) },
                     onNewBoard = { showBoard = ShowBoard(services.createBoard.atFreeSpot(), rename = true) },
                 )
@@ -148,7 +151,8 @@ fun TaskerApp(services: TaskerServices) {
                         showBoard = null
                         services.switchProject(p.id)
                     }
-                } + MenuEntry.Divider + MenuEntry.Item("Add project…", onClick = addProject)
+                } + MenuEntry.Divider + MenuEntry.Item("Add project…", onClick = addProject) +
+                    MenuEntry.Item("Settings for “${projects.active.name}”…") { settingsFor = projects.activeId }
                 ContextMenu(at, entries) { projectMenu = null }
             }
 
@@ -169,6 +173,25 @@ fun TaskerApp(services: TaskerServices) {
                         }
                     },
                     onCancel = { addingTo = null },
+                )
+            }
+
+            settingsFor?.let { projects.find(it) }?.let { project ->
+                ProjectSettingsDialog(
+                    project = project,
+                    canRemove = projects.canRemove(project.id),
+                    loadBranches = { services.listBranches(project.id) },
+                    onSave = { name, baseBranch, defaultCommand ->
+                        services.updateProjectSettings(project.id, name, baseBranch, defaultCommand)
+                        settingsFor = null
+                    },
+                    onRemove = {
+                        settingsFor = null
+                        close()
+                        showBoard = null
+                        services.removeProject(project.id)
+                    },
+                    onCancel = { settingsFor = null },
                 )
             }
 

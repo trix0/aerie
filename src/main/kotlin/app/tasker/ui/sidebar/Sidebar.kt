@@ -59,6 +59,7 @@ fun Sidebar(
     notice: String?,
     onToggle: () -> Unit,
     onOpenProjectMenu: (Offset) -> Unit,
+    onOpenSettings: () -> Unit,
     onShowBoard: (BoardId) -> Unit,
     onNewBoard: () -> Unit,
 ) {
@@ -86,6 +87,7 @@ fun Sidebar(
     Column(Modifier.width(SIDEBAR_WIDTH).fillMaxHeight().background(TaskerColors.board)) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             ProjectSwitcher(project, Modifier.weight(1f), onOpenProjectMenu)
+            IconButton("⚙", onOpenSettings)
             IconButton("«", onToggle)
         }
         if (notice != null) {
