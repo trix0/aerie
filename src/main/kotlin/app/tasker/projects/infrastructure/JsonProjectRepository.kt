@@ -7,6 +7,7 @@ import app.tasker.projects.domain.Project
 import app.tasker.projects.domain.ProjectList
 import app.tasker.shared.files.AppData
 import app.tasker.shared.json.MiniJson
+import app.tasker.shared.kernel.PresetId
 import app.tasker.shared.kernel.ProjectId
 import java.io.File
 import java.nio.file.Files
@@ -65,6 +66,7 @@ class JsonProjectRepository(private val dir: File = AppData.dir) : ProjectReposi
                 "repo" to p.repoPath,
                 "baseBranch" to p.baseBranch,
                 "defaultCommand" to p.defaultCommand,
+                "defaultPreset" to p.defaultPresetId?.value,
             )
         },
     )
@@ -79,6 +81,7 @@ class JsonProjectRepository(private val dir: File = AppData.dir) : ProjectReposi
                 repoPath = p["repo"] as? String,
                 baseBranch = p["baseBranch"] as? String,
                 defaultCommand = p["defaultCommand"] as? String ?: "",
+                defaultPresetId = (p["defaultPreset"] as? String)?.let(::PresetId),
             )
         }
         val active = ProjectId(m["activeProject"] as String).takeIf { id -> projects.any { it.id == id } } ?: projects.first().id

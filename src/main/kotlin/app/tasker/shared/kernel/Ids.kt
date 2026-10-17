@@ -25,3 +25,11 @@ value class ProjectId(val value: String) {
         fun new(): ProjectId = ProjectId("p_" + UUID.randomUUID().toString().take(8))
     }
 }
+
+/** Identity of an agent preset (a named way to start a workspace's terminal, e.g. Claude Code). */
+@JvmInline
+value class PresetId(val value: String) {
+    companion object {
+        fun new(): PresetId = PresetId("ps_" + UUID.randomUUID().toString().take(8))
+    }
+}

@@ -3,6 +3,7 @@ package app.tasker.projects
 import app.tasker.projects.domain.Project
 import app.tasker.projects.domain.ProjectList
 import app.tasker.projects.infrastructure.JsonProjectRepository
+import app.tasker.shared.kernel.PresetId
 import app.tasker.shared.kernel.ProjectId
 import app.tasker.shared.kernel.TerminalId
 import java.io.File
@@ -88,7 +89,7 @@ class JsonProjectRepositoryTest {
     @Test fun `the project list round-trips`() {
         val a = ProjectId("p_a")
         val b = ProjectId("p_b")
-        val list = ProjectList(listOf(Project(a, "Default"), Project(b, "shop", "C:/code/shop", "trunk", "claude")), b)
+        val list = ProjectList(listOf(Project(a, "Default"), Project(b, "shop", "C:/code/shop", "trunk", "claude", PresetId("ps_claude"))), b)
         val repo = JsonProjectRepository(dir)
         repo.save(list)
         assertEquals(list, JsonProjectRepository(dir).load())

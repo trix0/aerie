@@ -1,5 +1,7 @@
 package app.tasker.app
 
+import app.tasker.agents.application.PresetStore
+import app.tasker.agents.infrastructure.JsonPresetRepository
 import app.tasker.automation.api.McpHttpServer
 import app.tasker.automation.api.McpTools
 import app.tasker.automation.application.TaskerAutomation
@@ -61,6 +63,9 @@ class TaskerServices {
     val switchProject = SwitchProject(projects)
     val updateProjectSettings = UpdateProjectSettings(projects)
     val removeProject = RemoveProject(projects)
+
+    // Agent presets (one list for all projects)
+    val presets = PresetStore(JsonPresetRepository())
 
     // Canvas
     val createBoard = CreateBoard(projects)
