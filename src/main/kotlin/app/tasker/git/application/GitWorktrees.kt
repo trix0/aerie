@@ -24,6 +24,9 @@ interface GitWorktrees {
     /** Creates [branch] from [base] and checks it out in a new worktree at [worktreePath]. */
     fun addWorktree(repo: String, worktreePath: String, branch: String, base: String)
 
+    /** Checks out the existing [branch] in a new worktree at [worktreePath] (e.g. after its folder was deleted). */
+    fun checkoutWorktree(repo: String, worktreePath: String, branch: String)
+
     /** What deleting [worktreePath] and [branch] would lose. A missing folder or branch counts as nothing. */
     fun workAtRisk(repo: String, worktreePath: String, branch: String): WorkAtRisk
 

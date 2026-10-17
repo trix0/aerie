@@ -38,7 +38,14 @@ class GitCliWorktrees(
             hasCommit(repo, base) -> base // e.g. "origin/main", a tag or a commit id
             else -> throw GitException("Branch '$base' does not exist in ${File(repo).name}.")
         }
+        prune(repo)
         check(run(repo, "worktree", "add", "--no-track", "-b", branch, worktreePath, start))
+    }
+
+    override fun checkoutWorktree(repo: String, worktreePath: String, branch: String) {
+        if (!hasCommit(repo, "refs/heads/$branch")) throw GitException("Branch '$branch' does not exist in ${File(repo).name}.")
+        prune(repo)
+        check(run(repo, "worktree", "add", worktreePath, branch))
     }
 
     override fun workAtRisk(repo: String, worktreePath: String, branch: String): WorkAtRisk {
@@ -61,9 +68,21 @@ class GitCliWorktrees(
 
     override fun removeWorktree(repo: String, worktreePath: String) {
         if (File(worktreePath).exists()) {
-            check(run(repo, "worktree", "remove", "--force", "--force", worktreePath))
+            // A terminal stopped a moment ago may still hold files open (Windows), so try a few times.
+            var result = run(repo, "worktree", "remove", "--force", "--force", worktreePath)
+            var attempts = 1
+            while (!result.ok && File(worktreePath).exists() && attempts < REMOVE_ATTEMPTS) {
+                Thread.sleep(REMOVE_RETRY_MILLIS)
+                result = run(repo, "worktree", "remove", "--force", "--force", worktreePath)
+                attempts++
+            }
+            if (File(worktreePath).exists()) check(result)
         }
-        // Forget worktrees whose folders were deleted by hand, so their branches can be deleted.
+        prune(repo)
+    }
+
+    /** Forgets worktrees whose folders were deleted by hand, so their branches and paths can be used again. */
+    private fun prune(repo: String) {
         check(run(repo, "worktree", "prune"))
     }
 
@@ -110,6 +129,8 @@ class GitCliWorktrees(
 
     companion object {
         private val isWindows = System.getProperty("os.name").lowercase().contains("win")
+        private const val REMOVE_ATTEMPTS = 4
+        private const val REMOVE_RETRY_MILLIS = 400L
 
         /** Git on PATH, else the usual install places (apps started from Finder get a minimal PATH). */
         fun findGit(): String {

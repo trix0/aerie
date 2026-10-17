@@ -282,6 +282,15 @@ data class Canvas(val boards: List<Board> = emptyList(), val viewport: Viewport 
         return updateWorkspace(id) { it.copy(setup = WorkspaceSetup.Missing) }
     }
 
+    /** Tries again: a failed setup (Retry) or a missing worktree (Recreate) goes back to Preparing. */
+    fun prepareWorkspaceAgain(id: TerminalId): CanvasChange {
+        val (_, workspace) = findWorkspace(id) ?: return CanvasChange.none(this)
+        if (workspace.code == null || (workspace.setup !is WorkspaceSetup.Failed && workspace.setup != WorkspaceSetup.Missing)) {
+            return CanvasChange.none(this)
+        }
+        return updateWorkspace(id) { it.copy(setup = WorkspaceSetup.Preparing) }
+    }
+
     private fun updateWorkspace(id: TerminalId, transform: (Workspace) -> Workspace): CanvasChange {
         val (board, workspace) = findWorkspace(id) ?: return CanvasChange.none(this)
         val updated = board.copy(workspaces = board.workspaces.map { if (it.id == workspace.id) transform(it) else it })

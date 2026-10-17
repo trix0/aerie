@@ -154,4 +154,19 @@ class GitCliWorktreesTest {
         git.deleteBranch(repo.path, "tasker/a") // twice is fine
         assertEquals(listOf("trunk"), git.localBranches(repo.path))
     }
+
+    @Test fun `an existing branch can be checked out again after its folder was deleted`() {
+        if (!gitInstalled) return
+        newRepo()
+        val wt = File(worktree("a"))
+        git.addWorktree(repo.path, wt.path, "tasker/a", "trunk")
+        File(wt, "refund.kt").writeText("x")
+        commitAll(wt, "Add refund")
+        wt.deleteRecursively()
+
+        git.checkoutWorktree(repo.path, wt.path, "tasker/a")
+        assertTrue(File(wt, "refund.kt").isFile)
+        assertEquals("tasker/a", sh(wt, "branch", "--show-current").trim())
+        assertFailsWith<GitException> { git.checkoutWorktree(repo.path, worktree("b"), "tasker/nope") }
+    }
 }

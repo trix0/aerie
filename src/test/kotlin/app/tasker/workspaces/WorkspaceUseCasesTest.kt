@@ -1,0 +1,287 @@
+package app.tasker.workspaces
+
+import app.tasker.canvas.application.CanvasRepository
+import app.tasker.canvas.application.CreateBoard
+import app.tasker.canvas.domain.Canvas
+import app.tasker.canvas.domain.CanvasEvent
+import app.tasker.canvas.domain.Workspace
+import app.tasker.canvas.domain.WorkspaceSetup
+import app.tasker.git.application.GitException
+import app.tasker.git.application.GitWorktrees
+import app.tasker.git.domain.WorkAtRisk
+import app.tasker.projects.application.AddProject
+import app.tasker.projects.application.ProjectRepository
+import app.tasker.projects.application.ProjectStore
+import app.tasker.projects.application.SwitchProject
+import app.tasker.projects.application.UpdateProjectSettings
+import app.tasker.projects.domain.ProjectList
+import app.tasker.sessions.application.RunningTerminal
+import app.tasker.sessions.application.SessionRegistry
+import app.tasker.sessions.application.StartSession
+import app.tasker.sessions.application.StopSession
+import app.tasker.sessions.application.TerminalListener
+import app.tasker.sessions.application.TerminalRuntime
+import app.tasker.sessions.domain.LaunchSpec
+import app.tasker.sessions.domain.ScreenSnapshot
+import app.tasker.sessions.domain.TerminalSize
+import app.tasker.shared.events.EventBus
+import app.tasker.shared.kernel.BoardId
+import app.tasker.shared.kernel.Clock
+import app.tasker.shared.kernel.DomainEvent
+import app.tasker.shared.kernel.ProjectId
+import app.tasker.shared.kernel.TerminalId
+import app.tasker.shared.kernel.WorldPoint
+import app.tasker.workspaces.application.CheckWorkspacesOnLaunch
+import app.tasker.workspaces.application.CloseWorkspace
+import app.tasker.workspaces.application.CreateWorkspace
+import app.tasker.workspaces.application.RetryWorkspaceSetup
+import app.tasker.workspaces.application.WorktreeSetup
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class WorkspaceUseCasesTest {
+    private class MemoryRepository : ProjectRepository {
+        var saved: ProjectList? = null
+        val canvases = HashMap<ProjectId, Canvas>()
+        override fun load() = saved
+        override fun save(projects: ProjectList) { saved = projects }
+        override fun canvasOf(id: ProjectId) = object : CanvasRepository {
+            override fun load() = canvases[id]
+            override fun save(canvas: Canvas) { canvases[id] = canvas }
+        }
+    }
+
+    /** A repository at [repo] whose main branch is "trunk". Worktrees are plain folders on disk. */
+    private class FakeGit(val repo: File) : GitWorktrees {
+        val branches = mutableSetOf("trunk")
+        val worktrees = mutableSetOf<String>()
+        var risk = WorkAtRisk()
+        var failAdd: String? = null
+        var failRemove: String? = null
+        var failDeleteBranch: String? = null
+        val calls = mutableListOf<String>()
+
+        override fun repoRoot(path: String): String? {
+            val p = File(path).canonicalPath
+            return when {
+                p in worktrees -> p
+                p.startsWith(repo.canonicalPath) -> repo.canonicalPath
+                else -> null
+            }
+        }
+        override fun defaultBranch(repo: String) = "trunk"
+        override fun localBranches(repo: String) = branches.toList()
+        override fun addWorktree(repo: String, worktreePath: String, branch: String, base: String) {
+            calls += "add $branch from $base"
+            failAdd?.let { throw GitException(it) }
+            if (branch in branches) throw GitException("a branch named '$branch' already exists")
+            branches += branch
+            create(worktreePath)
+        }
+        override fun checkoutWorktree(repo: String, worktreePath: String, branch: String) {
+            calls += "checkout $branch"
+            create(worktreePath)
+        }
+        override fun workAtRisk(repo: String, worktreePath: String, branch: String) = risk
+        override fun removeWorktree(repo: String, worktreePath: String) {
+            calls += "remove ${File(worktreePath).name}"
+            failRemove?.let { throw GitException(it) }
+            File(worktreePath).deleteRecursively()
+            worktrees -= File(worktreePath).canonicalPath
+        }
+        override fun deleteBranch(repo: String, branch: String) {
+            calls += "delete $branch"
+            failDeleteBranch?.let { throw GitException(it) }
+            branches -= branch
+        }
+
+        private fun create(path: String) {
+            File(path).mkdirs()
+            worktrees += File(path).canonicalPath
+        }
+    }
+
+    private class FakeRuntime : TerminalRuntime {
+        val stopped = mutableListOf<TerminalId>()
+        override fun start(id: TerminalId, spec: LaunchSpec, listener: TerminalListener) = object : RunningTerminal {
+            override fun write(text: String) = Unit
+            override fun resize(size: TerminalSize) = Unit
+            override fun snapshot() = ScreenSnapshot.empty()
+            override fun stop() { stopped += id }
+        }
+    }
+
+    private val root = Files.createTempDirectory("tasker-workspaces").toFile().canonicalFile
+    private val repoDir = File(root, "shop").apply { mkdirs() }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    private val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val events = EventBus()
+    private val published = mutableListOf<DomainEvent>()
+    private val repository = MemoryRepository()
+    private val git = FakeGit(repoDir)
+    private val runtime = FakeRuntime()
+
+    init {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { events.stream.collect { published += it } }
+    }
+
+    private val store = ProjectStore(repository, events, scope)
+    private val sessions = SessionRegistry(runtime, events, Clock.System, sessionScope)
+    private val setup = WorktreeSetup(git, scope, Dispatchers.Unconfined)
+    private val create = CreateWorkspace(store, git, setup)
+    private val close = CloseWorkspace(store, git, StopSession(sessions))
+    private val retry = RetryWorkspaceSetup(store, setup)
+
+    private val plainProject = store.projects.value.activeId
+    private val plainBoard = CreateBoard(store)(WorldPoint(0f, 0f), "Scratch")
+    private val shop = (AddProject(store, git)(repoDir.path) as AddProject.Result.Added).id
+    private val board = CreateBoard(store)(WorldPoint(0f, 0f), "Running")
+
+    @AfterTest fun cleanUp() {
+        scope.cancel()
+        sessionScope.cancel()
+        root.deleteRecursively()
+    }
+
+    private fun workspace(id: TerminalId): Workspace = store.findWorkspace(id)!!.second
+
+    private fun created(title: String, input: (CreateWorkspace.Input) -> CreateWorkspace.Input = { it }): TerminalId =
+        assertIs<CreateWorkspace.Result.Created>(create(input(CreateWorkspace.Input(board, title, "claude")))).id
+
+    private val worktrees = File(root, "shop.tasker-worktrees")
+
+    @Test fun `a new workspace gets its own branch and worktree next to the repository`() {
+        val id = created("Refund API")
+
+        val workspace = workspace(id)
+        val code = assertNotNull(workspace.code)
+        assertEquals("tasker/refund-api", code.branch)
+        assertEquals("trunk", code.baseBranch)
+        assertEquals(File(worktrees, "refund-api").path, code.worktreePath)
+        assertEquals(code.worktreePath, workspace.config.workingDirectory)
+        assertEquals(WorkspaceSetup.Ready, workspace.setup)
+        assertTrue(File(code.worktreePath).isDirectory)
+        assertTrue(published.any { it is CanvasEvent.WorkspaceReady && it.workspace.id == id }, "the terminal can start")
+    }
+
+    @Test fun `names already taken by branches, folders or other workspaces get a number`() {
+        git.branches += "tasker/refund-api"
+        File(worktrees, "refund-api-2").mkdirs()
+        val third = created("Refund API")
+        assertEquals("tasker/refund-api-3", workspace(third).code!!.branch)
+        assertEquals("tasker/refund-api-4", workspace(created("refund api")).code!!.branch)
+    }
+
+    @Test fun `the base branch comes from the input, else the project`() {
+        UpdateProjectSettings(store)(shop, baseBranch = "develop")
+        assertEquals("develop", workspace(created("a")).code!!.baseBranch)
+        assertEquals("release", workspace(created("b") { it.copy(baseBranch = "release") }).code!!.baseBranch)
+        assertEquals("tasker/my-name", workspace(created("c") { it.copy(name = "My name") }).code!!.branch)
+    }
+
+    @Test fun `a worktree that cannot be created leaves a failed workspace that can be retried`() {
+        git.failAdd = "fatal: invalid reference: develop"
+        val id = created("Refund API")
+        assertEquals(WorkspaceSetup.Failed("fatal: invalid reference: develop"), workspace(id).setup)
+
+        git.failAdd = null
+        assertTrue(retry(id))
+        assertEquals(WorkspaceSetup.Ready, workspace(id).setup)
+        assertFalse(retry(id), "a ready workspace has nothing to retry")
+    }
+
+    @Test fun `a missing worktree is recreated on its existing branch`() {
+        val id = created("Refund API")
+        val path = workspace(id).code!!.worktreePath
+        File(path).deleteRecursively()
+        CheckWorkspacesOnLaunch(store, setup).invoke {}
+        assertEquals(WorkspaceSetup.Missing, workspace(id).setup)
+
+        assertTrue(retry(id))
+        assertEquals(WorkspaceSetup.Ready, workspace(id).setup)
+        assertEquals("checkout tasker/refund-api", git.calls.last())
+    }
+
+    @Test fun `plain projects create plain workspaces`() {
+        SwitchProject(store)(plainProject)
+        val result = create(CreateWorkspace.Input(plainBoard, "Shell", "", workingDirectory = "~/notes"))
+        val workspace = workspace(assertIs<CreateWorkspace.Result.Created>(result).id)
+        assertNull(workspace.code)
+        assertEquals("~/notes", workspace.config.workingDirectory)
+        assertTrue(git.calls.isEmpty())
+    }
+
+    @Test fun `an unknown board is refused`() {
+        assertEquals(CreateWorkspace.Result.BoardNotFound, create(CreateWorkspace.Input(BoardId("a_nope"), "x", "")))
+    }
+
+    @Test fun `closing stops the terminal, deletes worktree and branch, then removes the workspace`() {
+        val id = created("Refund API")
+        StartSession(sessions)(id, "claude", workspace(id).config.workingDirectory)
+        git.risk = WorkAtRisk(listOf(" M README.md"), listOf("abc1234 Add refund"))
+        assertEquals(git.risk, close.workAtRisk(id))
+
+        assertEquals(CloseWorkspace.Result.Closed(), close(id))
+        assertEquals(listOf(id), runtime.stopped)
+        assertEquals(listOf("remove refund-api", "delete tasker/refund-api"), git.calls.takeLast(2))
+        assertNull(store.findWorkspace(id))
+        assertFalse(File(worktrees, "refund-api").exists())
+    }
+
+    @Test fun `closing keeps the workspace when the worktree cannot be removed`() {
+        val id = created("Refund API")
+        git.failRemove = "Permission denied"
+        assertEquals(CloseWorkspace.Result.Failed("Permission denied"), close(id))
+        assertNotNull(store.findWorkspace(id))
+    }
+
+    @Test fun `closing still removes the workspace when only the branch is kept`() {
+        val id = created("Refund API")
+        git.failDeleteBranch = "branch is checked out"
+        val result = assertIs<CloseWorkspace.Result.Closed>(close(id))
+        assertTrue("tasker/refund-api" in result.warning!!)
+        assertNull(store.findWorkspace(id))
+    }
+
+    @Test fun `closing works in a project that is not on screen and for plain workspaces`() {
+        val id = created("Refund API")
+        SwitchProject(store)(plainProject)
+        assertIs<CloseWorkspace.Result.Closed>(close(id))
+        assertNull(store.findWorkspace(id))
+        assertEquals(CloseWorkspace.Result.NotFound, close(id))
+    }
+
+    @Test fun `on launch missing folders are marked before terminals start and interrupted setups resume`() {
+        val gone = created("Gone")
+        File(workspace(gone).code!!.worktreePath).deleteRecursively()
+        // A workspace left Preparing by a crash: on the canvas but its worktree was never made.
+        git.failAdd = "crashed"
+        val interrupted = created("Interrupted")
+        git.failAdd = null
+        store.canvasOf(shop)!!.change { it.prepareWorkspaceAgain(interrupted) }
+        assertEquals(WorkspaceSetup.Preparing, workspace(interrupted).setup)
+
+        var seenWhenStarting: Map<TerminalId, WorkspaceSetup>? = null
+        CheckWorkspacesOnLaunch(store, setup).invoke {
+            seenWhenStarting = mapOf(gone to workspace(gone).setup, interrupted to workspace(interrupted).setup)
+        }
+
+        assertEquals(mapOf(gone to WorkspaceSetup.Missing, interrupted to WorkspaceSetup.Preparing), seenWhenStarting)
+        assertEquals(WorkspaceSetup.Missing, workspace(gone).setup)
+        assertEquals(WorkspaceSetup.Ready, workspace(interrupted).setup)
+    }
+}

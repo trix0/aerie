@@ -35,6 +35,11 @@ import app.tasker.sessions.application.StopSession
 import app.tasker.sessions.infrastructure.PtyTerminalRuntime
 import app.tasker.shared.events.EventBus
 import app.tasker.shared.kernel.Clock
+import app.tasker.workspaces.application.CheckWorkspacesOnLaunch
+import app.tasker.workspaces.application.CloseWorkspace
+import app.tasker.workspaces.application.CreateWorkspace
+import app.tasker.workspaces.application.RetryWorkspaceSetup
+import app.tasker.workspaces.application.WorktreeSetup
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -81,6 +86,13 @@ class TaskerServices {
     val sendInput = SendInput(sessions, clock)
     val focusSession = FocusSession(sessions)
 
+    // Workspaces (worktree + branch per workspace in git projects)
+    private val worktreeSetup = WorktreeSetup(git, scope)
+    val createWorkspace = CreateWorkspace(projects, git, worktreeSetup)
+    val closeWorkspace = CloseWorkspace(projects, git, stopSession)
+    val retryWorkspaceSetup = RetryWorkspaceSetup(projects, worktreeSetup)
+    private val checkWorkspaces = CheckWorkspacesOnLaunch(projects, worktreeSetup)
+
     // Monitoring
     val monitor = MonitorSessions(sessions, events, clock)
 
@@ -111,7 +123,7 @@ class TaskerServices {
         SessionsReactToCanvas(events, startSession, stopSession).attach(scope)
         monitor.attach(scope)
         notifyUser.attach(scope, monitor.statuses)
-        restoreSessions()
+        checkWorkspaces(startTerminals = ::restoreSessions)
     }
 
     /** On launch, every saved workspace (in every project) whose code is in place gets its session (and command) started again. */

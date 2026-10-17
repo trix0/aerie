@@ -53,6 +53,7 @@ class ProjectUseCasesTest {
         override fun defaultBranch(repo: String) = "trunk"
         override fun localBranches(repo: String) = listOf("trunk")
         override fun addWorktree(repo: String, worktreePath: String, branch: String, base: String) = error("not used")
+        override fun checkoutWorktree(repo: String, worktreePath: String, branch: String) = error("not used")
         override fun workAtRisk(repo: String, worktreePath: String, branch: String) = WorkAtRisk(emptyList(), emptyList())
         override fun removeWorktree(repo: String, worktreePath: String) = error("not used")
         override fun deleteBranch(repo: String, branch: String) = error("not used")

@@ -82,6 +82,24 @@ class WorkspaceSetupTest {
         assertEquals(1, back.events.size)
     }
 
+    @Test fun `failed and missing workspaces can be prepared again`() {
+        val failed = canvas().markWorkspaceFailed(coded, "boom").canvas
+        val retried = failed.prepareWorkspaceAgain(coded).canvas
+        assertEquals(WorkspaceSetup.Preparing, retried.workspace(coded).setup)
+        assertTrue(retried.markWorkspaceReady(coded).canvas.workspace(coded).canRun)
+
+        val missing = canvas().markWorkspaceReady(coded).canvas.markWorkspaceMissing(coded).canvas
+        assertEquals(WorkspaceSetup.Preparing, missing.prepareWorkspaceAgain(coded).canvas.workspace(coded).setup)
+    }
+
+    @Test fun `ready, preparing and plain workspaces are not prepared again`() {
+        val ready = canvas().markWorkspaceReady(coded).canvas
+        assertEquals(ready, ready.prepareWorkspaceAgain(coded).canvas)
+        assertEquals(ready, ready.prepareWorkspaceAgain(plain).canvas)
+        val preparing = canvas()
+        assertEquals(preparing, preparing.prepareWorkspaceAgain(coded).canvas)
+    }
+
     @Test fun `plain workspaces are never missing`() {
         val c = canvas()
         assertEquals(c, c.markWorkspaceMissing(plain).canvas)
