@@ -20,15 +20,18 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
-/** Adapter: stores the canvas as versioned JSON. Writes are atomic (temp file + rename). */
-class JsonCanvasRepository(private val file: File = defaultFile()) : CanvasRepository {
+/**
+ * Adapter: stores one project's canvas as versioned JSON. Writes are atomic (temp file + rename).
+ * Schema 1 files (keys `areas` / `terminals`, from before boards and workspaces got their names) are still read.
+ */
+class JsonCanvasRepository(private val file: File) : CanvasRepository {
 
     override fun load(): Canvas? {
         if (!file.isFile) return null
         return try {
             fromMap(MiniJson.parse(file.readText()) as Map<*, *>)
         } catch (e: Exception) {
-            System.err.println("Tasker: could not read ${file.path}: ${e.message}. Starting with a blank board.")
+            System.err.println("Tasker: could not read ${file.path}: ${e.message}. Starting with a blank canvas.")
             file.copyTo(File(file.path + ".broken"), overwrite = true)
             null
         }
@@ -44,7 +47,7 @@ class JsonCanvasRepository(private val file: File = defaultFile()) : CanvasRepos
     private fun toMap(canvas: Canvas): Map<String, Any?> = mapOf(
         "schemaVersion" to SCHEMA_VERSION,
         "viewport" to mapOf("x" to canvas.viewport.panX, "y" to canvas.viewport.panY, "zoom" to canvas.viewport.zoom),
-        "areas" to canvas.boards.map { a ->
+        "boards" to canvas.boards.map { a ->
             mapOf(
                 "id" to a.id.value,
                 "title" to a.title,
@@ -53,7 +56,7 @@ class JsonCanvasRepository(private val file: File = defaultFile()) : CanvasRepos
                 "defaultCommand" to a.defaultCommand,
                 "layout" to a.layout.name,
                 "tint" to a.tint?.name,
-                "terminals" to a.workspaces.map { c ->
+                "workspaces" to a.workspaces.map { c ->
                     mapOf(
                         "id" to c.id.value,
                         "title" to c.title,
@@ -74,11 +77,13 @@ class JsonCanvasRepository(private val file: File = defaultFile()) : CanvasRepos
 
     private fun fromMap(m: Map<*, *>): Canvas {
         val version = (m["schemaVersion"] as Number).toInt()
-        require(version <= SCHEMA_VERSION) { "Board file is from a newer Tasker (schema $version)" }
+        require(version <= SCHEMA_VERSION) { "Canvas file is from a newer Tasker (schema $version)" }
+        val boardsKey = if (version >= 2) "boards" else "areas"
+        val workspacesKey = if (version >= 2) "workspaces" else "terminals"
         val vp = m["viewport"] as Map<*, *>
         return Canvas(
             viewport = Viewport(vp.f("x"), vp.f("y"), vp.f("zoom")),
-            boards = (m["areas"] as List<*>).map { it as Map<*, *> }.map { a ->
+            boards = (m[boardsKey] as List<*>).map { it as Map<*, *> }.map { a ->
                 Board(
                     id = BoardId(a["id"] as String),
                     title = a["title"] as String,
@@ -87,7 +92,7 @@ class JsonCanvasRepository(private val file: File = defaultFile()) : CanvasRepos
                     defaultCommand = a["defaultCommand"] as? String ?: "",
                     layout = BoardLayout.entries.firstOrNull { it.name == a["layout"] } ?: BoardLayout.Grid,
                     tint = Tint.entries.firstOrNull { it.name == a["tint"] },
-                    workspaces = (a["terminals"] as List<*>).map { it as Map<*, *> }.map { c ->
+                    workspaces = (a[workspacesKey] as List<*>).map { it as Map<*, *> }.map { c ->
                         val r = rectOf(c["rect"] as Map<*, *>)
                         Workspace(
                             id = TerminalId(c["id"] as String),
@@ -135,18 +140,6 @@ class JsonCanvasRepository(private val file: File = defaultFile()) : CanvasRepos
     private fun Map<*, *>.f(key: String) = (this[key] as Number).toFloat()
 
     companion object {
-        const val SCHEMA_VERSION = 1
-
-        /** ~/Library/Application Support/Tasker on macOS, %APPDATA%\Tasker on Windows. */
-        fun defaultFile(): File {
-            val os = System.getProperty("os.name").lowercase()
-            val home = System.getProperty("user.home")
-            val dir = when {
-                os.contains("mac") -> File(home, "Library/Application Support/Tasker")
-                os.contains("win") -> File(System.getenv("APPDATA") ?: home, "Tasker")
-                else -> File(System.getenv("XDG_CONFIG_HOME") ?: "$home/.config", "tasker")
-            }
-            return File(dir, "boards/default.json")
-        }
+        const val SCHEMA_VERSION = 2
     }
 }

@@ -1,6 +1,6 @@
 package app.tasker.automation.infrastructure
 
-import app.tasker.canvas.infrastructure.JsonCanvasRepository
+import app.tasker.shared.files.AppData
 import app.tasker.shared.json.MiniJson
 import java.io.File
 import java.security.SecureRandom
@@ -10,7 +10,7 @@ import java.security.SecureRandom
  * the Tasker app-data folder; the current URL and token are written to `api.json` there for tools to read.
  */
 class ApiSettings(
-    private val dir: File = JsonCanvasRepository.defaultFile().parentFile.parentFile,
+    private val dir: File = AppData.dir,
     val preferredPort: Int = System.getenv("TASKER_API_PORT")?.toIntOrNull() ?: 7357,
 ) {
     val token: String by lazy {

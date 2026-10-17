@@ -17,3 +17,11 @@ value class TerminalId(val value: String) {
         fun new(): TerminalId = TerminalId("t_" + UUID.randomUUID().toString().take(8))
     }
 }
+
+/** Identity of a project (one repository, or a plain folder, with its own canvas). */
+@JvmInline
+value class ProjectId(val value: String) {
+    companion object {
+        fun new(): ProjectId = ProjectId("p_" + UUID.randomUUID().toString().take(8))
+    }
+}

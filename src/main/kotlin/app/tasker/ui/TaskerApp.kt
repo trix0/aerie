@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -34,7 +35,9 @@ import kotlinx.coroutines.delay
 /** Root of the UI: the canvas, plus the maximised terminal and the new-terminal dialog on top. */
 @Composable
 fun TaskerApp(services: TaskerServices) {
-    val canvas by services.canvasStore.canvas.collectAsState()
+    val projects by services.projects.projects.collectAsState()
+    val canvasStore = remember(projects.activeId) { services.projects.canvasOf(projects.activeId) ?: services.projects.active }
+    val canvas by key(projects.activeId) { canvasStore.canvas.collectAsState() }
     val statuses by services.monitor.statuses.collectAsState()
     val handles by services.sessions.handles.collectAsState()
     val now by produceState(System.currentTimeMillis()) {
@@ -64,15 +67,18 @@ fun TaskerApp(services: TaskerServices) {
                 }
             },
         ) {
-            CanvasScreen(
-                services = services,
-                canvas = canvas,
-                statuses = statuses,
-                handles = handles,
-                now = now,
-                onOpenTerminal = open,
-                onAddWorkspace = { addingTo = it },
-            )
+            // Keyed by project so the screen (viewport, menus, drags) starts fresh on a switch.
+            key(projects.activeId) {
+                CanvasScreen(
+                    services = services,
+                    canvas = canvas,
+                    statuses = statuses,
+                    handles = handles,
+                    now = now,
+                    onOpenTerminal = open,
+                    onAddWorkspace = { addingTo = it },
+                )
+            }
 
             addingTo?.let { canvas.board(it) }?.let { board ->
                 NewWorkspaceDialog(

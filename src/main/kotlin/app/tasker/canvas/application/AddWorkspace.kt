@@ -8,7 +8,7 @@ import app.tasker.shared.kernel.TerminalId
  * Use case: "+ Terminal" in a board. Adds the workspace; the Sessions feature starts the process
  * when it sees WorkspaceAdded.
  */
-class AddWorkspace(private val store: CanvasStore) {
+class AddWorkspace(private val canvases: Canvases) {
     data class Input(
         val boardId: BoardId,
         val title: String,
@@ -19,7 +19,7 @@ class AddWorkspace(private val store: CanvasStore) {
 
     operator fun invoke(input: Input): TerminalId? {
         val id = TerminalId.new()
-        val change = store.change {
+        val change = canvases.active.change {
             it.addWorkspace(input.boardId, id, input.title, TerminalConfig(input.command.trim(), input.workingDirectory.trim(), input.environment))
         }
         return id.takeIf { change.events.isNotEmpty() }

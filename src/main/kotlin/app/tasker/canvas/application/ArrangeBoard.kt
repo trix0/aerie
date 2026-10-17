@@ -4,12 +4,12 @@ import app.tasker.canvas.domain.BoardLayout
 import app.tasker.shared.kernel.BoardId
 
 /** Use case: tidy a board's terminals into rows, once or permanently (auto-arrange). */
-class ArrangeBoard(private val store: CanvasStore) {
+class ArrangeBoard(private val canvases: Canvases) {
     fun now(id: BoardId) {
-        store.change { it.arrangeBoard(id) }
+        canvases.active.change { it.arrangeBoard(id) }
     }
 
     fun setAutoArrange(id: BoardId, enabled: Boolean) {
-        store.change { it.setBoardLayout(id, if (enabled) BoardLayout.Grid else BoardLayout.Free) }
+        canvases.active.change { it.setBoardLayout(id, if (enabled) BoardLayout.Grid else BoardLayout.Free) }
     }
 }

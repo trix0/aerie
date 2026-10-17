@@ -2,7 +2,7 @@ package app.tasker.automation.application
 
 import app.tasker.canvas.application.AddWorkspace
 import app.tasker.canvas.application.ArrangeBoard
-import app.tasker.canvas.application.CanvasStore
+import app.tasker.canvas.application.Canvases
 import app.tasker.canvas.application.CreateBoard
 import app.tasker.canvas.application.MoveWorkspace
 import app.tasker.canvas.application.RemoveBoard
@@ -34,7 +34,7 @@ class AutomationException(message: String) : RuntimeException(message)
  * referred to by id or by title ("Implementing", "group a").
  */
 class TaskerAutomation(
-    private val store: CanvasStore,
+    private val canvases: Canvases,
     private val createBoard: CreateBoard,
     private val renameBoard: RenameBoard,
     private val removeBoard: RemoveBoard,
@@ -53,7 +53,7 @@ class TaskerAutomation(
     // ----------------------------------------------------------------- queries
 
     fun canvas(): Map<String, Any?> = mapOf(
-        "areas" to store.canvas.value.boards.map { boardView(it) },
+        "areas" to canvases.active.canvas.value.boards.map { boardView(it) },
     )
 
     fun readTerminal(terminalRef: String, lines: Int = 40): Map<String, Any?> {
@@ -70,13 +70,13 @@ class TaskerAutomation(
         val at = if (x != null && y != null) WorldPoint(x, y) else nextFreeBoardSpot()
         val id = createBoard.invoke(at, title)
         if (!autoArrange) arrangeBoard.setAutoArrange(id, false)
-        return boardView(store.canvas.value.board(id)!!)
+        return boardView(canvases.active.canvas.value.board(id)!!)
     }
 
     fun renameBoard(boardRef: String, title: String): Map<String, Any?> {
         val board = resolveBoard(boardRef)
         renameBoard.invoke(board.id, title)
-        return boardView(store.canvas.value.board(board.id)!!)
+        return boardView(canvases.active.canvas.value.board(board.id)!!)
     }
 
     fun deleteBoard(boardRef: String): Map<String, Any?> {
@@ -88,7 +88,7 @@ class TaskerAutomation(
     fun arrangeBoard(boardRef: String, autoArrange: Boolean?): Map<String, Any?> {
         val board = resolveBoard(boardRef)
         if (autoArrange == null) arrangeBoard.now(board.id) else arrangeBoard.setAutoArrange(board.id, autoArrange)
-        return boardView(store.canvas.value.board(board.id)!!)
+        return boardView(canvases.active.canvas.value.board(board.id)!!)
     }
 
     // ----------------------------------------------------------------- terminals
@@ -111,7 +111,7 @@ class TaskerAutomation(
                 environment = environment,
             ),
         ) ?: throw AutomationException("Could not add a terminal to '${board.title}'")
-        return terminalView(store.canvas.value.findWorkspace(id)!!.second)
+        return terminalView(canvases.active.canvas.value.findWorkspace(id)!!.second)
     }
 
     /**
@@ -142,7 +142,7 @@ class TaskerAutomation(
         // Drop at the end of the target: below its last workspace.
         val bottom = target.workspaces.maxOfOrNull { it.position.y + it.displaySize.height } ?: Board.CONTENT_TOP
         moveWorkspace.invoke(workspace.id, WorldPoint(target.bounds.x + Board.PADDING, target.bounds.y + bottom + Board.PADDING), workspace.displaySize)
-        val (board, moved) = store.canvas.value.findWorkspace(workspace.id)!!
+        val (board, moved) = canvases.active.canvas.value.findWorkspace(workspace.id)!!
         return terminalView(moved) + ("area" to board.title)
     }
 
@@ -152,17 +152,17 @@ class TaskerAutomation(
         val board = runCatching { resolveBoard(target) }.getOrNull()
         if (board != null) {
             styleItems.tintBoard(board.id, tint)
-            return boardView(store.canvas.value.board(board.id)!!)
+            return boardView(canvases.active.canvas.value.board(board.id)!!)
         }
         val (_, workspace) = resolveWorkspace(target)
         styleItems.tintWorkspace(workspace.id, tint)
-        return terminalView(store.canvas.value.findWorkspace(workspace.id)!!.second)
+        return terminalView(canvases.active.canvas.value.findWorkspace(workspace.id)!!.second)
     }
 
     fun setCollapsed(terminalRef: String, collapsed: Boolean): Map<String, Any?> {
         val (_, workspace) = resolveWorkspace(terminalRef)
         styleItems.setCollapsed(workspace.id, collapsed)
-        return terminalView(store.canvas.value.findWorkspace(workspace.id)!!.second)
+        return terminalView(canvases.active.canvas.value.findWorkspace(workspace.id)!!.second)
     }
 
     private fun parseTint(color: String?): Tint? {
@@ -174,7 +174,7 @@ class TaskerAutomation(
     fun renameWorkspace(terminalRef: String, title: String): Map<String, Any?> {
         val (_, workspace) = resolveWorkspace(terminalRef)
         renameWorkspace.invoke(workspace.id, title)
-        return terminalView(store.canvas.value.findWorkspace(workspace.id)!!.second)
+        return terminalView(canvases.active.canvas.value.findWorkspace(workspace.id)!!.second)
     }
 
     fun closeTerminal(terminalRef: String): Map<String, Any?> {
@@ -210,7 +210,7 @@ class TaskerAutomation(
     // ----------------------------------------------------------------- lookup
 
     fun resolveBoard(ref: String): Board {
-        val boards = store.canvas.value.boards
+        val boards = canvases.active.canvas.value.boards
         val r = ref.trim()
         boards.firstOrNull { it.id.value == r }?.let { return it }
         val exact = boards.filter { it.title.equals(r, ignoreCase = true) }
@@ -224,7 +224,7 @@ class TaskerAutomation(
     }
 
     fun resolveWorkspace(ref: String): Pair<Board, Workspace> {
-        val canvas = store.canvas.value
+        val canvas = canvases.active.canvas.value
         val r = ref.trim()
         canvas.findWorkspace(TerminalId(r))?.let { return it }
         val all = canvas.boards.flatMap { a -> a.workspaces.map { a to it } }
@@ -280,9 +280,9 @@ class TaskerAutomation(
     }
 
     private fun nextFreeBoardSpot(): WorldPoint {
-        val boards = store.canvas.value.boards
+        val boards = canvases.active.canvas.value.boards
         if (boards.isEmpty()) {
-            val v = store.canvas.value.viewport
+            val v = canvases.active.canvas.value.viewport
             return v.toWorld(40f, 80f)
         }
         return WorldPoint(boards.maxOf { it.bounds.x + it.bounds.width } + 48f, boards.minOf { it.bounds.y })

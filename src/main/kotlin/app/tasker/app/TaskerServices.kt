@@ -6,7 +6,6 @@ import app.tasker.automation.application.TaskerAutomation
 import app.tasker.automation.infrastructure.ApiSettings
 import app.tasker.canvas.application.AddWorkspace
 import app.tasker.canvas.application.ArrangeBoard
-import app.tasker.canvas.application.CanvasStore
 import app.tasker.canvas.application.ChangeViewport
 import app.tasker.canvas.application.CreateBoard
 import app.tasker.canvas.application.MoveBoard
@@ -17,7 +16,13 @@ import app.tasker.canvas.application.RenameBoard
 import app.tasker.canvas.application.RenameWorkspace
 import app.tasker.canvas.application.ResizeBoard
 import app.tasker.canvas.application.StyleBoardItems
-import app.tasker.canvas.infrastructure.JsonCanvasRepository
+import app.tasker.git.infrastructure.GitCliWorktrees
+import app.tasker.projects.application.AddProject
+import app.tasker.projects.application.ProjectStore
+import app.tasker.projects.application.RemoveProject
+import app.tasker.projects.application.SwitchProject
+import app.tasker.projects.application.UpdateProjectSettings
+import app.tasker.projects.infrastructure.JsonProjectRepository
 import app.tasker.monitoring.application.MonitorSessions
 import app.tasker.notifications.application.NotifyUser
 import app.tasker.notifications.infrastructure.DesktopNotifier
@@ -43,20 +48,29 @@ class TaskerServices {
     private val events = EventBus()
     private val clock = Clock.System
 
+    // Git
+    private val git = GitCliWorktrees()
+
+    // Projects (each has its own canvas; canvas use cases act on the active one)
+    val projects = ProjectStore(JsonProjectRepository(), events, scope)
+    val addProject = AddProject(projects, git)
+    val switchProject = SwitchProject(projects)
+    val updateProjectSettings = UpdateProjectSettings(projects)
+    val removeProject = RemoveProject(projects)
+
     // Canvas
-    val canvasStore = CanvasStore(JsonCanvasRepository(), events, scope)
-    val createBoard = CreateBoard(canvasStore)
-    val renameBoard = RenameBoard(canvasStore)
-    val moveBoard = MoveBoard(canvasStore)
-    val resizeBoard = ResizeBoard(canvasStore)
-    val arrangeBoard = ArrangeBoard(canvasStore)
-    val styleItems = StyleBoardItems(canvasStore)
-    val removeBoard = RemoveBoard(canvasStore)
-    val addWorkspace = AddWorkspace(canvasStore)
-    val moveWorkspace = MoveWorkspace(canvasStore)
-    val renameWorkspace = RenameWorkspace(canvasStore)
-    val removeWorkspace = RemoveWorkspace(canvasStore)
-    val changeViewport = ChangeViewport(canvasStore)
+    val createBoard = CreateBoard(projects)
+    val renameBoard = RenameBoard(projects)
+    val moveBoard = MoveBoard(projects)
+    val resizeBoard = ResizeBoard(projects)
+    val arrangeBoard = ArrangeBoard(projects)
+    val styleItems = StyleBoardItems(projects)
+    val removeBoard = RemoveBoard(projects)
+    val addWorkspace = AddWorkspace(projects)
+    val moveWorkspace = MoveWorkspace(projects)
+    val renameWorkspace = RenameWorkspace(projects)
+    val removeWorkspace = RemoveWorkspace(projects)
+    val changeViewport = ChangeViewport(projects)
 
     // Sessions
     val sessions = SessionRegistry(PtyTerminalRuntime(), events, clock, scope)
@@ -76,14 +90,18 @@ class TaskerServices {
         events = events,
         notifier = DesktopNotifier(),
         clock = clock,
-        titleOf = { id -> canvasStore.canvas.value.findWorkspace(id)?.second?.title },
+        titleOf = { id ->
+            projects.findWorkspace(id)?.let { (project, workspace) ->
+                if (projects.projects.value.projects.size > 1) "${workspace.title} (${project.name})" else workspace.title
+            }
+        },
         isWatching = { id -> windowActive && sessions.focused == id },
     )
 
     // Automation API (MCP) so Claude can drive the canvas
     val apiSettings = ApiSettings()
     val automation: TaskerAutomation = TaskerAutomation(
-        canvasStore, createBoard, renameBoard, removeBoard, arrangeBoard, styleItems, addWorkspace, moveWorkspace, renameWorkspace,
+        projects, createBoard, renameBoard, removeBoard, arrangeBoard, styleItems, addWorkspace, moveWorkspace, renameWorkspace,
         removeWorkspace, sessions, startSession, sendInput, monitor.statuses, clock,
     )
     val apiServer: McpHttpServer = McpHttpServer(McpTools(automation), apiSettings)
@@ -96,14 +114,14 @@ class TaskerServices {
         restoreSessions()
     }
 
-    /** On launch, every saved workspace whose code is in place gets its session (and command) started again. */
+    /** On launch, every saved workspace (in every project) whose code is in place gets its session (and command) started again. */
     private fun restoreSessions() {
-        canvasStore.canvas.value.allWorkspaces.filter { it.canRun }.forEach { startSession(it.id, it.config.command, it.config.workingDirectory, it.config.environment) }
+        projects.all().flatMap { it.second.canvas.value.allWorkspaces }.filter { it.canRun }.forEach { startSession(it.id, it.config.command, it.config.workingDirectory, it.config.environment) }
     }
 
     fun shutdown() {
         apiServer.stop()
-        canvasStore.flush()
+        projects.flush()
         stopSession.all()
         scope.cancel()
     }

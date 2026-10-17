@@ -8,7 +8,7 @@ import app.tasker.shared.kernel.BoardId
 import app.tasker.shared.kernel.WorldRect
 
 /** Use case: the user drags any edge or corner of a board. Moving edges snap to nearby boards. */
-class ResizeBoard(private val store: CanvasStore) {
+class ResizeBoard(private val canvases: Canvases) {
 
     /**
      * [start] is the board's rectangle when the drag began, (dx, dy) the total pointer movement in canvas units.
@@ -16,7 +16,7 @@ class ResizeBoard(private val store: CanvasStore) {
      */
     fun drag(id: BoardId, start: WorldRect, edges: Edges, dx: Float, dy: Float, threshold: Float): List<SnapGuide> {
         var guides = emptyList<SnapGuide>()
-        store.change { canvas ->
+        canvases.active.change { canvas ->
             val board = canvas.board(id) ?: return@change CanvasChange.none(canvas)
             val min = board.minimumSize
             val raw = edges.resize(start, dx, dy, min.width, min.height)
@@ -29,6 +29,6 @@ class ResizeBoard(private val store: CanvasStore) {
     }
 
     operator fun invoke(id: BoardId, dw: Float, dh: Float) {
-        store.change { it.resizeBoardBy(id, dw, dh) }
+        canvases.active.change { it.resizeBoardBy(id, dw, dh) }
     }
 }
