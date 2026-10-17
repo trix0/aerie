@@ -151,6 +151,7 @@ fun TaskerApp(services: TaskerServices) {
             addingTo?.let { canvas.board(it) }?.let { board ->
                 NewWorkspaceDialog(
                     board = board,
+                    project = projects.active,
                     onCreate = { title, command, cwd ->
                         services.addWorkspace(AddWorkspace.Input(board.id, title, command, cwd))
                         addingTo = null

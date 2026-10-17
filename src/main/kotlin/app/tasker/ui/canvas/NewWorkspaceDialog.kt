@@ -36,14 +36,18 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import app.tasker.canvas.domain.Board
+import app.tasker.projects.domain.Project
 import app.tasker.ui.common.TaskerColors
 
-/** Asks for a title, command and folder for a new terminal, with one-click presets. */
+/**
+ * Asks for a title, command and folder for a new terminal, with one-click presets. The folder starts in the
+ * project's repository (if it has one), else the board's default folder.
+ */
 @Composable
-fun NewWorkspaceDialog(board: Board, onCreate: (title: String, command: String, cwd: String) -> Unit, onCancel: () -> Unit) {
+fun NewWorkspaceDialog(board: Board, project: Project, onCreate: (title: String, command: String, cwd: String) -> Unit, onCancel: () -> Unit) {
     var title by remember { mutableStateOf("") }
-    var command by remember { mutableStateOf(board.defaultCommand) }
-    var cwd by remember { mutableStateOf(board.defaultWorkingDirectory) }
+    var command by remember { mutableStateOf(board.defaultCommand.ifBlank { project.defaultCommand }) }
+    var cwd by remember { mutableStateOf(project.repoPath ?: board.defaultWorkingDirectory) }
     val focus = remember { FocusRequester() }
     val submit = {
         val name = title.ifBlank { command.ifBlank { "Shell" }.substringBefore(' ') }
