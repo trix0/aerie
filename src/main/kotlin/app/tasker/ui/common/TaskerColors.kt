@@ -1,17 +1,17 @@
 package app.tasker.ui.common
 
 import androidx.compose.ui.graphics.Color
-import app.tasker.board.domain.Tint
+import app.tasker.canvas.domain.Tint
 import app.tasker.monitoring.domain.SessionStatus
 
 object TaskerColors {
     val canvas = Color(0xFF0E1014)
     val gridDot = Color(0xFF262A33)
-    val area = Color(0xFF15181E)
-    val areaHeader = Color(0xFF1A1E25)
-    val areaBorder = Color(0xFF2B303A)
-    val card = Color(0xFF1B1F27)
-    val cardBorder = Color(0xFF333946)
+    val board = Color(0xFF15181E)
+    val boardHeader = Color(0xFF1A1E25)
+    val boardBorder = Color(0xFF2B303A)
+    val workspace = Color(0xFF1B1F27)
+    val workspaceBorder = Color(0xFF333946)
     val text = Color(0xFFE7EAF0)
     val textMuted = Color(0xFF8D95A5)
     val accent = Color(0xFF3B82F6)

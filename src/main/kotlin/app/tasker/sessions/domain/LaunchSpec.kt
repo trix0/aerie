@@ -15,7 +15,7 @@ data class TerminalSize(val columns: Int, val rows: Int) {
     }
 
     companion object {
-        /** Size used while a card is shown on the board. */
+        /** Size used while a workspace is shown on the canvas. */
         val PREVIEW = TerminalSize(110, 32)
     }
 }

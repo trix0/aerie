@@ -1,7 +1,7 @@
 package app.tasker.shared.json
 
 /**
- * Minimal JSON reader/writer used by the board file and the automation API (objects, arrays, strings, numbers, booleans, null).
+ * Minimal JSON reader/writer used by the canvas file and the automation API (objects, arrays, strings, numbers, booleans, null).
  * Kept dependency-free on purpose; swap for kotlinx.serialization when the schema grows.
  */
 object MiniJson {

@@ -24,14 +24,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.tasker.board.domain.TerminalCard
+import app.tasker.canvas.domain.Workspace
 import app.tasker.monitoring.domain.StatusInfo
 import app.tasker.sessions.application.SessionHandle
 import app.tasker.sessions.domain.TerminalSize
-import app.tasker.ui.board.Chip
-import app.tasker.ui.board.PillButton
-import app.tasker.ui.board.StatusDot
-import app.tasker.ui.board.rememberScreen
+import app.tasker.ui.canvas.Chip
+import app.tasker.ui.canvas.PillButton
+import app.tasker.ui.canvas.StatusDot
+import app.tasker.ui.canvas.rememberScreen
 import app.tasker.ui.common.TaskerColors
 import app.tasker.ui.common.isMac
 import app.tasker.ui.common.swallowPointer
@@ -44,11 +44,11 @@ import java.awt.event.KeyEvent
 
 /**
  * The maximised terminal. All keystrokes go straight to the session (captured at the AWT level so
- * TUIs like Claude Code and vim get every key, Esc included). [primaryModifierLabel]Enter returns to the board.
+ * TUIs like Claude Code and vim get every key, Esc included). [primaryModifierLabel]Enter returns to the canvas.
  */
 @Composable
 fun FocusedTerminal(
-    card: TerminalCard,
+    workspace: Workspace,
     handle: SessionHandle?,
     status: StatusInfo?,
     onSend: (String) -> Unit,
@@ -59,7 +59,7 @@ fun FocusedTerminal(
     val currentSend by rememberUpdatedState(onSend)
     val currentClose by rememberUpdatedState(onClose)
 
-    DisposableEffect(card.id) {
+    DisposableEffect(workspace.id) {
         val dispatcher = KeyEventDispatcher { e ->
             val primary = if (isMac) e.isMetaDown else e.isControlDown
             when {
@@ -76,10 +76,10 @@ fun FocusedTerminal(
     Column(Modifier.fillMaxSize().swallowPointer().background(Color(0xF00E1014)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatusDot(status?.status, 12.dp)
-            BasicText(card.title, style = TextStyle(color = TaskerColors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold))
+            BasicText(workspace.title, style = TextStyle(color = TaskerColors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold))
             status?.let { Chip(it.status.label, TaskerColors.of(it.status)) }
             BasicText(
-                card.config.command.ifBlank { "shell" } + " · " + card.config.workingDirectory,
+                workspace.config.command.ifBlank { "shell" } + " · " + workspace.config.workingDirectory,
                 style = TextStyle(color = TaskerColors.textMuted, fontSize = 12.sp),
             )
             Spacer(Modifier.weight(1f))
@@ -92,7 +92,7 @@ fun FocusedTerminal(
             val cell = rememberCellSize(FONT_SIZE)
             val columns = (constraints.maxWidth / cell.width).toInt().coerceAtLeast(20)
             val rows = (constraints.maxHeight / cell.height).toInt().coerceAtLeast(5)
-            LaunchedEffect(card.id, columns, rows) { onResize(TerminalSize(columns, rows)) }
+            LaunchedEffect(workspace.id, columns, rows) { onResize(TerminalSize(columns, rows)) }
             TerminalCanvas(snapshot, Modifier.fillMaxSize(), fontSize = FONT_SIZE, fit = false, showCursor = true)
         }
     }

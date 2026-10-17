@@ -3,7 +3,7 @@ package app.tasker.sessions.application
 import app.tasker.sessions.domain.LaunchSpec
 import app.tasker.shared.kernel.TerminalId
 
-/** Use case: start (or restart) the process behind a card. */
+/** Use case: start (or restart) the process behind a workspace. */
 class StartSession(
     private val registry: SessionRegistry,
     /** Variables every session gets, e.g. where the Tasker API is. */

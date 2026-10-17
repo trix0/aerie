@@ -1,7 +1,7 @@
 package app.tasker.monitoring.domain
 
 /**
- * Debounces status changes so a card does not flicker: a new status must hold for [holdMillis]
+ * Debounces status changes so a workspace does not flicker: a new status must hold for [holdMillis]
  * before it is shown. Terminal states and leaving Needs input apply immediately.
  */
 class StatusStabilizer(private val holdMillis: Long = 1_000) {

@@ -2,7 +2,7 @@ package app.tasker.automation.api
 
 import app.tasker.automation.application.AutomationException
 import app.tasker.automation.application.TaskerAutomation
-import app.tasker.board.domain.Tint
+import app.tasker.canvas.domain.Tint
 import app.tasker.monitoring.domain.SessionStatus
 
 /** One tool parameter, rendered into the tool's JSON Schema. */
@@ -58,7 +58,7 @@ class McpTools(private val automation: TaskerAutomation) {
             "List every area (group) on the Tasker board with its terminals, their ids, titles, commands and live status " +
                 "(Starting, Working, NeedsInput, Idle, Exited, Error). Call this first to see what exists.",
             emptyList(),
-        ) { automation.board() },
+        ) { automation.canvas() },
 
         Tool(
             "create_area",
@@ -69,23 +69,23 @@ class McpTools(private val automation: TaskerAutomation) {
                 Param("y", "number", "Optional board y position"),
                 Param("auto_arrange", "boolean", "Keep terminals in tidy rows automatically (default true)"),
             ),
-        ) { a -> automation.createArea(a.string("title"), a.number("x")?.toFloat(), a.number("y")?.toFloat(), a.bool("auto_arrange") ?: true) },
+        ) { a -> automation.createBoard(a.string("title"), a.number("x")?.toFloat(), a.number("y")?.toFloat(), a.bool("auto_arrange") ?: true) },
 
         Tool(
             "rename_area", "Rename an area.",
             listOf(Param("area", "string", "Area id or title", required = true), Param("title", "string", "New title", required = true)),
-        ) { a -> automation.renameArea(a.string("area"), a.string("title")) },
+        ) { a -> automation.renameBoard(a.string("area"), a.string("title")) },
 
         Tool(
             "delete_area", "Delete an area. All terminals in it are closed and their processes stopped.",
             listOf(Param("area", "string", "Area id or title", required = true)),
-        ) { a -> automation.deleteArea(a.string("area")) },
+        ) { a -> automation.deleteBoard(a.string("area")) },
 
         Tool(
             "arrange_area",
             "Tidy an area's terminals into rows. Without auto_arrange it arranges once; with auto_arrange it turns automatic arranging on or off.",
             listOf(Param("area", "string", "Area id or title", required = true), Param("auto_arrange", "boolean", "Turn automatic arranging on/off")),
-        ) { a -> automation.arrangeArea(a.string("area"), a.bool("auto_arrange")) },
+        ) { a -> automation.arrangeBoard(a.string("area"), a.bool("auto_arrange")) },
 
         Tool(
             "add_terminal",
@@ -100,7 +100,7 @@ class McpTools(private val automation: TaskerAutomation) {
                 Param("env", "object", "Extra environment variables, e.g. {\"PORT\": \"3001\"}"),
             ),
         ) { a ->
-            automation.addTerminal(
+            automation.addWorkspace(
                 a.string("area"), a.stringOrNull("title"), a.stringOrNull("command") ?: "",
                 a.stringOrNull("working_directory"), a.stringMap("env"),
             )
@@ -151,7 +151,7 @@ class McpTools(private val automation: TaskerAutomation) {
         Tool(
             "move_terminal", "Move a terminal to another area (like moving a ticket to the next column). Its process keeps running.",
             listOf(Param("terminal", "string", "Terminal id or title", required = true), Param("to_area", "string", "Target area id or title", required = true)),
-        ) { a -> automation.moveTerminal(a.string("terminal"), a.string("to_area")) },
+        ) { a -> automation.moveWorkspace(a.string("terminal"), a.string("to_area")) },
 
         Tool(
             "set_color",
@@ -170,7 +170,7 @@ class McpTools(private val automation: TaskerAutomation) {
         Tool(
             "rename_terminal", "Change the title shown above a terminal.",
             listOf(Param("terminal", "string", "Terminal id or title", required = true), Param("title", "string", "New title", required = true)),
-        ) { a -> automation.renameTerminal(a.string("terminal"), a.string("title")) },
+        ) { a -> automation.renameWorkspace(a.string("terminal"), a.string("title")) },
 
         Tool(
             "restart_terminal", "Restart a terminal's process with its original command, directory and environment.",

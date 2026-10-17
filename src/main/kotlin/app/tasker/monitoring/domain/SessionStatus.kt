@@ -1,6 +1,6 @@
 package app.tasker.monitoring.domain
 
-/** What a terminal is doing, as shown on its card. */
+/** What a terminal is doing, as shown on its workspace. */
 enum class SessionStatus(val label: String) {
     Starting("Starting"),
     Working("Working"),

@@ -1,0 +1,15 @@
+package app.tasker.canvas.domain
+
+import app.tasker.shared.kernel.BoardId
+import app.tasker.shared.kernel.DomainEvent
+import app.tasker.shared.kernel.TerminalId
+
+sealed interface CanvasEvent : DomainEvent {
+    data class BoardCreated(val boardId: BoardId) : CanvasEvent
+    data class BoardRenamed(val boardId: BoardId) : CanvasEvent
+    data class BoardRemoved(val boardId: BoardId, val removedTerminals: List<TerminalId>) : CanvasEvent
+    data class WorkspaceAdded(val boardId: BoardId, val workspace: Workspace) : CanvasEvent
+    data class WorkspaceMoved(val terminalId: TerminalId, val fromBoard: BoardId, val toBoard: BoardId) : CanvasEvent
+    data class WorkspaceRenamed(val terminalId: TerminalId) : CanvasEvent
+    data class WorkspaceRemoved(val terminalId: TerminalId) : CanvasEvent
+}

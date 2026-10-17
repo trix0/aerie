@@ -16,7 +16,7 @@ class SessionHandle internal constructor(val id: TerminalId, val spec: LaunchSpe
     internal val screenState = MutableStateFlow(ScreenSnapshot.empty(spec.size))
     internal val lifecycleState = MutableStateFlow<SessionLifecycle>(SessionLifecycle.Starting)
 
-    /** Latest screen, refreshed at most 4x/s on the board and ~30x/s when focused. */
+    /** Latest screen, refreshed at most 4x/s on the canvas and ~30x/s when focused. */
     val screen: StateFlow<ScreenSnapshot> = screenState.asStateFlow()
     val lifecycle: StateFlow<SessionLifecycle> = lifecycleState.asStateFlow()
 

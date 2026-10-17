@@ -40,8 +40,8 @@ fun rememberCellSize(fontSize: TextUnit): Size {
 }
 
 /**
- * Draws a terminal screen on one Compose canvas. The same renderer serves the small board preview
- * ([fit] = scale the whole screen into the card) and the focused terminal ([fit] = false, 1:1).
+ * Draws a terminal screen on one Compose canvas. The same renderer serves the small canvas preview
+ * ([fit] = scale the whole screen into the workspace) and the focused terminal ([fit] = false, 1:1).
  * Each line is laid out once and reused while it stays unchanged.
  */
 @Composable

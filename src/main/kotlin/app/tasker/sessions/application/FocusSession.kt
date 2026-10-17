@@ -4,7 +4,7 @@ import app.tasker.sessions.domain.TerminalSize
 import app.tasker.shared.kernel.TerminalId
 
 /**
- * Use case: the user clicks a card and it maximises. The PTY is resized to fill the window and the
+ * Use case: the user clicks a workspace and it maximises. The PTY is resized to fill the window and the
  * screen refreshes at full frame rate; leaving focus returns it to preview size.
  */
 class FocusSession(private val registry: SessionRegistry) {

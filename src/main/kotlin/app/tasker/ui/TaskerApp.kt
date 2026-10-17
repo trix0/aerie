@@ -20,21 +20,21 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import app.tasker.app.TaskerServices
-import app.tasker.board.application.AddTerminalToArea
+import app.tasker.canvas.application.AddWorkspace
 import app.tasker.monitoring.domain.SessionStatus
-import app.tasker.shared.kernel.AreaId
+import app.tasker.shared.kernel.BoardId
 import app.tasker.shared.kernel.TerminalId
-import app.tasker.ui.board.BoardScreen
-import app.tasker.ui.board.NewTerminalDialog
+import app.tasker.ui.canvas.CanvasScreen
+import app.tasker.ui.canvas.NewWorkspaceDialog
 import app.tasker.ui.common.TaskerColors
 import app.tasker.ui.common.isMac
 import app.tasker.ui.terminal.FocusedTerminal
 import kotlinx.coroutines.delay
 
-/** Root of the UI: the board, plus the maximised terminal and the new-terminal dialog on top. */
+/** Root of the UI: the canvas, plus the maximised terminal and the new-terminal dialog on top. */
 @Composable
 fun TaskerApp(services: TaskerServices) {
-    val board by services.boardStore.board.collectAsState()
+    val canvas by services.canvasStore.canvas.collectAsState()
     val statuses by services.monitor.statuses.collectAsState()
     val handles by services.sessions.handles.collectAsState()
     val now by produceState(System.currentTimeMillis()) {
@@ -44,7 +44,7 @@ fun TaskerApp(services: TaskerServices) {
         }
     }
     var focused by remember { mutableStateOf<TerminalId?>(null) }
-    var addingTo by remember { mutableStateOf<AreaId?>(null) }
+    var addingTo by remember { mutableStateOf<BoardId?>(null) }
 
     val open: (TerminalId) -> Unit = { focused = it }
     val close: () -> Unit = {
@@ -57,41 +57,41 @@ fun TaskerApp(services: TaskerServices) {
             Modifier.fillMaxSize().onPreviewKeyEvent { e ->
                 val primary = if (isMac) e.isMetaPressed else e.isCtrlPressed
                 if (focused == null && e.type == KeyEventType.KeyDown && primary && e.key == Key.J) {
-                    board.allCards.firstOrNull { statuses[it.id]?.status == SessionStatus.NeedsInput }?.let { open(it.id) }
+                    canvas.allWorkspaces.firstOrNull { statuses[it.id]?.status == SessionStatus.NeedsInput }?.let { open(it.id) }
                     true
                 } else {
                     false
                 }
             },
         ) {
-            BoardScreen(
+            CanvasScreen(
                 services = services,
-                board = board,
+                canvas = canvas,
                 statuses = statuses,
                 handles = handles,
                 now = now,
                 onOpenTerminal = open,
-                onAddTerminal = { addingTo = it },
+                onAddWorkspace = { addingTo = it },
             )
 
-            addingTo?.let { board.area(it) }?.let { area ->
-                NewTerminalDialog(
-                    area = area,
+            addingTo?.let { canvas.board(it) }?.let { board ->
+                NewWorkspaceDialog(
+                    board = board,
                     onCreate = { title, command, cwd ->
-                        services.addTerminal(AddTerminalToArea.Input(area.id, title, command, cwd))
+                        services.addWorkspace(AddWorkspace.Input(board.id, title, command, cwd))
                         addingTo = null
                     },
                     onCancel = { addingTo = null },
                 )
             }
 
-            focused?.let { board.findCard(it) }?.let { (_, card) ->
+            focused?.let { canvas.findWorkspace(it) }?.let { (_, workspace) ->
                 FocusedTerminal(
-                    card = card,
-                    handle = handles[card.id],
-                    status = statuses[card.id],
-                    onSend = { services.sendInput(card.id, it) },
-                    onResize = { services.focusSession.focus(card.id, it) },
+                    workspace = workspace,
+                    handle = handles[workspace.id],
+                    status = statuses[workspace.id],
+                    onSend = { services.sendInput(workspace.id, it) },
+                    onResize = { services.focusSession.focus(workspace.id, it) },
                     onClose = close,
                 )
             }

@@ -11,7 +11,7 @@ import java.awt.image.BufferedImage
 
 /**
  * Adapter: macOS Notification Center via `osascript`, Windows toasts via the system tray, plus the
- * dock/taskbar badge. A production build would use native APIs so clicks can route to the card.
+ * dock/taskbar badge. A production build would use native APIs so clicks can route to the workspace.
  */
 class DesktopNotifier : Notifier {
     private val os = System.getProperty("os.name").lowercase()

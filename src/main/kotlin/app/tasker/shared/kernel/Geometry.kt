@@ -1,6 +1,6 @@
 package app.tasker.shared.kernel
 
-/** Board coordinates in world units (1 unit = 1 dp at 100% zoom). */
+/** Canvas coordinates in world units (1 unit = 1 dp at 100% zoom). */
 data class WorldPoint(val x: Float, val y: Float) {
     operator fun plus(other: WorldPoint) = WorldPoint(x + other.x, y + other.y)
     operator fun minus(other: WorldPoint) = WorldPoint(x - other.x, y - other.y)
