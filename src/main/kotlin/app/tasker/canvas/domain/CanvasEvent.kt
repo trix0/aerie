@@ -9,8 +9,8 @@ sealed interface CanvasEvent : DomainEvent {
     data class BoardRenamed(val boardId: BoardId) : CanvasEvent
     data class BoardRemoved(val boardId: BoardId, val removedTerminals: List<TerminalId>) : CanvasEvent
     data class WorkspaceAdded(val boardId: BoardId, val workspace: Workspace) : CanvasEvent
-    /** A workspace's code is in place, so its terminal can start. */
-    data class WorkspaceReady(val workspace: Workspace) : CanvasEvent
+    /** A workspace's code is in place, so its terminal can start; [firstStart] unless it came back after going missing. */
+    data class WorkspaceReady(val workspace: Workspace, val firstStart: Boolean) : CanvasEvent
     data class WorkspaceMoved(val terminalId: TerminalId, val fromBoard: BoardId, val toBoard: BoardId) : CanvasEvent
     data class WorkspaceRenamed(val terminalId: TerminalId) : CanvasEvent
     data class WorkspaceRemoved(val terminalId: TerminalId) : CanvasEvent

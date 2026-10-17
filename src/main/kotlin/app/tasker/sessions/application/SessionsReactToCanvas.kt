@@ -20,8 +20,8 @@ class SessionsReactToCanvas(
     fun attach(scope: CoroutineScope) = scope.launch(start = CoroutineStart.UNDISPATCHED) {
         events.stream.collect { event ->
             when (event) {
-                is CanvasEvent.WorkspaceAdded -> if (event.workspace.canRun) startTerminal(event.workspace)
-                is CanvasEvent.WorkspaceReady -> startTerminal(event.workspace)
+                is CanvasEvent.WorkspaceAdded -> if (event.workspace.canRun) startTerminal(event.workspace, firstStart = true)
+                is CanvasEvent.WorkspaceReady -> startTerminal(event.workspace, event.firstStart)
                 is CanvasEvent.WorkspaceRemoved -> stop(event.terminalId)
                 is CanvasEvent.BoardRemoved -> event.removedTerminals.forEach { stop(it) }
                 is ProjectEvent.ProjectRemoved -> event.removedTerminals.forEach { stop(it) }
@@ -30,6 +30,6 @@ class SessionsReactToCanvas(
         }
     }
 
-    private fun startTerminal(workspace: Workspace) =
-        workspace.config.let { start(workspace.id, it.command, it.workingDirectory, it.environment) }
+    private fun startTerminal(workspace: Workspace, firstStart: Boolean) =
+        workspace.config.let { start(workspace.id, it.commandFor(firstStart), it.workingDirectory, it.environment) }
 }

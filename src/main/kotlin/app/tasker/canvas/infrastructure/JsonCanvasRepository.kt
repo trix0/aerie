@@ -52,7 +52,6 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                 "title" to a.title,
                 "rect" to rect(a.bounds),
                 "defaultCwd" to a.defaultWorkingDirectory,
-                "defaultCommand" to a.defaultCommand,
                 "layout" to a.layout.name,
                 "tint" to a.tint?.name,
                 "workspaces" to a.workspaces.map { c ->
@@ -63,6 +62,7 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                         "command" to c.config.command,
                         "cwd" to c.config.workingDirectory,
                         "env" to c.config.environment,
+                        "firstCommand" to c.config.firstCommand,
                         "tint" to c.tint?.name,
                         "collapsed" to c.collapsed,
                         "code" to c.code?.let { code(it) },
@@ -86,7 +86,6 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                     title = a["title"] as String,
                     bounds = rectOf(a["rect"] as Map<*, *>),
                     defaultWorkingDirectory = a["defaultCwd"] as? String ?: "~",
-                    defaultCommand = a["defaultCommand"] as? String ?: "",
                     layout = BoardLayout.entries.firstOrNull { it.name == a["layout"] } ?: BoardLayout.Grid,
                     tint = Tint.entries.firstOrNull { it.name == a["tint"] },
                     workspaces = (a["workspaces"] as List<*>).map { it as Map<*, *> }.map { c ->
@@ -100,6 +99,7 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                                 command = c["command"] as? String ?: "",
                                 workingDirectory = c["cwd"] as? String ?: "~",
                                 environment = (c["env"] as? Map<*, *>)?.entries?.associate { (k, v) -> k.toString() to v.toString() } ?: emptyMap(),
+                                firstCommand = c["firstCommand"] as? String,
                             ),
                             tint = Tint.entries.firstOrNull { it.name == c["tint"] },
                             collapsed = c["collapsed"] as? Boolean ?: false,

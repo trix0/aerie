@@ -11,7 +11,14 @@ data class TerminalConfig(
     val command: String,
     val workingDirectory: String,
     val environment: Map<String, String> = emptyMap(),
-)
+    /**
+     * Run instead of [command] on the terminal's first start only, e.g. `claude 'fix the bug'` with the workspace's
+     * task. Restarts and relaunches run [command], so an agent does not start its task over.
+     */
+    val firstCommand: String? = null,
+) {
+    fun commandFor(firstStart: Boolean): String = if (firstStart) firstCommand ?: command else command
+}
 
 /**
  * One task: exactly one terminal, optionally in its own git worktree ([code]). [position] is relative to its
@@ -51,7 +58,6 @@ data class Board(
     val bounds: WorldRect,
     val workspaces: List<Workspace> = emptyList(),
     val defaultWorkingDirectory: String = "~",
-    val defaultCommand: String = "",
     val layout: BoardLayout = BoardLayout.Grid,
     val tint: Tint? = null,
 ) {
@@ -271,7 +277,8 @@ data class Canvas(val boards: List<Board> = emptyList(), val viewport: Viewport 
         val (_, workspace) = findWorkspace(id) ?: return CanvasChange.none(this)
         if (workspace.setup != WorkspaceSetup.Preparing && workspace.setup != WorkspaceSetup.Missing) return CanvasChange.none(this)
         val change = updateWorkspace(id) { it.copy(setup = WorkspaceSetup.Ready) }
-        return change.copy(events = listOf(CanvasEvent.WorkspaceReady(change.canvas.findWorkspace(id)!!.second)))
+        val firstStart = workspace.setup == WorkspaceSetup.Preparing
+        return change.copy(events = listOf(CanvasEvent.WorkspaceReady(change.canvas.findWorkspace(id)!!.second, firstStart)))
     }
 
     /** Creating the worktree did not work; the workspace stays so the user sees why. */

@@ -46,7 +46,7 @@ fun NewWorkspaceDialog(
     onCancel: () -> Unit,
 ) {
     var title by remember { mutableStateOf("") }
-    var command by remember { mutableStateOf(board.defaultCommand.ifBlank { project.defaultCommand }) }
+    var command by remember { mutableStateOf(project.defaultCommand) }
     var cwd by remember { mutableStateOf(board.defaultWorkingDirectory) }
     var base by remember { mutableStateOf<String?>(null) }
     var name by remember { mutableStateOf<String?>(null) } // null: follow the title

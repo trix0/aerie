@@ -52,7 +52,7 @@ class WorkspaceSetupTest {
         val change = canvas().markWorkspaceReady(coded)
         val ready = change.canvas.workspace(coded)
         assertTrue(ready.canRun)
-        assertEquals(listOf<CanvasEvent>(CanvasEvent.WorkspaceReady(ready)), change.events)
+        assertEquals(listOf<CanvasEvent>(CanvasEvent.WorkspaceReady(ready, firstStart = true)), change.events)
     }
 
     @Test fun `marking ready twice does nothing the second time`() {
@@ -79,7 +79,7 @@ class WorkspaceSetupTest {
         assertFalse(missing.workspace(coded).canRun)
         val back = missing.markWorkspaceReady(coded)
         assertTrue(back.canvas.workspace(coded).canRun)
-        assertEquals(1, back.events.size)
+        assertEquals(listOf<CanvasEvent>(CanvasEvent.WorkspaceReady(back.canvas.workspace(coded), firstStart = false)), back.events)
     }
 
     @Test fun `failed and missing workspaces can be prepared again`() {
