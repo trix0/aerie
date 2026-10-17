@@ -5,7 +5,7 @@ import app.tasker.shared.kernel.ProjectId
 
 /**
  * One repository the user works on, with its own canvas. A project without [repoPath] is "plain": its
- * workspaces are ordinary terminals without worktrees (e.g. the project migrated from before projects existed).
+ * workspaces are ordinary terminals without worktrees.
  */
 data class Project(
     val id: ProjectId,
@@ -66,7 +66,7 @@ data class ProjectList(val projects: List<Project>, val activeId: ProjectId) {
     }
 
     companion object {
-        /** What a fresh install (or a migrated old install) starts with. */
+        /** What a fresh install starts with. */
         fun initial(id: ProjectId = ProjectId.new()) = ProjectList(listOf(Project(id, DEFAULT_NAME)), id)
 
         const val DEFAULT_NAME = "Default"

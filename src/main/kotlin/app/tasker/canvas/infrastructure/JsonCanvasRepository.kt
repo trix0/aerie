@@ -22,7 +22,6 @@ import java.nio.file.StandardCopyOption
 
 /**
  * Adapter: stores one project's canvas as versioned JSON. Writes are atomic (temp file + rename).
- * Schema 1 files (keys `areas` / `terminals`, from before boards and workspaces got their names) are still read.
  */
 class JsonCanvasRepository(private val file: File) : CanvasRepository {
 
@@ -78,12 +77,10 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
     private fun fromMap(m: Map<*, *>): Canvas {
         val version = (m["schemaVersion"] as Number).toInt()
         require(version <= SCHEMA_VERSION) { "Canvas file is from a newer Tasker (schema $version)" }
-        val boardsKey = if (version >= 2) "boards" else "areas"
-        val workspacesKey = if (version >= 2) "workspaces" else "terminals"
         val vp = m["viewport"] as Map<*, *>
         return Canvas(
             viewport = Viewport(vp.f("x"), vp.f("y"), vp.f("zoom")),
-            boards = (m[boardsKey] as List<*>).map { it as Map<*, *> }.map { a ->
+            boards = (m["boards"] as List<*>).map { it as Map<*, *> }.map { a ->
                 Board(
                     id = BoardId(a["id"] as String),
                     title = a["title"] as String,
@@ -92,7 +89,7 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                     defaultCommand = a["defaultCommand"] as? String ?: "",
                     layout = BoardLayout.entries.firstOrNull { it.name == a["layout"] } ?: BoardLayout.Grid,
                     tint = Tint.entries.firstOrNull { it.name == a["tint"] },
-                    workspaces = (a[workspacesKey] as List<*>).map { it as Map<*, *> }.map { c ->
+                    workspaces = (a["workspaces"] as List<*>).map { it as Map<*, *> }.map { c ->
                         val r = rectOf(c["rect"] as Map<*, *>)
                         Workspace(
                             id = TerminalId(c["id"] as String),

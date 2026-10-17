@@ -115,17 +115,4 @@ class WorkspaceSetupTest {
         repo.save(original)
         assertEquals(original, repo.load())
     }
-
-    @Test fun `files saved before workspaces had code load as plain ready workspaces`() {
-        val file = File.createTempFile("tasker-v1", ".json").also { it.deleteOnExit() }
-        file.writeText(
-            """{"schemaVersion":1,"viewport":{"x":0,"y":0,"zoom":1},"areas":[{"id":"a_1","title":"Running",
-            |"rect":{"x":0,"y":0,"w":960,"h":640},"terminals":[{"id":"t_1","title":"Old","rect":{"x":16,"y":64,"w":440,"h":290},
-            |"command":"claude","cwd":"~/repo"}]}]}""".trimMargin(),
-        )
-        val workspace = JsonCanvasRepository(file).load()!!.workspace(TerminalId("t_1"))
-        assertNull(workspace.code)
-        assertTrue(workspace.canRun)
-        assertEquals("~/repo", workspace.config.workingDirectory)
-    }
 }

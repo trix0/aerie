@@ -15,15 +15,13 @@ import java.nio.file.StandardCopyOption
 
 /**
  * Adapter: `projects/index.json` (the list and the active project) and `projects/<id>/canvas.json` per project,
- * under the app-data folder. A save from before projects (`boards/default.json`) becomes the project "Default";
- * the old file is kept as `boards/default.v1.bak`.
+ * under the app-data folder.
  */
 class JsonProjectRepository(private val dir: File = AppData.dir) : ProjectRepository {
     private val index = File(dir, "projects/index.json")
-    private val oldCanvas = File(dir, "boards/default.json")
 
     override fun load(): ProjectList? {
-        if (!index.isFile) return migrate()
+        if (!index.isFile) return null
         return try {
             fromMap(MiniJson.parse(index.readText()) as Map<*, *>)
         } catch (e: Exception) {
@@ -43,18 +41,6 @@ class JsonProjectRepository(private val dir: File = AppData.dir) : ProjectReposi
     override fun canvasOf(id: ProjectId): CanvasRepository = JsonCanvasRepository(canvasFile(id))
 
     private fun canvasFile(id: ProjectId) = File(dir, "projects/${id.value}/canvas.json")
-
-    /** Moves the single canvas of an old install into a "Default" project. Null if there is nothing to move. */
-    private fun migrate(): ProjectList? {
-        if (!oldCanvas.isFile) return null
-        val projects = ProjectList.initial()
-        val target = canvasFile(projects.activeId)
-        target.parentFile.mkdirs()
-        oldCanvas.copyTo(target, overwrite = true)
-        save(projects)
-        Files.move(oldCanvas.toPath(), File(oldCanvas.parentFile, "default.v1.bak").toPath(), StandardCopyOption.REPLACE_EXISTING)
-        return projects
-    }
 
     private fun toMap(list: ProjectList): Map<String, Any?> = mapOf(
         "schemaVersion" to SCHEMA_VERSION,
