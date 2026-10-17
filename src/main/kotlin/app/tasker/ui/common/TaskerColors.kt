@@ -1,6 +1,7 @@
 package app.tasker.ui.common
 
 import androidx.compose.ui.graphics.Color
+import app.tasker.board.domain.Tint
 import app.tasker.monitoring.domain.SessionStatus
 
 object TaskerColors {
@@ -22,6 +23,18 @@ object TaskerColors {
     val idle = Color(0xFF6B7280)
     val exited = Color(0xFF64748B)
     val error = Color(0xFFEF4444)
+
+    fun tint(tint: Tint): Color = when (tint) {
+        Tint.Red -> Color(0xFFEF4444)
+        Tint.Orange -> Color(0xFFF97316)
+        Tint.Yellow -> Color(0xFFEAB308)
+        Tint.Green -> Color(0xFF22C55E)
+        Tint.Teal -> Color(0xFF14B8A6)
+        Tint.Blue -> Color(0xFF3B82F6)
+        Tint.Purple -> Color(0xFFA855F7)
+        Tint.Pink -> Color(0xFFEC4899)
+        Tint.Gray -> Color(0xFF94A3B8)
+    }
 
     fun of(status: SessionStatus?): Color = when (status) {
         SessionStatus.Working -> working

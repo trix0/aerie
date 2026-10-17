@@ -23,8 +23,11 @@ Or open the folder in IntelliJ IDEA and run `app.tasker.app.MainKt`.
 
 ## Try it
 
-1. Right-click empty canvas → **New area here**; type its title (e.g. *Implementing*) and press Enter.
-   Areas auto-arrange their terminals in rows (toggle with **Auto-arrange** in the header, or right-click an area).
+1. Right-click empty canvas → **New board here**; type its title (e.g. *Running*) and press Enter.
+   Boards auto-arrange their terminals in rows (toggle with **Auto-arrange** in the header, or right-click a board).
+   Resize a board from any edge or corner; boards snap to each other while you move or resize them.
+   Right-click a board or terminal to pick a colour; **−** on a terminal collapses it to its title bar.
+   Zoom with the buttons on the left (**[ ]** fits everything); the minimap bottom-right jumps around the canvas.
 2. **+ Terminal** → pick *Shell* or *Claude Code*, set a working directory, Create.
 3. The card shows a live preview. Click it to maximise and type; **⌘Enter / Ctrl+Enter** goes back.
 4. Run something that asks a question, e.g. `sleep 5; read -p "Do you want to proceed? (y/n) " a`.
@@ -36,6 +39,26 @@ Or open the folder in IntelliJ IDEA and run `app.tasker.app.MainKt`.
 The board auto-saves to `~/Library/Application Support/Tasker/boards/default.json` (macOS) or
 `%APPDATA%\Tasker\boards\default.json` (Windows). On restart every card's command is launched again.
 
+## Let Claude drive Tasker (MCP API)
+
+Tasker runs a local MCP server (127.0.0.1 only, token protected). Click **Connect Claude** (bottom-left) to copy
+the setup command, paste it into any terminal and run it once:
+
+```
+claude mcp add --transport http --scope user tasker http://127.0.0.1:7357/mcp --header "Authorization: Bearer <token>"
+```
+
+Then, in Claude Code (inside or outside Tasker), just ask, e.g.:
+
+- "Add a terminal to group A running `npm run dev -- --port 3001` in C:\code\web, with env NODE_ENV=development"
+- "Create an Implementing group with three Claude sessions: fix the login bug, add tests for payments, update docs"
+- "Which terminals need my input? Read the one in Review and answer yes"
+
+Tools: get_board, create_area, rename_area, delete_area, arrange_area, add_terminal (command + args, working
+directory, env vars), send_input (text and keys like down/enter/ctrl+c), read_terminal, wait_for_terminal,
+move_terminal, rename_terminal, restart_terminal, close_terminal. Areas and terminals can be named by title.
+The URL and token are also in `api.json` in the Tasker data folder; every Tasker terminal gets `TASKER_API_URL`.
+
 ## Code layout (DDD, use cases, feature folders)
 
 ```
@@ -43,6 +66,7 @@ src/main/kotlin/app/tasker/
   board/          areas, cards, viewport            domain · application (use cases) · infrastructure (JSON file)
   sessions/       PTY processes + screen snapshots  domain · application · infrastructure (pty4j + JediTerm)
   monitoring/     status detection                  domain (pure detector, rules) · application (MonitorSessions)
+  automation/     API for Claude                    application (TaskerAutomation) · api (MCP over HTTP) · infrastructure (token)
   notifications/  alerts, badge                     domain (AlertPolicy) · application (NotifyUser) · infrastructure
   shared/         ids, geometry, event bus (small shared kernel)
   ui/             Compose: board canvas, area, card, terminal renderer, focused terminal

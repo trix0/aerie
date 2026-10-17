@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -27,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -35,6 +38,10 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -52,7 +59,10 @@ import app.tasker.ui.common.formatElapsed
 import app.tasker.ui.common.onPrimaryClick
 import app.tasker.ui.terminal.TerminalCanvas
 
-/** A terminal tile: title bar (drag to move, double-click to rename), live preview (click to maximise). */
+/**
+ * A terminal tile: title bar (drag to move, double-click to rename, − to collapse, ✕ to close),
+ * live preview (click to maximise). Right-click opens its menu.
+ */
 @Composable
 fun TerminalCardView(
     card: TerminalCard,
@@ -65,81 +75,104 @@ fun TerminalCardView(
     onRename: (String) -> Unit,
     onClose: () -> Unit,
     onRelaunch: () -> Unit,
+    onToggleCollapse: () -> Unit,
+    onContextMenu: () -> Unit,
 ) {
     val density = LocalDensity.current.density
     val currentOnOpen by rememberUpdatedState(onOpen)
     val currentOnDrag by rememberUpdatedState(onDrag)
     val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+    val currentOnMenu by rememberUpdatedState(onContextMenu)
     var editing by remember { mutableStateOf(false) }
     var confirmClose by remember { mutableStateOf(false) }
 
     val s = status?.status
+    val tint = card.tint?.let(TaskerColors::tint)
     val shape = RoundedCornerShape(10.dp)
     val borderColor = when (s) {
         SessionStatus.NeedsInput -> TaskerColors.needsInput
         SessionStatus.Error -> TaskerColors.error
         SessionStatus.Working -> TaskerColors.working.copy(alpha = 0.55f)
-        else -> TaskerColors.cardBorder
+        else -> tint?.copy(alpha = 0.6f) ?: TaskerColors.cardBorder
     }
     val borderWidth = if (s == SessionStatus.NeedsInput || s == SessionStatus.Error) 2.dp else 1.dp
 
-    Column(Modifier.fillMaxSize().clip(shape).background(TaskerColors.card).border(borderWidth, borderColor, shape)) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .clip(shape)
+            .background(TaskerColors.card)
+            .border(borderWidth, borderColor, shape)
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                            currentOnMenu()
+                            event.changes.forEach { it.consume() }
+                        }
+                    }
+                }
+            },
+    ) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(32.dp)
-                .background(TaskerColors.areaHeader)
+                .height(TerminalCard.COLLAPSED_HEIGHT.dp)
+                .background(tint?.copy(alpha = 0.18f)?.compositeOver(TaskerColors.areaHeader) ?: TaskerColors.areaHeader)
                 .pointerInput(Unit) {
                     detectDragGestures(onDragEnd = { currentOnDragEnd() }, onDragCancel = { currentOnDragEnd() }) { change, amount ->
                         change.consume()
                         currentOnDrag(Offset(amount.x / density, amount.y / density))
                     }
                 }
-                .pointerInput(Unit) { detectTapGestures(onDoubleTap = { editing = true }) }
-                .padding(horizontal = 10.dp),
+                .pointerInput(Unit) { detectTapGestures(onDoubleTap = { editing = true }) },
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            StatusDot(s)
-            if (editing) {
-                InlineTitleEditor(card.title, Modifier.weight(1f), 13) { newTitle ->
-                    editing = false
-                    if (newTitle != null) onRename(newTitle)
-                }
-            } else {
-                BasicText(
-                    card.title,
-                    Modifier.weight(1f),
-                    style = TextStyle(color = TaskerColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (s == SessionStatus.NeedsInput) Chip("Needs input", TaskerColors.needsInput)
-            BasicText(
-                statusLabel(status, now),
-                style = TextStyle(color = TaskerColors.textMuted, fontSize = 11.sp),
-                maxLines = 1,
-            )
-            BasicText(
-                if (confirmClose) "Close?" else "✕",
-                Modifier.onPrimaryClick { if (confirmClose) onClose() else confirmClose = true }.padding(start = 4.dp),
-                style = TextStyle(color = if (confirmClose) TaskerColors.error else TaskerColors.textMuted, fontSize = 12.sp),
-            )
-        }
-        Box(Modifier.weight(1f).fillMaxWidth().onPrimaryClick { currentOnOpen() }) {
-            TerminalCanvas(snapshot, Modifier.fillMaxSize(), fit = true)
-            if (s == SessionStatus.Exited || s == SessionStatus.Error) {
-                Column(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC0E1014)).padding(8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
+            // Colour stripe on the left edge.
+            Box(Modifier.width(4.dp).fillMaxHeight().background(tint ?: Color.Transparent))
+            Row(
+                Modifier.weight(1f).padding(start = 8.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                StatusDot(s)
+                if (editing) {
+                    InlineTitleEditor(card.title, Modifier.weight(1f), 13) { newTitle ->
+                        editing = false
+                        if (newTitle != null) onRename(newTitle)
+                    }
+                } else {
                     BasicText(
-                        if (s == SessionStatus.Exited) "Process exited (code 0)" else "Process stopped (code ${status?.exitCode ?: "?"})",
-                        style = TextStyle(color = TaskerColors.text, fontSize = 12.sp),
+                        card.title,
+                        Modifier.weight(1f),
+                        style = TextStyle(color = TaskerColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.height(6.dp))
-                    PillButton("Relaunch", onRelaunch)
+                }
+                if (s == SessionStatus.NeedsInput) Chip("Needs input", TaskerColors.needsInput)
+                BasicText(statusLabel(status, now), style = TextStyle(color = TaskerColors.textMuted, fontSize = 11.sp), maxLines = 1)
+            }
+            IconButton(if (card.collapsed) "▸" else "−", onToggleCollapse)
+            CloseButton(if (confirmClose) "Close?" else null) { if (confirmClose) onClose() else confirmClose = true }
+            Spacer(Modifier.width(4.dp))
+        }
+        if (!card.collapsed) {
+            Box(Modifier.weight(1f).fillMaxWidth().onPrimaryClick { currentOnOpen() }) {
+                TerminalCanvas(snapshot, Modifier.fillMaxSize(), fit = true)
+                if (s == SessionStatus.Exited || s == SessionStatus.Error) {
+                    Column(
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC0E1014)).padding(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        BasicText(
+                            if (s == SessionStatus.Exited) "Process exited (code 0)" else "Process stopped (code ${status?.exitCode ?: "?"})",
+                            style = TextStyle(color = TaskerColors.text, fontSize = 12.sp),
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        PillButton("Relaunch", onRelaunch)
+                    }
                 }
             }
         }
@@ -150,6 +183,44 @@ private fun statusLabel(info: StatusInfo?, now: Long): String = when (info?.stat
     null -> "Starting"
     SessionStatus.Exited, SessionStatus.Error -> info.status.label
     else -> "${info.status.label} · ${formatElapsed(now - info.since)}"
+}
+
+/** A 26×26 icon button with a hover background. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun IconButton(glyph: String, onClick: () -> Unit, hoverColor: Color = TaskerColors.textMuted) {
+    var hovered by remember { mutableStateOf(false) }
+    Box(
+        Modifier
+            .size(26.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (hovered) hoverColor.copy(alpha = 0.22f) else Color.Transparent)
+            .onPointerEvent(PointerEventType.Enter) { hovered = true }
+            .onPointerEvent(PointerEventType.Exit) { hovered = false }
+            .onPrimaryClick(onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(glyph, style = TextStyle(color = TaskerColors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold))
+    }
+}
+
+/** A large, easy-to-hit ✕. When [confirmLabel] is set it shows that text instead, asking to click again. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun CloseButton(confirmLabel: String?, onClick: () -> Unit) {
+    if (confirmLabel == null) {
+        IconButton("✕", onClick, hoverColor = TaskerColors.error)
+    } else {
+        BasicText(
+            confirmLabel,
+            Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(TaskerColors.error.copy(alpha = 0.2f))
+                .onPrimaryClick(onClick)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            style = TextStyle(color = TaskerColors.error, fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+        )
+    }
 }
 
 @Composable

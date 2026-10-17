@@ -7,7 +7,11 @@ import app.tasker.shared.kernel.WorldRect
 import app.tasker.shared.kernel.WorldSize
 
 /** How a card's session is launched; owned by the board so it survives restarts. */
-data class TerminalConfig(val command: String, val workingDirectory: String)
+data class TerminalConfig(
+    val command: String,
+    val workingDirectory: String,
+    val environment: Map<String, String> = emptyMap(),
+)
 
 /** A terminal tile. [position] is relative to its area's top-left corner. */
 data class TerminalCard(
@@ -16,7 +20,17 @@ data class TerminalCard(
     val position: WorldPoint,
     val size: WorldSize,
     val config: TerminalConfig,
-)
+    val tint: Tint? = null,
+    /** Collapsed cards show only their title bar, like a closed folder. */
+    val collapsed: Boolean = false,
+) {
+    /** The size the card takes on the board right now. */
+    val displaySize: WorldSize get() = if (collapsed) WorldSize(size.width, COLLAPSED_HEIGHT) else size
+
+    companion object {
+        const val COLLAPSED_HEIGHT = 36f
+    }
+}
 
 /** How cards are placed in an area: anywhere (Free) or kept in tidy rows automatically (Grid). */
 enum class AreaLayout { Free, Grid }
@@ -30,10 +44,18 @@ data class Area(
     val defaultWorkingDirectory: String = "~",
     val defaultCommand: String = "",
     val layout: AreaLayout = AreaLayout.Grid,
+    val tint: Tint? = null,
 ) {
     /** A card's rectangle in board coordinates. */
     fun worldRectOf(card: TerminalCard) =
-        WorldRect(bounds.x + card.position.x, bounds.y + card.position.y, card.size.width, card.size.height)
+        WorldRect(bounds.x + card.position.x, bounds.y + card.position.y, card.displaySize.width, card.displaySize.height)
+
+    /** Smallest size this area can take without cutting through its cards. */
+    internal val minimumSize: WorldSize
+        get() = WorldSize(
+            maxOf(MIN_SIZE.width, (cards.maxOfOrNull { it.size.width } ?: 0f) + 2 * PADDING),
+            MIN_SIZE.height,
+        )
 
     /** Keeps a card inside the area's body (below the header). */
     internal fun clampCardPosition(position: WorldPoint, size: WorldSize): WorldPoint = WorldPoint(
@@ -51,44 +73,51 @@ data class Area(
         )
     }
 
-    private val cell: WorldSize
-        get() = WorldSize(
-            cards.maxOfOrNull { it.size.width } ?: Board.DEFAULT_CARD_SIZE.width,
-            cards.maxOfOrNull { it.size.height } ?: Board.DEFAULT_CARD_SIZE.height,
-        )
-
     private fun columns(cellWidth: Float) = ((bounds.width - PADDING) / (cellWidth + PADDING)).toInt().coerceAtLeast(1)
 
     /**
-     * Lays [order] out in rows, left to right, as many per row as the area's width allows.
-     * The area grows taller if the rows need it (never shorter than [minHeight]).
+     * Lays [order] out in rows, left to right, as many per row as the area's width allows. Each row is as tall
+     * as its tallest card, so collapsed cards take little room. The area grows if needed (never below [minHeight]).
      */
     internal fun arranged(order: List<TerminalCard> = readingOrder(), minHeight: Float = bounds.height): Area {
-        if (order.isEmpty()) return copy(cards = order)
-        val c = WorldSize(order.maxOf { it.size.width }, order.maxOf { it.size.height })
-        val cols = columns(c.width)
-        val placed = order.mapIndexed { i, card ->
-            card.copy(position = WorldPoint(PADDING + (i % cols) * (c.width + PADDING), CONTENT_TOP + (i / cols) * (c.height + PADDING)))
+        if (order.isEmpty()) {
+            return copy(cards = order, bounds = bounds.resizedTo(WorldSize(bounds.width, maxOf(minHeight, MIN_SIZE.height))))
         }
-        val rows = (order.size + cols - 1) / cols
-        val neededHeight = CONTENT_TOP + rows * (c.height + PADDING)
-        val width = maxOf(bounds.width, c.width + 2 * PADDING)
-        return copy(cards = placed, bounds = bounds.resizedTo(WorldSize(width, maxOf(minHeight, neededHeight, MIN_SIZE.height))))
+        val columnWidth = order.maxOf { it.size.width }
+        val cols = columns(columnWidth)
+        val placed = ArrayList<TerminalCard>(order.size)
+        var y = CONTENT_TOP
+        for (row in order.chunked(cols)) {
+            row.forEachIndexed { i, card ->
+                placed += card.copy(position = WorldPoint(PADDING + i * (columnWidth + PADDING), y))
+            }
+            y += row.maxOf { it.displaySize.height } + PADDING
+        }
+        val width = maxOf(bounds.width, columnWidth + 2 * PADDING)
+        return copy(cards = placed, bounds = bounds.resizedTo(WorldSize(width, maxOf(minHeight, y, MIN_SIZE.height))))
     }
 
     /** Cards top-to-bottom, then left-to-right, the order a person reads them. */
-    internal fun readingOrder(): List<TerminalCard> {
-        val rowHeight = cell.height + PADDING
-        return cards.sortedWith(compareBy({ ((it.position.y - CONTENT_TOP) / rowHeight + 0.5f).toInt() }, { it.position.x }))
-    }
+    internal fun readingOrder(): List<TerminalCard> =
+        cards.sortedWith(compareBy({ (it.position.y / ROW_TOLERANCE).toInt() }, { it.position.x }))
 
-    /** Which grid slot a card dropped with its top-left at [relative] should take. */
-    internal fun gridIndexAt(relative: WorldPoint, count: Int): Int {
-        val c = cell
-        val cols = columns(c.width)
-        val col = ((relative.x - PADDING) / (c.width + PADDING) + 0.5f).toInt().coerceIn(0, cols - 1)
-        val row = ((relative.y - CONTENT_TOP) / (c.height + PADDING) + 0.5f).toInt().coerceAtLeast(0)
-        return (row * cols + col).coerceIn(0, count)
+    /** Which slot (index into [others], arranged as a grid) a card dropped with its top-left at [relative] takes. */
+    internal fun gridIndexAt(relative: WorldPoint, cardHeight: Float, others: List<TerminalCard>): Int {
+        if (others.isEmpty()) return 0
+        val columnWidth = others.maxOf { it.size.width }
+        val cols = columns(columnWidth)
+        val col = ((relative.x - PADDING) / (columnWidth + PADDING) + 0.5f).toInt().coerceIn(0, cols - 1)
+        // Find the row whose band contains the dropped card's middle.
+        val middle = relative.y + minOf(cardHeight, 120f) / 2f
+        var rowTop = CONTENT_TOP
+        var row = 0
+        for (r in others.chunked(cols)) {
+            val bottom = rowTop + r.maxOf { it.displaySize.height } + PADDING
+            if (middle < bottom) break
+            rowTop = bottom
+            row++
+        }
+        return (row * cols + col).coerceIn(0, others.size)
     }
 
     /** Re-applies the grid after a change, if this area keeps itself arranged. */
@@ -99,6 +128,7 @@ data class Area(
         const val PADDING = 16f
         /** Where the first row of cards starts (just under the header). */
         const val CONTENT_TOP = HEADER_HEIGHT + 12f
+        private const val ROW_TOLERANCE = 40f
         val DEFAULT_SIZE = WorldSize(960f, 640f)
         val MIN_SIZE = WorldSize(320f, 220f)
     }
@@ -147,7 +177,7 @@ data class Board(val areas: List<Area> = emptyList(), val viewport: Viewport = V
         areas.lastOrNull { it.id != except && point in it.bounds }
 
     fun createArea(id: AreaId, title: String, at: WorldPoint, size: WorldSize = Area.DEFAULT_SIZE): BoardChange {
-        val area = Area(id, cleanTitle(title, "New area"), WorldRect(at.x, at.y, size.width, size.height))
+        val area = Area(id, cleanTitle(title, "New board"), WorldRect(at.x, at.y, size.width, size.height))
         return BoardChange(copy(areas = areas + area), listOf(BoardEvent.AreaCreated(id)))
     }
 
@@ -183,6 +213,50 @@ data class Board(val areas: List<Area> = emptyList(), val viewport: Viewport = V
         return BoardChange(replace(area.copy(layout = layout).tidy()), emptyList())
     }
 
+    /**
+     * Sets an area's rectangle (used when dragging any edge or corner). Cards keep their place on the board
+     * when the top or left edge moves; grid areas reflow; an area never cuts through its cards.
+     */
+    fun setAreaBounds(id: AreaId, rect: WorldRect): BoardChange {
+        val area = area(id) ?: return BoardChange.none(this)
+        val min = area.minimumSize
+        val target = WorldRect(rect.x, rect.y, maxOf(rect.width, min.width), maxOf(rect.height, min.height))
+        if (area.layout == AreaLayout.Grid) {
+            val reflowed = area.copy(bounds = target.resizedTo(WorldSize(target.width, area.bounds.height))).arranged(minHeight = target.height)
+            return BoardChange(replace(reflowed), emptyList())
+        }
+        // Free layout: keep cards fixed on the board, then grow back out if an edge would cut through one.
+        val shiftX = target.x - area.bounds.x
+        val shiftY = target.y - area.bounds.y
+        val cards = area.cards.map { it.copy(position = WorldPoint(it.position.x - shiftX, it.position.y - shiftY)) }
+        var l = target.x
+        var t = target.y
+        var r = target.x + target.width
+        var b = target.y + target.height
+        for (c in cards) {
+            l = minOf(l, target.x + c.position.x - Area.PADDING)
+            t = minOf(t, target.y + c.position.y - CONTENT_TOP_GAP)
+            r = maxOf(r, target.x + c.position.x + c.displaySize.width + Area.PADDING)
+            b = maxOf(b, target.y + c.position.y + c.displaySize.height + Area.PADDING)
+        }
+        val fixed = cards.map { it.copy(position = WorldPoint(it.position.x + (target.x - l), it.position.y + (target.y - t))) }
+        return BoardChange(replace(area.copy(bounds = WorldRect(l, t, r - l, b - t), cards = fixed)), emptyList())
+    }
+
+    fun setAreaTint(id: AreaId, tint: Tint?): BoardChange =
+        updateArea(id) { it.copy(tint = tint) }?.let { BoardChange(it, emptyList()) } ?: BoardChange.none(this)
+
+    fun setTerminalTint(id: TerminalId, tint: Tint?): BoardChange = updateCard(id) { it.copy(tint = tint) }
+
+    /** Collapses a card to its title bar or opens it again; grid areas re-tidy so the space is reclaimed. */
+    fun setTerminalCollapsed(id: TerminalId, collapsed: Boolean): BoardChange = updateCard(id) { it.copy(collapsed = collapsed) }
+
+    private fun updateCard(id: TerminalId, transform: (TerminalCard) -> TerminalCard): BoardChange {
+        val (area, card) = findCard(id) ?: return BoardChange.none(this)
+        val updated = area.copy(cards = area.cards.map { if (it.id == card.id) transform(it) else it })
+        return BoardChange(replace(updated.tidy()), emptyList())
+    }
+
     fun resizeArea(id: AreaId, size: WorldSize): BoardChange {
         val area = area(id) ?: return BoardChange.none(this)
         if (area.layout == AreaLayout.Grid) {
@@ -192,8 +266,8 @@ data class Board(val areas: List<Area> = emptyList(), val viewport: Viewport = V
             return BoardChange(replace(resized.arranged(minHeight = maxOf(size.height, Area.MIN_SIZE.height))), emptyList())
         }
         // A free area may not shrink below its minimum or cut through its cards.
-        val needW = area.cards.maxOfOrNull { it.position.x + it.size.width + Area.PADDING } ?: 0f
-        val needH = area.cards.maxOfOrNull { it.position.y + it.size.height + Area.PADDING } ?: 0f
+        val needW = area.cards.maxOfOrNull { it.position.x + it.displaySize.width + Area.PADDING } ?: 0f
+        val needH = area.cards.maxOfOrNull { it.position.y + it.displaySize.height + Area.PADDING } ?: 0f
         val w = maxOf(size.width, Area.MIN_SIZE.width, needW)
         val h = maxOf(size.height, Area.MIN_SIZE.height, needH)
         return BoardChange(updateArea(id) { it.copy(bounds = it.bounds.resizedTo(WorldSize(w, h))) }!!, emptyList())
@@ -249,12 +323,13 @@ data class Board(val areas: List<Area> = emptyList(), val viewport: Viewport = V
         val board = if (target.layout == AreaLayout.Grid) {
             // Insert at the slot under the drop point; the rest of the row shifts along.
             val others = (if (sameArea) target.readingOrder() else target.cards).filter { it.id != id }
-            val index = target.gridIndexAt(relative, others.size)
+            val index = target.gridIndexAt(relative, card.displaySize.height, others)
             val order = others.toMutableList().apply { add(index, card) }
             val withoutSource = if (sameArea) this else replace(from.copy(cards = from.cards - card).tidy())
             withoutSource.replace(withoutSource.area(toArea)!!.arranged(order))
         } else {
-            val moved = card.copy(position = target.clampCardPosition(relative, card.size))
+            val snapped = WorldPoint(Math.round(relative.x / Snapping.GRID) * Snapping.GRID, Math.round(relative.y / Snapping.GRID) * Snapping.GRID)
+            val moved = card.copy(position = target.clampCardPosition(snapped, card.displaySize))
             if (sameArea) {
                 replace(from.copy(cards = from.cards.map { if (it.id == id) moved else it }))
             } else {
@@ -295,5 +370,6 @@ data class Board(val areas: List<Area> = emptyList(), val viewport: Viewport = V
 
     companion object {
         val DEFAULT_CARD_SIZE = WorldSize(440f, 290f)
+        private const val CONTENT_TOP_GAP = Area.CONTENT_TOP
     }
 }

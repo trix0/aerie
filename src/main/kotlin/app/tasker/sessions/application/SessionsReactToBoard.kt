@@ -18,7 +18,7 @@ class SessionsReactToBoard(
     fun attach(scope: CoroutineScope) = scope.launch(start = CoroutineStart.UNDISPATCHED) {
         events.stream.collect { event ->
             when (event) {
-                is BoardEvent.TerminalAdded -> start(event.card.id, event.card.config.command, event.card.config.workingDirectory)
+                is BoardEvent.TerminalAdded -> event.card.config.let { start(event.card.id, it.command, it.workingDirectory, it.environment) }
                 is BoardEvent.TerminalRemoved -> stop(event.terminalId)
                 is BoardEvent.AreaRemoved -> event.removedTerminals.forEach { stop(it) }
                 else -> Unit

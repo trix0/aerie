@@ -6,12 +6,14 @@ import app.tasker.board.domain.AreaLayout
 import app.tasker.board.domain.Board
 import app.tasker.board.domain.TerminalCard
 import app.tasker.board.domain.TerminalConfig
+import app.tasker.board.domain.Tint
 import app.tasker.board.domain.Viewport
 import app.tasker.shared.kernel.AreaId
 import app.tasker.shared.kernel.TerminalId
 import app.tasker.shared.kernel.WorldPoint
 import app.tasker.shared.kernel.WorldRect
 import app.tasker.shared.kernel.WorldSize
+import app.tasker.shared.json.MiniJson
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -48,6 +50,7 @@ class JsonBoardRepository(private val file: File = defaultFile()) : BoardReposit
                 "defaultCwd" to a.defaultWorkingDirectory,
                 "defaultCommand" to a.defaultCommand,
                 "layout" to a.layout.name,
+                "tint" to a.tint?.name,
                 "terminals" to a.cards.map { c ->
                     mapOf(
                         "id" to c.id.value,
@@ -55,6 +58,9 @@ class JsonBoardRepository(private val file: File = defaultFile()) : BoardReposit
                         "rect" to rect(WorldRect(c.position.x, c.position.y, c.size.width, c.size.height)),
                         "command" to c.config.command,
                         "cwd" to c.config.workingDirectory,
+                        "env" to c.config.environment,
+                        "tint" to c.tint?.name,
+                        "collapsed" to c.collapsed,
                     )
                 },
             )
@@ -75,6 +81,7 @@ class JsonBoardRepository(private val file: File = defaultFile()) : BoardReposit
                     defaultWorkingDirectory = a["defaultCwd"] as? String ?: "~",
                     defaultCommand = a["defaultCommand"] as? String ?: "",
                     layout = AreaLayout.entries.firstOrNull { it.name == a["layout"] } ?: AreaLayout.Grid,
+                    tint = Tint.entries.firstOrNull { it.name == a["tint"] },
                     cards = (a["terminals"] as List<*>).map { it as Map<*, *> }.map { c ->
                         val r = rectOf(c["rect"] as Map<*, *>)
                         TerminalCard(
@@ -82,7 +89,13 @@ class JsonBoardRepository(private val file: File = defaultFile()) : BoardReposit
                             title = c["title"] as String,
                             position = WorldPoint(r.x, r.y),
                             size = WorldSize(r.width, r.height),
-                            config = TerminalConfig(c["command"] as? String ?: "", c["cwd"] as? String ?: "~"),
+                            config = TerminalConfig(
+                                command = c["command"] as? String ?: "",
+                                workingDirectory = c["cwd"] as? String ?: "~",
+                                environment = (c["env"] as? Map<*, *>)?.entries?.associate { (k, v) -> k.toString() to v.toString() } ?: emptyMap(),
+                            ),
+                            tint = Tint.entries.firstOrNull { it.name == c["tint"] },
+                            collapsed = c["collapsed"] as? Boolean ?: false,
                         )
                     },
                 )

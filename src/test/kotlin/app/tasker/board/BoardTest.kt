@@ -2,6 +2,11 @@ package app.tasker.board
 
 import app.tasker.board.domain.Area
 import app.tasker.board.domain.AreaLayout
+import app.tasker.board.domain.Edges
+import app.tasker.board.domain.Snapping
+import app.tasker.board.domain.TerminalCard
+import app.tasker.board.domain.Tint
+import app.tasker.shared.kernel.WorldRect
 import app.tasker.board.domain.Board
 import app.tasker.board.domain.BoardEvent
 import app.tasker.board.domain.TerminalConfig
@@ -26,7 +31,7 @@ class BoardTest {
         .createArea(review, "  ", WorldPoint(1200f, 0f)).board
         .addTerminal(impl, term, "Refund API", TerminalConfig("claude", "~/repo")).board
 
-    @Test fun `blank titles fall back`() = assertEquals("New area", board().area(review)!!.title)
+    @Test fun `blank titles fall back`() = assertEquals("New board", board().area(review)!!.title)
 
     @Test fun `card is placed below the header`() {
         val card = board().findCard(term)!!.second
@@ -72,6 +77,65 @@ class BoardTest {
         assertEquals(2, b.area(impl)!!.cards.map { it.position.y }.distinct().size)
         b = b.resizeAreaBy(impl, 500f, 0f).board
         assertEquals(1, b.area(impl)!!.cards.map { it.position.y }.distinct().size)
+    }
+
+    @Test fun `an empty grid area resizes in both directions`() {
+        val b = Board().createArea(impl, "Empty", WorldPoint(0f, 0f)).board
+        val resized = b.resizeAreaBy(impl, 100f, 150f).board.area(impl)!!.bounds
+        assertEquals(Area.DEFAULT_SIZE.width + 100f, resized.width)
+        assertEquals(Area.DEFAULT_SIZE.height + 150f, resized.height)
+    }
+
+    @Test fun `collapsed cards free up their row in a grid`() {
+        var b = board()
+        val t2 = TerminalId("t_2"); val t3 = TerminalId("t_3")
+        b = b.addTerminal(impl, t2, "two", TerminalConfig("", "~")).board
+        b = b.addTerminal(impl, t3, "three", TerminalConfig("", "~")).board // goes to row 2
+        val before = b.findCard(t3)!!.second.position.y
+        b = b.setTerminalCollapsed(term, true).board.setTerminalCollapsed(t2, true).board
+        val after = b.findCard(t3)!!.second.position.y
+        assertEquals(Area.CONTENT_TOP + TerminalCard.COLLAPSED_HEIGHT + Area.PADDING, after)
+        assertTrue(after < before)
+    }
+
+    @Test fun `dragging the left edge keeps free cards in place on the board`() {
+        val free = board().setAreaLayout(impl, AreaLayout.Free).board
+        val cardWorldX = free.area(impl)!!.let { it.worldRectOf(it.cards.single()).x }
+        val start = free.area(impl)!!.bounds
+        val rect = Edges(left = true).resize(start, -200f, 0f, 320f, 220f)
+        val moved = free.setAreaBounds(impl, rect).board.area(impl)!!
+        assertEquals(start.x - 200f, moved.bounds.x)
+        assertEquals(cardWorldX, moved.worldRectOf(moved.cards.single()).x)
+    }
+
+    @Test fun `an edge cannot cut through a free card`() {
+        val free = board().setAreaLayout(impl, AreaLayout.Free).board
+        val start = free.area(impl)!!.bounds
+        val squeezed = free.setAreaBounds(impl, Edges(right = true).resize(start, -900f, 0f, 320f, 220f)).board.area(impl)!!
+        val card = squeezed.cards.single()
+        assertTrue(squeezed.bounds.width >= card.position.x + card.size.width)
+    }
+
+    @Test fun `moving snaps to a neighbour's edge with a gap`() {
+        val other = WorldRect(0f, 0f, 400f, 300f)
+        val moving = WorldRect(437f, 5f, 200f, 200f) // 5 units from "right of other + GAP" (432)
+        val snap = Snapping.move(moving, listOf(other), threshold = 10f)
+        assertEquals(400f + Snapping.GAP, snap.rect.x)
+        assertEquals(0f, snap.rect.y) // top aligns with the other's top
+        assertEquals(2, snap.guides.size)
+    }
+
+    @Test fun `without neighbours positions snap to the grid`() {
+        val snap = Snapping.move(WorldRect(13f, 21f, 100f, 100f), emptyList(), threshold = 10f)
+        assertEquals(WorldPoint(16f, 24f), snap.rect.origin)
+        assertTrue(snap.guides.isEmpty())
+    }
+
+    @Test fun `tints are saved`() {
+        val file = File.createTempFile("tasker-tint", ".json").also { it.deleteOnExit() }
+        val b = board().setAreaTint(impl, Tint.Purple).board.setTerminalTint(term, Tint.Green).board.setTerminalCollapsed(term, true).board
+        JsonBoardRepository(file).save(b)
+        assertEquals(b, JsonBoardRepository(file).load())
     }
 
     @Test fun `delta moves accumulate`() {

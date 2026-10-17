@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -26,6 +27,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -35,33 +39,37 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import app.tasker.board.domain.Area
+import app.tasker.board.domain.AreaLayout
+import app.tasker.board.domain.Edges
 import app.tasker.monitoring.domain.SessionStatus
 import app.tasker.monitoring.domain.StatusInfo
 import app.tasker.sessions.application.SessionHandle
 import app.tasker.shared.kernel.TerminalId
 import app.tasker.shared.kernel.WorldPoint
+import app.tasker.shared.kernel.WorldRect
 import app.tasker.ui.common.TaskerColors
-import app.tasker.ui.common.onPrimaryClick
-import app.tasker.board.domain.AreaLayout
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.isSecondaryPressed
 
-/** Callbacks from an area to the board screen (which maps them to use cases). */
+/** Callbacks from a board (area) to the canvas screen, which maps them to use cases. */
 class AreaActions(
-    val onMove: (Offset) -> Unit,
-    val onResize: (Offset) -> Unit,
+    /** Header drag: where the board's top-left would be without snapping. */
+    val onDragTo: (WorldPoint) -> Unit,
+    /** Edge/corner drag: start rectangle, moving edges, total movement. */
+    val onResize: (WorldRect, Edges, Float, Float) -> Unit,
+    val onGestureEnd: () -> Unit,
     val onFront: () -> Unit,
     val onRename: (String) -> Unit,
     val onDelete: () -> Unit,
     val onAddTerminal: () -> Unit,
+    val onToggleAutoArrange: () -> Unit,
+    val onContextMenu: () -> Unit,
     val onOpenTerminal: (TerminalId) -> Unit,
     val onCardDragging: (TerminalId?) -> Unit,
     val onDropCard: (TerminalId, WorldPoint) -> Unit,
     val onRenameTerminal: (TerminalId, String) -> Unit,
     val onCloseTerminal: (TerminalId) -> Unit,
     val onRelaunchTerminal: (TerminalId) -> Unit,
-    val onToggleAutoArrange: () -> Unit,
-    val onContextMenu: () -> Unit,
+    val onToggleCollapse: (TerminalId) -> Unit,
+    val onCardContextMenu: (TerminalId) -> Unit,
 )
 
 @Composable
@@ -75,48 +83,72 @@ fun AreaView(
 ) {
     val density = LocalDensity.current.density
     val current by rememberUpdatedState(actions)
+    val currentArea by rememberUpdatedState(area)
     var editing by remember(startEditing) { mutableStateOf(startEditing) }
     var confirmDelete by remember { mutableStateOf(false) }
 
     val cardStatuses = area.cards.mapNotNull { statuses[it.id]?.status }
     val needsInput = cardStatuses.count { it == SessionStatus.NeedsInput }
     val working = cardStatuses.count { it == SessionStatus.Working }
+    val tint = area.tint?.let(TaskerColors::tint)
     val shape = RoundedCornerShape(14.dp)
+    val borderColor = when {
+        needsInput > 0 -> TaskerColors.needsInput
+        tint != null -> tint.copy(alpha = 0.7f)
+        else -> TaskerColors.areaBorder
+    }
 
     Box(
         Modifier
             .fillMaxSize()
             .clip(shape)
             .background(TaskerColors.area)
-            .border(if (needsInput > 0) 2.dp else 1.dp, if (needsInput > 0) TaskerColors.needsInput else TaskerColors.areaBorder, shape)
-            // Right-click opens the area menu; presses are swallowed so the canvas menu never opens behind an area.
+            .border(if (needsInput > 0) 2.dp else 1.dp, borderColor, shape)
+            // Right-click opens the board menu (unless a workspace inside already handled it). Presses are
+            // swallowed so the canvas menu never opens behind a board.
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent()
-                        if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) current.onContextMenu()
+                        if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed &&
+                            event.changes.none { it.isConsumed }
+                        ) {
+                            current.onContextMenu()
+                        }
                         event.changes.forEach { if (it.pressed != it.previousPressed) it.consume() }
                     }
                 }
             },
     ) {
-        // Header: drag to move, double-click title to rename.
+        // Header: drag to move (with snapping), double-click the title to rename.
         Row(
             Modifier
                 .fillMaxWidth()
                 .height(Area.HEADER_HEIGHT.dp)
-                .background(TaskerColors.areaHeader)
+                .background(tint?.copy(alpha = 0.16f)?.compositeOver(TaskerColors.areaHeader) ?: TaskerColors.areaHeader)
                 .pointerInput(Unit) {
-                    detectDragGestures(onDragStart = { current.onFront() }) { change, amount ->
+                    var start = WorldPoint(0f, 0f)
+                    var total = Offset.Zero
+                    detectDragGestures(
+                        onDragStart = {
+                            start = currentArea.bounds.origin
+                            total = Offset.Zero
+                            current.onFront()
+                        },
+                        onDragEnd = { current.onGestureEnd() },
+                        onDragCancel = { current.onGestureEnd() },
+                    ) { change, amount ->
                         change.consume()
-                        current.onMove(Offset(amount.x / density, amount.y / density))
+                        total += amount
+                        current.onDragTo(WorldPoint(start.x + total.x / density, start.y + total.y / density))
                     }
                 }
                 .pointerInput(Unit) { detectTapGestures(onDoubleTap = { editing = true }, onTap = { current.onFront() }) }
-                .padding(horizontal = 16.dp),
+                .padding(start = 18.dp, end = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (tint != null) Box(Modifier.size(10.dp).clip(CircleShape).background(tint))
             if (editing) {
                 InlineTitleEditor(area.title, Modifier.weight(1f), 17) { title ->
                     editing = false
@@ -136,11 +168,9 @@ fun AreaView(
             val auto = area.layout == AreaLayout.Grid
             PillButton(if (auto) "Auto-arrange ✓" else "Auto-arrange", { current.onToggleAutoArrange() }, if (auto) TaskerColors.accent else TaskerColors.textMuted)
             PillButton("+ Terminal", { current.onAddTerminal() })
-            BasicText(
-                if (confirmDelete) "Delete area?" else "✕",
-                Modifier.onPrimaryClick { if (confirmDelete) current.onDelete() else confirmDelete = true },
-                style = TextStyle(color = if (confirmDelete) TaskerColors.error else TaskerColors.textMuted, fontSize = 13.sp),
-            )
+            CloseButton(if (confirmDelete) "Delete board?" else null) {
+                if (confirmDelete) current.onDelete() else confirmDelete = true
+            }
         }
 
         if (area.cards.isEmpty()) {
@@ -151,14 +181,14 @@ fun AreaView(
             key(card.id.value) {
                 var drag by remember { mutableStateOf(Offset.Zero) }
                 val dragging = drag != Offset.Zero
+                val shown = card.displaySize
                 Box(
                     Modifier
                         .offset((card.position.x + drag.x).dp, (card.position.y + drag.y).dp)
-                        .size(card.size.width.dp, card.size.height.dp)
+                        .size(shown.width.dp, shown.height.dp)
                         .zIndex(if (dragging) 1f else 0f),
                 ) {
-                    val handle = handles[card.id]
-                    val snapshot by rememberScreen(handle)
+                    val snapshot by rememberScreen(handles[card.id])
                     TerminalCardView(
                         card = card,
                         snapshot = snapshot,
@@ -170,10 +200,7 @@ fun AreaView(
                             drag += delta
                         },
                         onDragEnd = {
-                            val dropped = WorldPoint(
-                                area.bounds.x + card.position.x + drag.x,
-                                area.bounds.y + card.position.y + drag.y,
-                            )
+                            val dropped = WorldPoint(currentArea.bounds.x + card.position.x + drag.x, currentArea.bounds.y + card.position.y + drag.y)
                             drag = Offset.Zero
                             current.onCardDragging(null)
                             current.onDropCard(card.id, dropped)
@@ -181,24 +208,20 @@ fun AreaView(
                         onRename = { current.onRenameTerminal(card.id, it) },
                         onClose = { current.onCloseTerminal(card.id) },
                         onRelaunch = { current.onRelaunchTerminal(card.id) },
+                        onToggleCollapse = { current.onToggleCollapse(card.id) },
+                        onContextMenu = { current.onCardContextMenu(card.id) },
                     )
                 }
             }
         }
 
-        // Resize handle, bottom-right corner.
-        Box(
-            Modifier
-                .align(Alignment.BottomEnd)
-                .size(18.dp)
-                .pointerInput(Unit) {
-                    detectDragGestures { change, amount ->
-                        change.consume()
-                        current.onResize(Offset(amount.x / density, amount.y / density))
-                    }
-                },
-        ) {
-            BasicText("◢", Modifier.align(Alignment.Center), style = TextStyle(color = TaskerColors.textMuted, fontSize = 10.sp))
-        }
+        // Resize from any edge or corner.
+        var startRect by remember { mutableStateOf(area.bounds) }
+        EdgeHandles(
+            markColor = tint ?: TaskerColors.textMuted,
+            onStart = { startRect = currentArea.bounds; current.onFront() },
+            onDrag = { edges, dx, dy -> current.onResize(startRect, edges, dx, dy) },
+            onEnd = { current.onGestureEnd() },
+        )
     }
 }
