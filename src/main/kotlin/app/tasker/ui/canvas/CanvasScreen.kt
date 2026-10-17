@@ -47,6 +47,7 @@ import app.tasker.canvas.domain.BoardLayout
 import app.tasker.canvas.domain.Canvas
 import app.tasker.canvas.domain.SnapGuide
 import app.tasker.canvas.domain.Viewport
+import app.tasker.canvas.domain.WorkspaceSetup
 import app.tasker.monitoring.domain.SessionStatus
 import app.tasker.monitoring.domain.StatusInfo
 import app.tasker.sessions.application.SessionHandle
@@ -78,6 +79,7 @@ fun CanvasScreen(
     now: Long,
     onOpenTerminal: (TerminalId) -> Unit,
     onAddWorkspace: (BoardId) -> Unit,
+    onCloseWorkspace: (TerminalId) -> Unit,
     showBoard: ShowBoard?,
     onBoardShown: () -> Unit,
 ) {
@@ -183,8 +185,9 @@ fun CanvasScreen(
                             onWorkspaceDragging = { draggingWorkspace = it },
                             onDropWorkspace = { id, at -> canvas.findWorkspace(id)?.second?.let { services.moveWorkspace(id, at, it.displaySize) } },
                             onRenameWorkspace = { id, title -> services.renameWorkspace(id, title) },
-                            onCloseWorkspace = { services.removeWorkspace(it) },
+                            onCloseWorkspace = onCloseWorkspace,
                             onRelaunchTerminal = { id -> relaunch(services, canvas, id) },
+                            onRetrySetup = { services.retryWorkspaceSetup(it) },
                             onToggleCollapse = { id ->
                                 canvas.findWorkspace(id)?.second?.let { services.styleItems.setCollapsed(id, !it.collapsed) }
                             },
@@ -261,7 +264,7 @@ fun CanvasScreen(
         }
 
         menu?.let { m ->
-            ContextMenu(m.screen, menuEntries(m, canvas, services, onAddWorkspace, onOpenTerminal) { newBoardId = it }) { menu = null }
+            ContextMenu(m.screen, menuEntries(m, canvas, services, onAddWorkspace, onCloseWorkspace, onOpenTerminal) { newBoardId = it }) { menu = null }
         }
     }
 }
@@ -271,18 +274,26 @@ private fun menuEntries(
     canvas: Canvas,
     services: TaskerServices,
     onAddWorkspace: (BoardId) -> Unit,
+    onCloseWorkspace: (TerminalId) -> Unit,
     onOpenTerminal: (TerminalId) -> Unit,
     onNewBoard: (BoardId) -> Unit,
 ): List<MenuEntry> {
     m.terminal?.let { id ->
         val workspace = canvas.findWorkspace(id)?.second ?: return emptyList()
-        return listOf(
-            MenuEntry.Item("Open") { onOpenTerminal(id) },
+        val setup = workspace.setup
+        return listOfNotNull(
+            MenuEntry.Item("Open") { onOpenTerminal(id) }.takeIf { workspace.canRun },
             MenuEntry.Item(if (workspace.collapsed) "Expand" else "Collapse") { services.styleItems.setCollapsed(id, !workspace.collapsed) },
             MenuEntry.Colors("Colour", workspace.tint) { services.styleItems.tintWorkspace(id, it) },
+            MenuEntry.Item("Copy branch name") { copyToClipboard(workspace.code!!.branch) }.takeIf { workspace.code != null },
             MenuEntry.Divider,
-            MenuEntry.Item("Restart") { relaunch(services, canvas, id) },
-            MenuEntry.Item("Close terminal", danger = true) { services.removeWorkspace(id) },
+            when {
+                workspace.canRun -> MenuEntry.Item("Restart") { relaunch(services, canvas, id) }
+                setup is WorkspaceSetup.Failed -> MenuEntry.Item("Retry") { services.retryWorkspaceSetup(id) }
+                setup == WorkspaceSetup.Missing -> MenuEntry.Item("Recreate worktree") { services.retryWorkspaceSetup(id) }
+                else -> null
+            },
+            MenuEntry.Item(if (workspace.code != null) "Close workspace…" else "Close terminal…", danger = true) { onCloseWorkspace(id) },
         )
     }
     val board = m.board?.let { canvas.board(it) }
@@ -327,7 +338,7 @@ private fun Hud(modifier: Modifier, claudeCommand: String?) {
     ) {
         if (claudeCommand != null) {
             PillButton(if (copied) "Copied! Paste it in a terminal" else "Connect Claude", {
-                Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(claudeCommand), null)
+                copyToClipboard(claudeCommand)
                 copied = true
             }, TaskerColors.working)
         }
@@ -358,3 +369,5 @@ private const val GRID_STEP = 24f
 private const val SCROLL_SPEED = 40f
 private const val SNAP_PX = 10f
 private const val FIT_MARGIN = 60f
+
+private fun copyToClipboard(text: String) = Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)

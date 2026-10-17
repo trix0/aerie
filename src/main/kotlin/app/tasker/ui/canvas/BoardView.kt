@@ -68,6 +68,7 @@ class BoardActions(
     val onRenameWorkspace: (TerminalId, String) -> Unit,
     val onCloseWorkspace: (TerminalId) -> Unit,
     val onRelaunchTerminal: (TerminalId) -> Unit,
+    val onRetrySetup: (TerminalId) -> Unit,
     val onToggleCollapse: (TerminalId) -> Unit,
     val onWorkspaceContextMenu: (TerminalId) -> Unit,
 )
@@ -208,6 +209,7 @@ fun BoardView(
                         onRename = { current.onRenameWorkspace(workspace.id, it) },
                         onClose = { current.onCloseWorkspace(workspace.id) },
                         onRelaunch = { current.onRelaunchTerminal(workspace.id) },
+                        onRetrySetup = { current.onRetrySetup(workspace.id) },
                         onToggleCollapse = { current.onToggleCollapse(workspace.id) },
                         onContextMenu = { current.onWorkspaceContextMenu(workspace.id) },
                     )

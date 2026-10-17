@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tasker.canvas.domain.Workspace
+import app.tasker.canvas.domain.WorkspaceSetup
 import app.tasker.monitoring.domain.SessionStatus
 import app.tasker.monitoring.domain.StatusInfo
 import app.tasker.sessions.domain.ScreenSnapshot
@@ -75,6 +76,7 @@ fun WorkspaceView(
     onRename: (String) -> Unit,
     onClose: () -> Unit,
     onRelaunch: () -> Unit,
+    onRetrySetup: () -> Unit,
     onToggleCollapse: () -> Unit,
     onContextMenu: () -> Unit,
 ) {
@@ -84,15 +86,17 @@ fun WorkspaceView(
     val currentOnDragEnd by rememberUpdatedState(onDragEnd)
     val currentOnMenu by rememberUpdatedState(onContextMenu)
     var editing by remember { mutableStateOf(false) }
-    var confirmClose by remember { mutableStateOf(false) }
 
-    val s = status?.status
+    // A workspace whose code is not in place has no terminal; an old status would be misleading.
+    val s = status?.status.takeIf { workspace.canRun }
+    val setup = workspace.setup
     val tint = workspace.tint?.let(TaskerColors::tint)
     val shape = RoundedCornerShape(10.dp)
-    val borderColor = when (s) {
-        SessionStatus.NeedsInput -> TaskerColors.needsInput
-        SessionStatus.Error -> TaskerColors.error
-        SessionStatus.Working -> TaskerColors.working.copy(alpha = 0.55f)
+    val borderColor = when {
+        s == SessionStatus.NeedsInput -> TaskerColors.needsInput
+        s == SessionStatus.Error -> TaskerColors.error
+        setup is WorkspaceSetup.Failed || setup == WorkspaceSetup.Missing -> TaskerColors.error.copy(alpha = 0.6f)
+        s == SessionStatus.Working -> TaskerColors.working.copy(alpha = 0.55f)
         else -> tint?.copy(alpha = 0.6f) ?: TaskerColors.workspaceBorder
     }
     val borderWidth = if (s == SessionStatus.NeedsInput || s == SessionStatus.Error) 2.dp else 1.dp
@@ -136,29 +140,42 @@ fun WorkspaceView(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                StatusDot(s)
+                StatusDot(if (setup is WorkspaceSetup.Failed || setup == WorkspaceSetup.Missing) SessionStatus.Error else s)
                 if (editing) {
                     InlineTitleEditor(workspace.title, Modifier.weight(1f), 13) { newTitle ->
                         editing = false
                         if (newTitle != null) onRename(newTitle)
                     }
                 } else {
-                    BasicText(
-                        workspace.title,
-                        Modifier.weight(1f),
-                        style = TextStyle(color = TaskerColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        BasicText(
+                            workspace.title,
+                            Modifier.weight(1f, fill = false),
+                            style = TextStyle(color = TaskerColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        workspace.code?.let { code ->
+                            BasicText(
+                                "⎇ ${code.branch}",
+                                Modifier.weight(1f, fill = false),
+                                style = TextStyle(color = TaskerColors.textMuted, fontSize = 11.sp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
                 if (s == SessionStatus.NeedsInput) Chip("Needs input", TaskerColors.needsInput)
-                BasicText(statusLabel(status, now), style = TextStyle(color = TaskerColors.textMuted, fontSize = 11.sp), maxLines = 1)
+                BasicText(statusLabel(workspace, status, now), style = TextStyle(color = TaskerColors.textMuted, fontSize = 11.sp), maxLines = 1)
             }
             IconButton(if (workspace.collapsed) "▸" else "−", onToggleCollapse)
-            CloseButton(if (confirmClose) "Close?" else null) { if (confirmClose) onClose() else confirmClose = true }
+            CloseButton(null, onClose)
             Spacer(Modifier.width(4.dp))
         }
-        if (!workspace.collapsed) {
+        if (!workspace.collapsed && !workspace.canRun) {
+            SetupPanel(workspace, onRetrySetup, onClose, Modifier.weight(1f).fillMaxWidth())
+        } else if (!workspace.collapsed) {
             Box(Modifier.weight(1f).fillMaxWidth().onPrimaryClick { currentOnOpen() }) {
                 TerminalCanvas(snapshot, Modifier.fillMaxSize(), fit = true)
                 if (s == SessionStatus.Exited || s == SessionStatus.Error) {
@@ -177,6 +194,45 @@ fun WorkspaceView(
             }
         }
     }
+}
+
+/** In place of the preview while the workspace's worktree is being made, could not be made, or is gone. */
+@Composable
+private fun SetupPanel(workspace: Workspace, onRetry: () -> Unit, onRemove: () -> Unit, modifier: Modifier) {
+    val code = workspace.code
+    val (headline, detail) = when (val setup = workspace.setup) {
+        WorkspaceSetup.Preparing -> "Preparing the worktree…" to code?.let { "Branch ${it.branch} from ${it.baseBranch}" }
+        WorkspaceSetup.Missing -> "The worktree folder is gone" to code?.worktreePath
+        is WorkspaceSetup.Failed -> "Could not create the worktree" to setup.reason
+        WorkspaceSetup.Ready -> return
+    }
+    Column(
+        modifier.background(Color(0xFF0E1014)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        val failed = workspace.setup != WorkspaceSetup.Preparing
+        BasicText(
+            (if (failed) "⚠ " else "") + headline,
+            style = TextStyle(color = if (failed) TaskerColors.error else TaskerColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+        )
+        detail?.let {
+            BasicText(it, style = TextStyle(color = TaskerColors.textMuted, fontSize = 11.sp), maxLines = 4, overflow = TextOverflow.Ellipsis)
+        }
+        if (failed) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillButton(if (workspace.setup == WorkspaceSetup.Missing) "Recreate" else "Retry", onRetry)
+                PillButton("Remove", onRemove, TaskerColors.error)
+            }
+        }
+    }
+}
+
+private fun statusLabel(workspace: Workspace, info: StatusInfo?, now: Long): String = when {
+    workspace.setup == WorkspaceSetup.Preparing -> "Preparing"
+    workspace.setup == WorkspaceSetup.Missing -> "Missing"
+    workspace.setup is WorkspaceSetup.Failed -> "Failed"
+    else -> statusLabel(info, now)
 }
 
 private fun statusLabel(info: StatusInfo?, now: Long): String = when (info?.status) {

@@ -28,6 +28,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import app.tasker.app.TaskerServices
+import app.tasker.workspaces.application.CloseWorkspace
 import app.tasker.workspaces.application.CreateWorkspace
 import app.tasker.monitoring.domain.SessionStatus
 import app.tasker.projects.application.AddProject
@@ -35,6 +36,7 @@ import app.tasker.shared.kernel.BoardId
 import app.tasker.shared.kernel.ProjectId
 import app.tasker.shared.kernel.TerminalId
 import app.tasker.ui.canvas.CanvasScreen
+import app.tasker.ui.canvas.CloseWorkspaceDialog
 import app.tasker.ui.canvas.ContextMenu
 import app.tasker.ui.canvas.MenuEntry
 import app.tasker.ui.canvas.NewWorkspaceDialog
@@ -66,6 +68,7 @@ fun TaskerApp(services: TaskerServices) {
     }
     var focused by remember { mutableStateOf<TerminalId?>(null) }
     var addingTo by remember { mutableStateOf<BoardId?>(null) }
+    var closing by remember { mutableStateOf<TerminalId?>(null) }
     var sidebarCollapsed by remember { mutableStateOf(false) }
     var showBoard by remember { mutableStateOf<ShowBoard?>(null) }
     var projectMenu by remember { mutableStateOf<Offset?>(null) }
@@ -128,6 +131,7 @@ fun TaskerApp(services: TaskerServices) {
                             now = now,
                             onOpenTerminal = open,
                             onAddWorkspace = { addingTo = it },
+                            onCloseWorkspace = { closing = it },
                             showBoard = showBoard,
                             onBoardShown = { showBoard = null },
                         )
@@ -165,6 +169,25 @@ fun TaskerApp(services: TaskerServices) {
                         }
                     },
                     onCancel = { addingTo = null },
+                )
+            }
+
+            closing?.let { canvas.findWorkspace(it) }?.let { (_, workspace) ->
+                CloseWorkspaceDialog(
+                    workspace = workspace,
+                    loadWorkAtRisk = { services.closeWorkspace.workAtRisk(workspace.id) },
+                    onDelete = {
+                        closing = null
+                        if (focused == workspace.id) close()
+                        scope.launch {
+                            notice = when (val result = withContext(Dispatchers.IO) { services.closeWorkspace(workspace.id) }) {
+                                is CloseWorkspace.Result.Closed -> result.warning
+                                CloseWorkspace.Result.NotFound -> null
+                                is CloseWorkspace.Result.Failed -> "Could not close “${workspace.title}”: ${result.reason}"
+                            }
+                        }
+                    },
+                    onCancel = { closing = null },
                 )
             }
 
