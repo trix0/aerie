@@ -226,8 +226,20 @@ class WorkspaceUseCasesTest {
         assertTrue(git.calls.isEmpty())
     }
 
+    @Test fun `a workspace can be created in a project that is not on screen`() {
+        SwitchProject(store)(plainProject)
+        val id = created("Refund API") { it.copy(project = shop) }
+        assertEquals(shop, store.findWorkspace(id)!!.first.id)
+        assertEquals("tasker/refund-api", workspace(id).code!!.branch)
+        assertEquals(plainProject, store.projects.value.activeId, "the screen stays on the plain project")
+    }
+
     @Test fun `an unknown board is refused`() {
         assertEquals(CreateWorkspace.Result.BoardNotFound, create(CreateWorkspace.Input(BoardId("a_nope"), "x", "")))
+    }
+
+    @Test fun `an unknown project is refused`() {
+        assertEquals(CreateWorkspace.Result.ProjectNotFound, create(CreateWorkspace.Input(board, "x", "", project = ProjectId("p_nope"))))
     }
 
     @Test fun `closing stops the terminal, deletes worktree and branch, then removes the workspace`() {

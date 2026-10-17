@@ -166,6 +166,7 @@ fun TaskerApp(services: TaskerServices) {
                         scope.launch {
                             notice = when (val result = withContext(Dispatchers.IO) { services.createWorkspace(input) }) {
                                 is CreateWorkspace.Result.Created -> null
+                                CreateWorkspace.Result.ProjectNotFound -> "That project no longer exists."
                                 CreateWorkspace.Result.BoardNotFound -> "That board no longer exists."
                                 CreateWorkspace.Result.NoBaseBranch -> "The repository has no branch to start from yet. Make a first commit."
                                 is CreateWorkspace.Result.Failed -> "Could not create the workspace: ${result.reason}"

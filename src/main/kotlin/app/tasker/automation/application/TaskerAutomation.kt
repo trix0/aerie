@@ -1,12 +1,10 @@
 package app.tasker.automation.application
 
-import app.tasker.canvas.application.AddWorkspace
 import app.tasker.canvas.application.ArrangeBoard
-import app.tasker.canvas.application.Canvases
+import app.tasker.canvas.application.CanvasStore
 import app.tasker.canvas.application.CreateBoard
 import app.tasker.canvas.application.MoveWorkspace
 import app.tasker.canvas.application.RemoveBoard
-import app.tasker.canvas.application.RemoveWorkspace
 import app.tasker.canvas.application.RenameBoard
 import app.tasker.canvas.application.RenameWorkspace
 import app.tasker.canvas.application.StyleBoardItems
@@ -15,14 +13,24 @@ import app.tasker.canvas.domain.Board
 import app.tasker.canvas.domain.BoardLayout
 import app.tasker.canvas.domain.Workspace
 import app.tasker.canvas.domain.WorkspaceSetup
+import app.tasker.git.application.GitException
 import app.tasker.monitoring.domain.SessionStatus
 import app.tasker.monitoring.domain.StatusInfo
+import app.tasker.monitoring.domain.StatusSummary
+import app.tasker.projects.application.AddProject
+import app.tasker.projects.application.ProjectStore
+import app.tasker.projects.application.SwitchProject
+import app.tasker.projects.domain.Project
 import app.tasker.sessions.application.SendInput
 import app.tasker.sessions.application.SessionRegistry
 import app.tasker.sessions.application.StartSession
 import app.tasker.shared.kernel.Clock
 import app.tasker.shared.kernel.TerminalId
 import app.tasker.shared.kernel.WorldPoint
+import app.tasker.workspaces.application.CloseWorkspace
+import app.tasker.workspaces.application.CreateWorkspace
+import app.tasker.workspaces.application.ListBranches
+import app.tasker.workspaces.application.RetryWorkspaceSetup
 import kotlinx.coroutines.flow.StateFlow
 
 /** A request the automation API cannot carry out; the message is shown to the caller (e.g. Claude). */
@@ -30,96 +38,198 @@ class AutomationException(message: String) : RuntimeException(message)
 
 /**
  * Application service that lets an outside caller (Claude via MCP, scripts) do everything a user can do.
- * It only orchestrates existing use cases; it adds no rules of its own. Boards and terminals can be
- * referred to by id or by title ("Implementing", "group a").
+ * It only orchestrates existing use cases; it adds no rules of its own. Projects, boards and workspaces can be
+ * referred to by id or by name/title ("Implementing", "fix login"). Calls that take a project act on the active one
+ * when it is not given; a workspace given by id is found in any project.
  */
 class TaskerAutomation(
-    private val canvases: Canvases,
+    private val projects: ProjectStore,
+    private val addProject: AddProject,
+    private val switchProject: SwitchProject,
+    private val listBranches: ListBranches,
     private val createBoard: CreateBoard,
     private val renameBoard: RenameBoard,
     private val removeBoard: RemoveBoard,
     private val arrangeBoard: ArrangeBoard,
     private val styleItems: StyleBoardItems,
-    private val addWorkspace: AddWorkspace,
+    private val createWorkspace: CreateWorkspace,
+    private val closeWorkspace: CloseWorkspace,
+    private val retryWorkspaceSetup: RetryWorkspaceSetup,
     private val moveWorkspace: MoveWorkspace,
     private val renameWorkspace: RenameWorkspace,
-    private val removeWorkspace: RemoveWorkspace,
     private val sessions: SessionRegistry,
     private val startSession: StartSession,
     private val sendInput: SendInput,
     private val statuses: StateFlow<Map<TerminalId, StatusInfo>>,
     private val clock: Clock,
 ) {
-    // ----------------------------------------------------------------- queries
+    // ----------------------------------------------------------------- projects
 
-    fun canvas(): Map<String, Any?> = mapOf(
-        "areas" to canvases.active.canvas.value.boards.map { boardView(it) },
+    fun listProjects(): Map<String, Any?> = mapOf(
+        "projects" to projects.all().map { (project, store) -> projectView(project, store) },
     )
 
-    fun readTerminal(terminalRef: String, lines: Int = 40): Map<String, Any?> {
-        val (_, workspace) = resolveWorkspace(terminalRef)
+    fun addProject(folder: String): Map<String, Any?> {
+        val id = when (val result = addProject.invoke(folder.trim())) {
+            is AddProject.Result.Added -> result.id
+            is AddProject.Result.AlreadyAdded -> result.id
+            AddProject.Result.NotARepository -> throw AutomationException("'$folder' is not inside a git repository.")
+        }
+        return projectView(projects.projects.value.find(id)!!, projects.canvasOf(id)!!)
+    }
+
+    fun openProject(projectRef: String): Map<String, Any?> {
+        val project = resolveProject(projectRef)
+        switchProject.invoke(project.id)
+        return projectView(project, store(project))
+    }
+
+    fun listBranches(projectRef: String?): Map<String, Any?> {
+        val project = resolveProject(projectRef)
+        return when (val result = listBranches.invoke(project.id)) {
+            is ListBranches.Result.Branches -> mapOf("project" to project.name, "branches" to result.branches, "default" to result.default)
+            ListBranches.Result.PlainProject -> throw AutomationException("'${project.name}' has no git repository, so it has no branches.")
+            ListBranches.Result.ProjectNotFound -> throw AutomationException("Project '${project.name}' no longer exists.")
+            is ListBranches.Result.Failed -> throw AutomationException("git failed: ${result.reason}")
+        }
+    }
+
+    // ----------------------------------------------------------------- queries
+
+    fun canvas(projectRef: String?): Map<String, Any?> {
+        val project = resolveProject(projectRef)
+        return mapOf(
+            "project" to project.name,
+            "boards" to store(project).canvas.value.boards.map { boardView(it) },
+        )
+    }
+
+    fun readTerminal(workspaceRef: String, projectRef: String? = null, lines: Int = 40): Map<String, Any?> {
+        val (_, _, workspace) = resolveWorkspace(workspaceRef, projectRef)
         val screen = sessions[workspace.id]?.screen?.value?.lines?.map { it.text.trimEnd() }.orEmpty()
             .dropLastWhile { it.isBlank() }
             .takeLast(lines.coerceIn(1, 500))
-        return terminalView(workspace) + ("screen" to screen.joinToString("\n"))
+        return workspaceView(workspace) + ("screen" to screen.joinToString("\n"))
     }
 
     // ----------------------------------------------------------------- boards
 
-    fun createBoard(title: String, x: Float? = null, y: Float? = null, autoArrange: Boolean = true): Map<String, Any?> {
-        val at = if (x != null && y != null) WorldPoint(x, y) else nextFreeBoardSpot()
-        val id = createBoard.invoke(at, title)
-        if (!autoArrange) arrangeBoard.setAutoArrange(id, false)
-        return boardView(canvases.active.canvas.value.board(id)!!)
+    fun createBoard(title: String, projectRef: String?, x: Float? = null, y: Float? = null, autoArrange: Boolean = true): Map<String, Any?> {
+        val project = resolveProject(projectRef)
+        val id = if (x != null && y != null) createBoard.invoke(WorldPoint(x, y), title, project.id) else createBoard.atFreeSpot(title, project.id)
+        if (!autoArrange) arrangeBoard.setAutoArrange(id, false, project.id)
+        return boardView(store(project).canvas.value.board(id) ?: throw AutomationException("Could not create the board."))
     }
 
-    fun renameBoard(boardRef: String, title: String): Map<String, Any?> {
-        val board = resolveBoard(boardRef)
-        renameBoard.invoke(board.id, title)
-        return boardView(canvases.active.canvas.value.board(board.id)!!)
+    fun renameBoard(boardRef: String, title: String, projectRef: String?): Map<String, Any?> {
+        val (project, board) = resolveBoard(boardRef, projectRef)
+        renameBoard.invoke(board.id, title, project.id)
+        return boardView(store(project).canvas.value.board(board.id)!!)
     }
 
-    fun deleteBoard(boardRef: String): Map<String, Any?> {
-        val board = resolveBoard(boardRef)
-        removeBoard.invoke(board.id)
-        return mapOf("deleted" to board.title, "closedTerminals" to board.workspaces.map { it.title })
+    fun deleteBoard(boardRef: String, projectRef: String?): Map<String, Any?> {
+        val (project, board) = resolveBoard(boardRef, projectRef)
+        if (board.workspaces.any { it.code != null }) {
+            throw AutomationException(
+                "'${board.title}' holds workspaces with their own branches. Close them first with close_workspace " +
+                    "(it checks for unsaved work), then delete the board.",
+            )
+        }
+        removeBoard.invoke(board.id, project.id)
+        return mapOf("deleted" to board.title, "closedWorkspaces" to board.workspaces.map { it.title })
     }
 
-    fun arrangeBoard(boardRef: String, autoArrange: Boolean?): Map<String, Any?> {
-        val board = resolveBoard(boardRef)
-        if (autoArrange == null) arrangeBoard.now(board.id) else arrangeBoard.setAutoArrange(board.id, autoArrange)
-        return boardView(canvases.active.canvas.value.board(board.id)!!)
+    fun arrangeBoard(boardRef: String, autoArrange: Boolean?, projectRef: String?): Map<String, Any?> {
+        val (project, board) = resolveBoard(boardRef, projectRef)
+        if (autoArrange == null) arrangeBoard.now(board.id, project.id) else arrangeBoard.setAutoArrange(board.id, autoArrange, project.id)
+        return boardView(store(project).canvas.value.board(board.id)!!)
     }
 
-    // ----------------------------------------------------------------- terminals
+    // ----------------------------------------------------------------- workspaces
 
-    fun addWorkspace(
+    /**
+     * Creates a workspace in a board. In a git project it gets its own branch and worktree (made in the background:
+     * its setup is "preparing" until the terminal starts). [command] null means the project's default command.
+     */
+    fun createWorkspace(
         boardRef: String,
         title: String?,
-        command: String,
-        workingDirectory: String?,
+        command: String?,
         environment: Map<String, String>,
+        baseBranch: String?,
+        branchName: String?,
+        workingDirectory: String?,
+        projectRef: String?,
     ): Map<String, Any?> {
-        val board = resolveBoard(boardRef)
-        val name = title?.takeIf { it.isNotBlank() } ?: command.trim().substringBefore(' ').ifBlank { "Shell" }
-        val id = addWorkspace.invoke(
-            AddWorkspace.Input(
+        val (project, board) = resolveBoard(boardRef, projectRef)
+        val cmd = command ?: project.defaultCommand
+        val name = title?.takeIf { it.isNotBlank() } ?: cmd.trim().substringBefore(' ').ifBlank { "Shell" }
+        val result = createWorkspace.invoke(
+            CreateWorkspace.Input(
                 boardId = board.id,
                 title = name,
-                command = command,
-                workingDirectory = workingDirectory?.takeIf { it.isNotBlank() } ?: board.defaultWorkingDirectory,
+                command = cmd,
                 environment = environment,
+                baseBranch = baseBranch,
+                name = branchName?.trim()?.removePrefix("tasker/"),
+                workingDirectory = workingDirectory?.takeIf { it.isNotBlank() } ?: board.defaultWorkingDirectory ?: "~",
+                project = project.id,
             ),
-        ) ?: throw AutomationException("Could not add a terminal to '${board.title}'")
-        return terminalView(canvases.active.canvas.value.findWorkspace(id)!!.second)
+        )
+        val id = when (result) {
+            is CreateWorkspace.Result.Created -> result.id
+            CreateWorkspace.Result.ProjectNotFound -> throw AutomationException("Project '${project.name}' no longer exists.")
+            CreateWorkspace.Result.BoardNotFound -> throw AutomationException("Board '${board.title}' no longer exists.")
+            CreateWorkspace.Result.NoBaseBranch -> throw AutomationException("The repository has no branch to start from yet (make a first commit).")
+            is CreateWorkspace.Result.Failed -> throw AutomationException("Could not create the workspace: ${result.reason}")
+        }
+        return workspaceView(store(project).canvas.value.findWorkspace(id)!!.second)
+    }
+
+    /**
+     * Closes a workspace: stops its terminal and deletes its worktree and branch. Refuses while that would lose
+     * uncommitted files or commits only its branch has, unless [discardWork].
+     */
+    fun closeWorkspace(workspaceRef: String, discardWork: Boolean, projectRef: String?): Map<String, Any?> {
+        val (_, _, workspace) = resolveWorkspace(workspaceRef, projectRef)
+        val code = workspace.code
+        if (code != null && !discardWork) {
+            val risk = try {
+                closeWorkspace.workAtRisk(workspace.id)
+            } catch (e: GitException) {
+                throw AutomationException("Could not check '${workspace.title}' for unsaved work (${e.message}). Pass discard_work: true to close it anyway.")
+            }
+            if (!risk.isEmpty) {
+                throw AutomationException(
+                    "Closing '${workspace.title}' would delete work that exists nowhere else. Commit and push or merge it first, " +
+                        "or pass discard_work: true.\n" +
+                        (if (risk.uncommittedFiles.isEmpty()) "" else "Uncommitted files:\n" + risk.uncommittedFiles.joinToString("\n") + "\n") +
+                        (if (risk.unsavedCommits.isEmpty()) "" else "Commits only on ${code.branch}:\n" + risk.unsavedCommits.joinToString("\n")),
+                )
+            }
+        }
+        return when (val result = closeWorkspace.invoke(workspace.id)) {
+            is CloseWorkspace.Result.Closed -> mapOf("closed" to workspace.title, "warning" to result.warning)
+            CloseWorkspace.Result.NotFound -> throw AutomationException("'${workspace.title}' no longer exists.")
+            is CloseWorkspace.Result.Failed -> throw AutomationException("Could not close '${workspace.title}': ${result.reason}")
+        }
+    }
+
+    /** Creates a failed or missing workspace's worktree again; its terminal starts once it is ready. */
+    fun retryWorkspaceSetup(workspaceRef: String, projectRef: String?): Map<String, Any?> {
+        val (project, _, workspace) = resolveWorkspace(workspaceRef, projectRef)
+        if (!retryWorkspaceSetup.invoke(workspace.id)) {
+            throw AutomationException("'${workspace.title}' does not need its worktree made again (setup is ${setupName(workspace.setup)}).")
+        }
+        return workspaceView(store(project).canvas.value.findWorkspace(workspace.id)!!.second)
     }
 
     /**
      * Types [text] into a terminal, then presses Enter if [pressEnter], then sends [keys] in order.
      * Enter goes in separately after a short pause so TUIs (Claude Code) treat it as a key, not pasted text.
      */
-    fun sendInput(terminalRef: String, text: String, pressEnter: Boolean, keys: List<String>): Map<String, Any?> {
-        val (_, workspace) = resolveWorkspace(terminalRef)
+    fun sendInput(workspaceRef: String, text: String, pressEnter: Boolean, keys: List<String>, projectRef: String? = null): Map<String, Any?> {
+        val (_, _, workspace) = resolveWorkspace(workspaceRef, projectRef)
         requireRunning(workspace)
         if (text.isNotEmpty()) sendInput.invoke(workspace.id, text)
         if (pressEnter) {
@@ -133,36 +243,38 @@ class TaskerAutomation(
             Thread.sleep(60)
             sendInput.invoke(workspace.id, bytes)
         }
-        return mapOf("sent" to true, "terminal" to workspace.title)
+        return mapOf("sent" to true, "workspace" to workspace.title)
     }
 
-    fun moveWorkspace(terminalRef: String, toBoardRef: String): Map<String, Any?> {
-        val (_, workspace) = resolveWorkspace(terminalRef)
-        val target = resolveBoard(toBoardRef)
+    fun moveWorkspace(workspaceRef: String, toBoardRef: String, projectRef: String?): Map<String, Any?> {
+        val (project, _, workspace) = resolveWorkspace(workspaceRef, projectRef)
+        val target = resolveBoardIn(project, toBoardRef)
         // Drop at the end of the target: below its last workspace.
         val bottom = target.workspaces.maxOfOrNull { it.position.y + it.displaySize.height } ?: Board.CONTENT_TOP
-        moveWorkspace.invoke(workspace.id, WorldPoint(target.bounds.x + Board.PADDING, target.bounds.y + bottom + Board.PADDING), workspace.displaySize)
-        val (board, moved) = canvases.active.canvas.value.findWorkspace(workspace.id)!!
-        return terminalView(moved) + ("area" to board.title)
+        val drop = WorldPoint(target.bounds.x + Board.PADDING, target.bounds.y + bottom + Board.PADDING)
+        moveWorkspace.invoke(workspace.id, drop, workspace.displaySize, project.id)
+        val (board, moved) = store(project).canvas.value.findWorkspace(workspace.id)!!
+        return workspaceView(moved) + ("board" to board.title)
     }
 
-    /** Colours a canvas (board) or a workspace (terminal). [target] is tried as a board first, then as a terminal. */
-    fun setColor(target: String, color: String?): Map<String, Any?> {
+    /** Colours a board or a workspace. [target] is tried as a board first, then as a workspace. */
+    fun setColor(target: String, color: String?, projectRef: String?): Map<String, Any?> {
         val tint = parseTint(color)
-        val board = runCatching { resolveBoard(target) }.getOrNull()
+        val project = resolveProject(projectRef)
+        val board = runCatching { resolveBoardIn(project, target) }.getOrNull()
         if (board != null) {
-            styleItems.tintBoard(board.id, tint)
-            return boardView(canvases.active.canvas.value.board(board.id)!!)
+            styleItems.tintBoard(board.id, tint, project.id)
+            return boardView(store(project).canvas.value.board(board.id)!!)
         }
-        val (_, workspace) = resolveWorkspace(target)
-        styleItems.tintWorkspace(workspace.id, tint)
-        return terminalView(canvases.active.canvas.value.findWorkspace(workspace.id)!!.second)
+        val (owner, _, workspace) = resolveWorkspace(target, projectRef)
+        styleItems.tintWorkspace(workspace.id, tint, owner.id)
+        return workspaceView(store(owner).canvas.value.findWorkspace(workspace.id)!!.second)
     }
 
-    fun setCollapsed(terminalRef: String, collapsed: Boolean): Map<String, Any?> {
-        val (_, workspace) = resolveWorkspace(terminalRef)
-        styleItems.setCollapsed(workspace.id, collapsed)
-        return terminalView(canvases.active.canvas.value.findWorkspace(workspace.id)!!.second)
+    fun setCollapsed(workspaceRef: String, collapsed: Boolean, projectRef: String?): Map<String, Any?> {
+        val (project, _, workspace) = resolveWorkspace(workspaceRef, projectRef)
+        styleItems.setCollapsed(workspace.id, collapsed, project.id)
+        return workspaceView(store(project).canvas.value.findWorkspace(workspace.id)!!.second)
     }
 
     private fun parseTint(color: String?): Tint? {
@@ -171,84 +283,121 @@ class TaskerAutomation(
             ?: throw AutomationException("Unknown colour '$color'. Use one of: ${Tint.entries.joinToString { it.name.lowercase() }}, none")
     }
 
-    fun renameWorkspace(terminalRef: String, title: String): Map<String, Any?> {
-        val (_, workspace) = resolveWorkspace(terminalRef)
-        renameWorkspace.invoke(workspace.id, title)
-        return terminalView(canvases.active.canvas.value.findWorkspace(workspace.id)!!.second)
+    fun renameWorkspace(workspaceRef: String, title: String, projectRef: String?): Map<String, Any?> {
+        val (project, _, workspace) = resolveWorkspace(workspaceRef, projectRef)
+        renameWorkspace.invoke(workspace.id, title, project.id)
+        return workspaceView(store(project).canvas.value.findWorkspace(workspace.id)!!.second)
     }
 
-    fun closeTerminal(terminalRef: String): Map<String, Any?> {
-        val (_, workspace) = resolveWorkspace(terminalRef)
-        removeWorkspace.invoke(workspace.id)
-        return mapOf("closed" to workspace.title)
-    }
-
-    fun restartTerminal(terminalRef: String): Map<String, Any?> {
-        val (_, workspace) = resolveWorkspace(terminalRef)
+    fun restartTerminal(workspaceRef: String, projectRef: String?): Map<String, Any?> {
+        val (_, _, workspace) = resolveWorkspace(workspaceRef, projectRef)
         if (!workspace.canRun) throw AutomationException("'${workspace.title}' cannot start yet: its worktree is ${setupName(workspace.setup)}.")
         startSession(workspace.id, workspace.config.command, workspace.config.workingDirectory, workspace.config.environment)
-        return terminalView(workspace)
+        return workspaceView(workspace)
     }
 
     /**
      * Blocks until the terminal reaches one of [until] (and, if given, its screen contains [screenContains]),
      * or [timeoutSeconds] pass. Lets Claude orchestrate: start a job, wait for Needs input or Idle, read, answer.
      */
-    fun waitForTerminal(terminalRef: String, until: Set<SessionStatus>, screenContains: String?, timeoutSeconds: Int): Map<String, Any?> {
-        val (_, workspace) = resolveWorkspace(terminalRef)
+    fun waitForTerminal(
+        workspaceRef: String,
+        until: Set<SessionStatus>,
+        screenContains: String?,
+        timeoutSeconds: Int,
+        projectRef: String? = null,
+    ): Map<String, Any?> {
+        val (_, _, workspace) = resolveWorkspace(workspaceRef, projectRef)
         val deadline = clock.nowMillis() + timeoutSeconds.coerceIn(1, 600) * 1000L
         while (true) {
             val status = statuses.value[workspace.id]?.status
             val screenOk = screenContains.isNullOrEmpty() ||
                 sessions[workspace.id]?.screen?.value?.lines?.any { it.text.contains(screenContains, ignoreCase = true) } == true
-            if (status != null && status in until && screenOk) return readTerminal(workspace.id.value, 30) + ("timedOut" to false)
-            if (clock.nowMillis() > deadline) return readTerminal(workspace.id.value, 30) + ("timedOut" to true)
+            if (status != null && status in until && screenOk) return readTerminal(workspace.id.value, lines = 30) + ("timedOut" to false)
+            if (clock.nowMillis() > deadline) return readTerminal(workspace.id.value, lines = 30) + ("timedOut" to true)
             Thread.sleep(250)
         }
     }
 
     // ----------------------------------------------------------------- lookup
 
-    fun resolveBoard(ref: String): Board {
-        val boards = canvases.active.canvas.value.boards
+    /** The project named by id or name; null or blank means the active project. */
+    fun resolveProject(ref: String?): Project {
+        val list = projects.projects.value
+        val r = ref?.trim()?.takeIf { it.isNotEmpty() } ?: return list.active
+        list.projects.firstOrNull { it.id.value == r }?.let { return it }
+        return pick(list.projects, r, "project") { it.name }
+            ?: throw AutomationException(noMatch(list.projects, r, "project", "Projects") { "'${it.name}' (${it.id.value})" })
+    }
+
+    fun resolveBoard(ref: String, projectRef: String?): Pair<Project, Board> {
+        val project = resolveProject(projectRef)
+        return project to resolveBoardIn(project, ref)
+    }
+
+    private fun resolveBoardIn(project: Project, ref: String): Board {
+        val boards = store(project).canvas.value.boards
         val r = ref.trim()
         boards.firstOrNull { it.id.value == r }?.let { return it }
-        val exact = boards.filter { it.title.equals(r, ignoreCase = true) }
-        if (exact.size == 1) return exact.single()
-        val partial = boards.filter { it.title.contains(r, ignoreCase = true) }
-        if (partial.size == 1) return partial.single()
-        throw AutomationException(
-            (if (exact.size + partial.size > 1) "Several areas match '$ref'" else "No area matches '$ref'") +
-                ". Areas: " + boards.joinToString { "'${it.title}' (${it.id.value})" }.ifEmpty { "none yet" },
-        )
+        return pick(boards, r, "board") { it.title }
+            ?: throw AutomationException(noMatch(boards, r, "board", "Boards in '${project.name}'") { "'${it.title}' (${it.id.value})" })
     }
 
-    fun resolveWorkspace(ref: String): Pair<Board, Workspace> {
-        val canvas = canvases.active.canvas.value
+    /** A workspace by id (in any project) or by title (in [projectRef], else the active project), with its project and board. */
+    fun resolveWorkspace(ref: String, projectRef: String?): Triple<Project, Board, Workspace> {
         val r = ref.trim()
-        canvas.findWorkspace(TerminalId(r))?.let { return it }
-        val all = canvas.boards.flatMap { a -> a.workspaces.map { a to it } }
-        val exact = all.filter { it.second.title.equals(r, ignoreCase = true) }
-        if (exact.size == 1) return exact.single()
-        val partial = all.filter { it.second.title.contains(r, ignoreCase = true) }
-        if (partial.size == 1) return partial.single()
-        throw AutomationException(
-            (if (exact.size + partial.size > 1) "Several terminals match '$ref'; use its id" else "No terminal matches '$ref'") +
-                ". Terminals: " + all.joinToString { "'${it.second.title}' in '${it.first.title}' (${it.second.id.value})" }.ifEmpty { "none yet" },
-        )
+        projects.all().forEach { (project, store) ->
+            store.canvas.value.findWorkspace(TerminalId(r))?.let { (board, workspace) -> return Triple(project, board, workspace) }
+        }
+        val project = resolveProject(projectRef)
+        val all = store(project).canvas.value.boards.flatMap { b -> b.workspaces.map { b to it } }
+        val (board, workspace) = pick(all, r, "workspace") { it.second.title }
+            ?: throw AutomationException(
+                noMatch(all, r, "workspace", "Workspaces in '${project.name}'") { "'${it.second.title}' in '${it.first.title}' (${it.second.id.value})" },
+            )
+        return Triple(project, board, workspace)
     }
+
+    /** The one item named exactly [ref], else the one whose name contains it; null if none. Throws if several match. */
+    private fun <T> pick(items: List<T>, ref: String, kind: String, name: (T) -> String): T? {
+        val exact = items.filter { name(it).equals(ref, ignoreCase = true) }
+        val matches = exact.ifEmpty { items.filter { name(it).contains(ref, ignoreCase = true) } }
+        if (matches.size > 1) throw AutomationException("Several ${kind}s match '$ref'; use its id: " + matches.joinToString { "'${name(it)}'" })
+        return matches.singleOrNull()
+    }
+
+    private fun <T> noMatch(items: List<T>, ref: String, kind: String, label: String, describe: (T) -> String) =
+        "No $kind matches '$ref'. $label: " + items.joinToString(transform = describe).ifEmpty { "none yet" }
+
+    private fun store(project: Project): CanvasStore =
+        projects.canvasOf(project.id) ?: throw AutomationException("Project '${project.name}' no longer exists.")
 
     // ----------------------------------------------------------------- views
+
+    private fun projectView(project: Project, store: CanvasStore): Map<String, Any?> {
+        val workspaces = store.canvas.value.allWorkspaces
+        return mapOf(
+            "id" to project.id.value,
+            "name" to project.name,
+            "active" to (project.id == projects.projects.value.activeId),
+            "repoPath" to project.repoPath,
+            "baseBranch" to project.baseBranch,
+            "defaultCommand" to project.defaultCommand,
+            "boards" to store.canvas.value.boards.size,
+            "workspaces" to workspaces.size,
+            "summary" to StatusSummary.of(workspaces.map { statuses.value[it.id]?.status }).text,
+        )
+    }
 
     private fun boardView(board: Board): Map<String, Any?> = mapOf(
         "id" to board.id.value,
         "title" to board.title,
         "autoArrange" to (board.layout == BoardLayout.Grid),
         "color" to board.tint?.name?.lowercase(),
-        "terminals" to board.workspaces.map { terminalView(it) },
+        "workspaces" to board.workspaces.map { workspaceView(it) },
     )
 
-    private fun terminalView(workspace: Workspace): Map<String, Any?> {
+    private fun workspaceView(workspace: Workspace): Map<String, Any?> {
         val status = statuses.value[workspace.id]
         return mapOf(
             "id" to workspace.id.value,
@@ -277,15 +426,6 @@ class TaskerAutomation(
         if (status == SessionStatus.Exited || status == SessionStatus.Error || sessions[workspace.id] == null) {
             throw AutomationException("'${workspace.title}' is not running (status ${status?.name ?: "unknown"}). Use restart_terminal first.")
         }
-    }
-
-    private fun nextFreeBoardSpot(): WorldPoint {
-        val boards = canvases.active.canvas.value.boards
-        if (boards.isEmpty()) {
-            val v = canvases.active.canvas.value.viewport
-            return v.toWorld(40f, 80f)
-        }
-        return WorldPoint(boards.maxOf { it.bounds.x + it.bounds.width } + 48f, boards.minOf { it.bounds.y })
     }
 
     companion object {

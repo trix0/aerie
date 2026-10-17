@@ -50,13 +50,16 @@ claude mcp add --transport http --scope user tasker http://127.0.0.1:7357/mcp --
 
 Then, in Claude Code (inside or outside Tasker), just ask, e.g.:
 
-- "Add a terminal to group A running `npm run dev -- --port 3001` in C:\code\web, with env NODE_ENV=development"
-- "Create an Implementing group with three Claude sessions: fix the login bug, add tests for payments, update docs"
-- "Which terminals need my input? Read the one in Review and answer yes"
+- "Create an Implementing board with three Claude workspaces: fix the login bug, add tests for payments, update docs"
+- "Add a workspace to Running from the release branch that runs `npm run dev -- --port 3001`, with env PORT=3001"
+- "Which workspaces need my input, in any project? Read the one in Review and answer yes"
 
-Tools: get_board, create_area, rename_area, delete_area, arrange_area, add_terminal (command + args, working
-directory, env vars), send_input (text and keys like down/enter/ctrl+c), read_terminal, wait_for_terminal,
-move_terminal, rename_terminal, restart_terminal, close_terminal. Areas and terminals can be named by title.
+Tools: list_projects, add_project, open_project, list_branches, get_canvas, create_board, rename_board,
+delete_board, arrange_board, create_workspace (title, command + args, base branch, branch name, env vars),
+send_input (text and keys like down/enter/ctrl+c), read_terminal, wait_for_terminal, move_workspace, set_color,
+collapse_workspace, rename_workspace, restart_terminal, retry_workspace_setup, close_workspace (refuses while work
+would be lost unless `discard_work`). Most take an optional `project` (default: the active one). Projects, boards
+and workspaces can be named by id or title.
 The URL and token are also in `api.json` in the Tasker data folder; every Tasker terminal gets `TASKER_API_URL`.
 
 ## Code layout (DDD, use cases, feature folders)

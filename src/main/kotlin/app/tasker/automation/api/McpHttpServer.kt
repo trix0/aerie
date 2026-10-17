@@ -147,9 +147,12 @@ class McpHttpServer(private val tools: McpTools, private val settings: ApiSettin
         val SUPPORTED_VERSIONS = listOf("2024-11-05", "2025-03-26", "2025-06-18")
         val LOCAL_ORIGIN = Regex("""^https?://(localhost|127\.0\.0\.1|\[::1])(:\d+)?$""")
         const val INSTRUCTIONS =
-            "Tasker is a canvas of areas (groups, like board columns) that hold live terminals. Call get_board first. " +
-                "Refer to areas and terminals by id or title. To run work: add_terminal with a command (arguments included), " +
-                "then wait_for_terminal and read_terminal; answer prompts with send_input. A terminal with status NeedsInput " +
-                "is waiting for an answer."
+            "Tasker shows projects (one git repository each). Each project has a canvas of boards (user-named groups, like " +
+                "columns) holding workspaces: one task each, with its own git branch and worktree and one live terminal. " +
+                "Call list_projects and get_canvas first; tools act on the active project unless you pass project. " +
+                "Refer to projects, boards and workspaces by id or name. To run work: create_workspace with a title and a command " +
+                "(arguments included), then wait_for_terminal and read_terminal; answer prompts with send_input. A workspace " +
+                "with status NeedsInput is waiting for an answer. Before close_workspace, have its agent commit and push or " +
+                "open a pull request: closing deletes the branch."
     }
 }

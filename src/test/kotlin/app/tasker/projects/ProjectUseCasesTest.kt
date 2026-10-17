@@ -109,7 +109,7 @@ class ProjectUseCasesTest {
         assertEquals(1, store.projects.value.projects.size)
     }
 
-    @Test fun `canvas use cases act on the active project only`() {
+    @Test fun `canvas use cases act on the active project unless told otherwise`() {
         val default = store.projects.value.activeId
         val createBoard = CreateBoard(store)
         createBoard(WorldPoint(0f, 0f), "Default board")
@@ -118,6 +118,11 @@ class ProjectUseCasesTest {
 
         assertEquals(listOf("Default board"), store.canvasOf(default)!!.canvas.value.boards.map { it.title })
         assertEquals(listOf("Shop board"), store.canvasOf(shop)!!.canvas.value.boards.map { it.title })
+
+        createBoard.atFreeSpot("Background board", project = default)
+        assertEquals(listOf("Default board", "Background board"), store.canvasOf(default)!!.canvas.value.boards.map { it.title })
+        assertEquals(shop, store.projects.value.activeId)
+        assertNull(store.of(ProjectId("p_nope")))
     }
 
     @Test fun `settings are saved`() {

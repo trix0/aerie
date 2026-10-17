@@ -4,14 +4,12 @@ import app.tasker.automation.api.McpHttpServer
 import app.tasker.automation.api.McpTools
 import app.tasker.automation.application.TaskerAutomation
 import app.tasker.automation.infrastructure.ApiSettings
-import app.tasker.canvas.application.AddWorkspace
 import app.tasker.canvas.application.ArrangeBoard
 import app.tasker.canvas.application.ChangeViewport
 import app.tasker.canvas.application.CreateBoard
 import app.tasker.canvas.application.MoveBoard
 import app.tasker.canvas.application.MoveWorkspace
 import app.tasker.canvas.application.RemoveBoard
-import app.tasker.canvas.application.RemoveWorkspace
 import app.tasker.canvas.application.RenameBoard
 import app.tasker.canvas.application.RenameWorkspace
 import app.tasker.canvas.application.ResizeBoard
@@ -72,10 +70,8 @@ class TaskerServices {
     val arrangeBoard = ArrangeBoard(projects)
     val styleItems = StyleBoardItems(projects)
     val removeBoard = RemoveBoard(projects)
-    val addWorkspace = AddWorkspace(projects)
     val moveWorkspace = MoveWorkspace(projects)
     val renameWorkspace = RenameWorkspace(projects)
-    val removeWorkspace = RemoveWorkspace(projects)
     val changeViewport = ChangeViewport(projects)
 
     // Sessions
@@ -115,8 +111,9 @@ class TaskerServices {
     // Automation API (MCP) so Claude can drive the canvas
     val apiSettings = ApiSettings()
     val automation: TaskerAutomation = TaskerAutomation(
-        projects, createBoard, renameBoard, removeBoard, arrangeBoard, styleItems, addWorkspace, moveWorkspace, renameWorkspace,
-        removeWorkspace, sessions, startSession, sendInput, monitor.statuses, clock,
+        projects, addProject, switchProject, listBranches, createBoard, renameBoard, removeBoard, arrangeBoard, styleItems,
+        createWorkspace, closeWorkspace, retryWorkspaceSetup, moveWorkspace, renameWorkspace, sessions, startSession, sendInput,
+        monitor.statuses, clock,
     )
     val apiServer: McpHttpServer = McpHttpServer(McpTools(automation), apiSettings)
 

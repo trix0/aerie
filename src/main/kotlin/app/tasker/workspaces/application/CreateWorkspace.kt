@@ -7,14 +7,15 @@ import app.tasker.git.application.GitWorktrees
 import app.tasker.git.domain.WorkspaceNaming
 import app.tasker.projects.application.ProjectStore
 import app.tasker.shared.kernel.BoardId
+import app.tasker.shared.kernel.ProjectId
 import app.tasker.shared.kernel.TerminalId
 import java.io.File
 
 /**
- * Use case: "New workspace" in a board of the active project. In a git project the workspace gets its own branch
- * (`tasker/<name>`) and worktree (`<repo>.tasker-worktrees/<name>` next to the repository); it shows Preparing while
- * the worktree is created in the background. In a plain project it is an ordinary terminal in [Input.workingDirectory].
- * Runs git briefly to pick a free name, so call it off the UI thread.
+ * Use case: "New workspace" in a board of a project (the active one unless [Input.project] names another). In a git
+ * project the workspace gets its own branch (`tasker/<name>`) and worktree (`<repo>.tasker-worktrees/<name>` next to
+ * the repository); it shows Preparing while the worktree is created in the background. In a plain project it is an
+ * ordinary terminal in [Input.workingDirectory]. Runs git briefly to pick a free name, so call it off the UI thread.
  */
 class CreateWorkspace(
     private val projects: ProjectStore,
@@ -32,10 +33,13 @@ class CreateWorkspace(
         val name: String? = null,
         /** Only used in plain projects. */
         val workingDirectory: String = "~",
+        /** The project to create it in; null means the active one. */
+        val project: ProjectId? = null,
     )
 
     sealed interface Result {
         data class Created(val id: TerminalId) : Result
+        data object ProjectNotFound : Result
         data object BoardNotFound : Result
         /** The repository has no branch to start from (e.g. no commits yet). */
         data object NoBaseBranch : Result
@@ -43,8 +47,9 @@ class CreateWorkspace(
     }
 
     operator fun invoke(input: Input): Result {
-        val project = projects.projects.value.active
-        val store = projects.canvasOf(project.id) ?: return Result.BoardNotFound
+        val list = projects.projects.value
+        val project = list.find(input.project ?: list.activeId) ?: return Result.ProjectNotFound
+        val store = projects.canvasOf(project.id) ?: return Result.ProjectNotFound
         if (store.canvas.value.board(input.boardId) == null) return Result.BoardNotFound
         val id = TerminalId.new()
         val config = TerminalConfig(input.command.trim(), input.workingDirectory.trim(), input.environment)

@@ -36,6 +36,8 @@ class ProjectStore(
 
     fun canvasOf(id: ProjectId): CanvasStore? = synchronized(lock) { stores[id] }
 
+    override fun of(project: ProjectId?): CanvasStore? = if (project == null) active else canvasOf(project)
+
     /** Every project with its canvas store, in list order. */
     fun all(): List<Pair<Project, CanvasStore>> = synchronized(lock) { state.value.projects.map { it to stores.getValue(it.id) } }
 
