@@ -21,11 +21,15 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.tasker.agents.domain.AgentPreset
+import app.tasker.agents.domain.PresetLibrary
+import app.tasker.agents.domain.TaskInput
 import app.tasker.canvas.domain.Board
 import app.tasker.git.domain.WorkspaceNaming
 import app.tasker.projects.domain.Project
 import app.tasker.ui.common.BranchPicker
 import app.tasker.ui.common.DialogFrame
+import app.tasker.ui.common.Picker
 import app.tasker.ui.common.TaskerColors
 import app.tasker.workspaces.application.CreateWorkspace
 import app.tasker.workspaces.application.ListBranches
@@ -33,20 +37,25 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Asks for a title and command for a new workspace, with one-click presets. In a git project it also asks which
- * branch to start from and what to call the new branch (made from the title until edited); in a plain project
- * it asks for the folder instead.
+ * Asks which agent preset a new workspace runs (the project's default unless [preset] is given) and its task, with
+ * an optional title and an editable command line. In a git project it also asks which branch to start from and what
+ * to call the new branch (made from the title until edited); in a plain project it asks for the folder instead.
  */
 @Composable
 fun NewWorkspaceDialog(
     board: Board,
     project: Project,
+    presets: PresetLibrary,
     loadBranches: () -> ListBranches.Result,
     onCreate: (CreateWorkspace.Input) -> Unit,
     onCancel: () -> Unit,
+    preset: AgentPreset = presets.resolve(project.defaultPresetId),
+    task: String = "",
 ) {
+    var chosen by remember { mutableStateOf(preset) }
+    var command by remember { mutableStateOf(preset.command) }
+    var taskText by remember { mutableStateOf(task) }
     var title by remember { mutableStateOf("") }
-    var command by remember { mutableStateOf(project.defaultCommand) }
     var cwd by remember { mutableStateOf(board.defaultWorkingDirectory) }
     var base by remember { mutableStateOf<String?>(null) }
     var name by remember { mutableStateOf<String?>(null) } // null: follow the title
@@ -55,20 +64,36 @@ fun NewWorkspaceDialog(
     val git = project.repoPath != null
     val focus = remember { FocusRequester() }
 
-    fun shownTitle() = title.ifBlank { command.ifBlank { "Shell" }.substringBefore(' ') }
+    fun shownTitle() = title.ifBlank { CreateWorkspace.titleFrom(taskText) ?: chosen.name }
     val submit = {
-        onCreate(CreateWorkspace.Input(board.id, shownTitle(), command, baseBranch = base, name = name, workingDirectory = cwd))
+        onCreate(
+            CreateWorkspace.Input(
+                board.id, title, chosen.id, taskText,
+                command = command.takeIf { it.trim() != chosen.command },
+                baseBranch = base, name = name, workingDirectory = cwd,
+            ),
+        )
     }
 
-    DialogFrame(if (git) "New workspace in “${board.title}”" else "New terminal in “${board.title}”", onCancel, submit) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillButton("Shell", { command = ""; if (title.isBlank()) title = "Shell" })
-            PillButton("Claude Code", { command = "claude"; if (title.isBlank()) title = "Claude" })
-        }
-        OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text("Title") }, singleLine = true)
+    DialogFrame(if (git) "New workspace in “${board.title}”" else "New terminal in “${board.title}”", onCancel, submit, width = 500.dp) {
+        Picker("Agent", presets.presets, chosen, "Pick a preset", { it.name }) { chosen = it; command = it.command }
+        OutlinedTextField(
+            taskText, { taskText = it }, Modifier.fillMaxWidth().focusRequester(focus),
+            label = { Text("Task") }, maxLines = 4,
+            supportingText = {
+                Text(
+                    if (chosen.taskInput == TaskInput.None || chosen.command.isBlank()) "Not passed to ${chosen.name}: type it into the terminal."
+                    else "Given to ${chosen.name} when it first starts.",
+                )
+            },
+        )
+        OutlinedTextField(
+            title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Title") }, singleLine = true,
+            placeholder = { Text(shownTitle(), color = TaskerColors.textMuted) },
+        )
         OutlinedTextField(
             command, { command = it }, Modifier.fillMaxWidth(),
-            label = { Text("Command to run (empty = plain shell)") }, singleLine = true,
+            label = { Text("Command (empty = plain shell)") }, singleLine = true,
         )
         if (git) {
             when (val result = branches) {

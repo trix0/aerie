@@ -24,7 +24,12 @@ import androidx.compose.ui.unit.sp
 
 /** A field showing [selected] that opens a list of [branches] to pick from. [hint] explains an empty choice. */
 @Composable
-fun BranchPicker(label: String, branches: List<String>, selected: String?, hint: String, onSelect: (String) -> Unit) {
+fun BranchPicker(label: String, branches: List<String>, selected: String?, hint: String, onSelect: (String) -> Unit) =
+    Picker(label, branches, selected, hint, { it }, onSelect)
+
+/** A field showing [selected] (as [text]) that opens a list of [items] to pick from. [hint] explains an empty choice. */
+@Composable
+fun <T> Picker(label: String, items: List<T>, selected: T?, hint: String, text: (T) -> String, onSelect: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Column {
         Text(label, color = TaskerColors.textMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
@@ -34,22 +39,22 @@ fun BranchPicker(label: String, branches: List<String>, selected: String?, hint:
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(4.dp))
                     .border(1.dp, TaskerColors.workspaceBorder, RoundedCornerShape(4.dp))
-                    .onPrimaryClick { if (branches.isNotEmpty()) open = true }
+                    .onPrimaryClick { if (items.isNotEmpty()) open = true }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    selected ?: hint,
+                    selected?.let(text) ?: hint,
                     color = if (selected == null) TaskerColors.textMuted else TaskerColors.text,
                     modifier = Modifier.weight(1f),
                 )
-                if (branches.isNotEmpty()) Text("▾", color = TaskerColors.textMuted)
+                if (items.isNotEmpty()) Text("▾", color = TaskerColors.textMuted)
             }
             DropdownMenu(open, { open = false }, Modifier.heightIn(max = 320.dp)) {
-                branches.forEach { branch ->
+                items.forEach { item ->
                     DropdownMenuItem(
-                        text = { Text((if (branch == selected) "✓  " else "     ") + branch) },
-                        onClick = { open = false; onSelect(branch) },
+                        text = { Text((if (item == selected) "✓  " else "     ") + text(item)) },
+                        onClick = { open = false; onSelect(item) },
                     )
                 }
             }

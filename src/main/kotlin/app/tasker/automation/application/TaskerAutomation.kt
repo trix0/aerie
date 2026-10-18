@@ -1,5 +1,7 @@
 package app.tasker.automation.application
 
+import app.tasker.agents.application.PresetStore
+import app.tasker.agents.domain.AgentPreset
 import app.tasker.canvas.application.ArrangeBoard
 import app.tasker.canvas.application.CanvasStore
 import app.tasker.canvas.application.CreateBoard
@@ -45,6 +47,7 @@ class AutomationException(message: String) : RuntimeException(message)
  */
 class TaskerAutomation(
     private val projects: ProjectStore,
+    private val presets: PresetStore,
     private val addProject: AddProject,
     private val switchProject: SwitchProject,
     private val listBranches: ListBranches,
@@ -167,11 +170,14 @@ class TaskerAutomation(
 
     /**
      * Creates a workspace in a board. In a git project it gets its own branch and worktree (made in the background:
-     * its setup is "preparing" until the terminal starts). [command] null means the project's default command.
+     * its setup is "preparing" until the terminal starts). [presetRef] null means the project's default preset;
+     * [command] replaces the preset's command line.
      */
     fun createWorkspace(
         boardRef: String,
         title: String?,
+        presetRef: String?,
+        task: String?,
         command: String?,
         environment: Map<String, String>,
         baseBranch: String?,
@@ -180,13 +186,14 @@ class TaskerAutomation(
         projectRef: String?,
     ): Map<String, Any?> {
         val (project, board) = resolveBoard(boardRef, projectRef)
-        val cmd = command ?: project.defaultCommand
-        val name = title?.takeIf { it.isNotBlank() } ?: cmd.trim().substringBefore(' ').ifBlank { "Shell" }
+        val preset = presetRef?.let { resolvePreset(it) }
         val result = createWorkspace.invoke(
             CreateWorkspace.Input(
                 boardId = board.id,
-                title = name,
-                command = cmd,
+                title = title.orEmpty(),
+                preset = preset?.id,
+                task = task.orEmpty(),
+                command = command,
                 environment = environment,
                 baseBranch = baseBranch,
                 name = branchName?.trim()?.removePrefix("tasker/"),
@@ -380,6 +387,15 @@ class TaskerAutomation(
     }
 
     /** The one item named exactly [ref], else the one whose name contains it; null if none. Throws if several match. */
+    /** An agent preset by id or name ("Claude Code", "codex"). */
+    fun resolvePreset(ref: String): AgentPreset {
+        val presets = presets.library.value.presets
+        val r = ref.trim()
+        presets.firstOrNull { it.id.value == r }?.let { return it }
+        return pick(presets, r, "preset") { it.name }
+            ?: throw AutomationException(noMatch(presets, r, "preset", "Presets") { "'${it.name}' (${it.id.value})" })
+    }
+
     private fun <T> pick(items: List<T>, ref: String, kind: String, name: (T) -> String): T? {
         val exact = items.filter { name(it).equals(ref, ignoreCase = true) }
         val matches = exact.ifEmpty { items.filter { name(it).contains(ref, ignoreCase = true) } }
@@ -403,7 +419,7 @@ class TaskerAutomation(
             "active" to (project.id == projects.projects.value.activeId),
             "repoPath" to project.repoPath,
             "baseBranch" to project.baseBranch,
-            "defaultCommand" to project.defaultCommand,
+            "defaultPreset" to presets.library.value.resolve(project.defaultPresetId).name,
             "boards" to store.canvas.value.boards.size,
             "workspaces" to workspaces.size,
             "summary" to StatusSummary.of(workspaces.map { statuses.value[it.id]?.status }).text,

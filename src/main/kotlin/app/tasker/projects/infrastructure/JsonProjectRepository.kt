@@ -51,7 +51,6 @@ class JsonProjectRepository(private val dir: File = AppData.dir) : ProjectReposi
                 "name" to p.name,
                 "repo" to p.repoPath,
                 "baseBranch" to p.baseBranch,
-                "defaultCommand" to p.defaultCommand,
                 "defaultPreset" to p.defaultPresetId?.value,
             )
         },
@@ -66,7 +65,6 @@ class JsonProjectRepository(private val dir: File = AppData.dir) : ProjectReposi
                 name = p["name"] as String,
                 repoPath = p["repo"] as? String,
                 baseBranch = p["baseBranch"] as? String,
-                defaultCommand = p["defaultCommand"] as? String ?: "",
                 defaultPresetId = (p["defaultPreset"] as? String)?.let(::PresetId),
             )
         }

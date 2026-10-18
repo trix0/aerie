@@ -1,5 +1,10 @@
 package app.tasker.workspaces
 
+import app.tasker.agents.application.PresetRepository
+import app.tasker.agents.application.PresetStore
+import app.tasker.agents.domain.AgentPreset
+import app.tasker.agents.domain.PresetLibrary
+import app.tasker.agents.domain.ShellSyntax
 import app.tasker.canvas.application.CanvasRepository
 import app.tasker.canvas.application.CreateBoard
 import app.tasker.canvas.domain.Canvas
@@ -28,6 +33,7 @@ import app.tasker.shared.events.EventBus
 import app.tasker.shared.kernel.BoardId
 import app.tasker.shared.kernel.Clock
 import app.tasker.shared.kernel.DomainEvent
+import app.tasker.shared.kernel.PresetId
 import app.tasker.shared.kernel.ProjectId
 import app.tasker.shared.kernel.TerminalId
 import app.tasker.shared.kernel.WorldPoint
@@ -144,7 +150,11 @@ class WorkspaceUseCasesTest {
     private val store = ProjectStore(repository, events, scope)
     private val sessions = SessionRegistry(runtime, events, Clock.System, sessionScope)
     private val setup = WorktreeSetup(git, scope, Dispatchers.Unconfined)
-    private val create = CreateWorkspace(store, git, setup)
+    private val presets = PresetStore(object : PresetRepository {
+        override fun load() = PresetLibrary.builtIn()
+        override fun save(library: PresetLibrary) = Unit
+    })
+    private val create = CreateWorkspace(store, presets, git, setup, ShellSyntax.Posix)
     private val close = CloseWorkspace(store, git, StopSession(sessions))
     private val retry = RetryWorkspaceSetup(store, setup)
     private val deleteBoard = DeleteBoard(store, close)
@@ -163,7 +173,7 @@ class WorkspaceUseCasesTest {
     private fun workspace(id: TerminalId): Workspace = store.findWorkspace(id)!!.second
 
     private fun created(title: String, input: (CreateWorkspace.Input) -> CreateWorkspace.Input = { it }): TerminalId =
-        assertIs<CreateWorkspace.Result.Created>(create(input(CreateWorkspace.Input(board, title, "claude")))).id
+        assertIs<CreateWorkspace.Result.Created>(create(input(CreateWorkspace.Input(board, title, PresetLibrary.CLAUDE_CODE)))).id
 
     private val worktrees = File(root, "shop.tasker-worktrees")
 
@@ -221,7 +231,7 @@ class WorkspaceUseCasesTest {
 
     @Test fun `plain projects create plain workspaces`() {
         SwitchProject(store)(plainProject)
-        val result = create(CreateWorkspace.Input(plainBoard, "Shell", "", workingDirectory = "~/notes"))
+        val result = create(CreateWorkspace.Input(plainBoard, "Shell", workingDirectory = "~/notes"))
         val workspace = workspace(assertIs<CreateWorkspace.Result.Created>(result).id)
         assertNull(workspace.code)
         assertEquals("~/notes", workspace.config.workingDirectory)
@@ -237,11 +247,52 @@ class WorkspaceUseCasesTest {
     }
 
     @Test fun `an unknown board is refused`() {
-        assertEquals(CreateWorkspace.Result.BoardNotFound, create(CreateWorkspace.Input(BoardId("a_nope"), "x", "")))
+        assertEquals(CreateWorkspace.Result.BoardNotFound, create(CreateWorkspace.Input(BoardId("a_nope"), "x")))
     }
 
     @Test fun `an unknown project is refused`() {
-        assertEquals(CreateWorkspace.Result.ProjectNotFound, create(CreateWorkspace.Input(board, "x", "", project = ProjectId("p_nope"))))
+        assertEquals(CreateWorkspace.Result.ProjectNotFound, create(CreateWorkspace.Input(board, "x", project = ProjectId("p_nope"))))
+    }
+
+    @Test fun `the preset's command runs, with the task on the first start only`() {
+        val id = created("Fix login") { it.copy(task = "fix the login, don't break it") }
+        val config = workspace(id).config
+        assertEquals("claude", config.command)
+        assertEquals("claude 'fix the login, don'\\''t break it'", config.firstCommand)
+        assertEquals("claude", config.commandFor(firstStart = false))
+    }
+
+    @Test fun `without a preset the project's default runs, Shell when it has none`() {
+        assertEquals("", workspace(created("a") { it.copy(preset = null, task = "ignored") }).config.command)
+        UpdateProjectSettings(store)(shop, defaultPreset = PresetLibrary.CODEX)
+        val config = workspace(created("b") { it.copy(preset = null, task = "go") }).config
+        assertEquals("codex", config.command)
+        assertEquals("codex 'go'", config.firstCommand)
+    }
+
+    @Test fun `a deleted preset falls back to Shell and a shell gets no task`() {
+        val config = workspace(created("a") { it.copy(preset = PresetId("ps_gone"), task = "do it") }).config
+        assertEquals("", config.command)
+        assertNull(config.firstCommand)
+    }
+
+    @Test fun `the command and environment can be adjusted per workspace`() {
+        presets.change { it.add(AgentPreset(PresetId("ps_dev"), "Dev", "claude", mapOf("A" to "1", "B" to "1"))) }
+        val config = workspace(
+            created("a") { it.copy(preset = PresetId("ps_dev"), command = " claude --model opus ", environment = mapOf("B" to "2")) },
+        ).config
+        assertEquals("claude --model opus", config.command)
+        assertEquals(mapOf("A" to "1", "B" to "2"), config.environment)
+    }
+
+    @Test fun `a blank title comes from the task, else the preset`() {
+        assertEquals("Fix the failing tests", workspace(created(" ") { it.copy(task = "Fix the failing\ntests") }).title)
+        assertEquals("tasker/add-a-test", workspace(created("") { it.copy(task = "Add a test") }).code!!.branch)
+        assertEquals("Claude Code", workspace(created("")).title)
+        assertEquals(
+            "Make the checkout page load faster on…",
+            CreateWorkspace.titleFrom("Make the checkout page load faster on slow phones please"),
+        )
     }
 
     @Test fun `closing stops the terminal, deletes worktree and branch, then removes the workspace`() {

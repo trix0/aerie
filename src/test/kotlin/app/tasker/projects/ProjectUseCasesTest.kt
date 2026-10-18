@@ -16,6 +16,7 @@ import app.tasker.projects.domain.ProjectEvent
 import app.tasker.projects.domain.ProjectList
 import app.tasker.shared.events.EventBus
 import app.tasker.shared.kernel.DomainEvent
+import app.tasker.shared.kernel.PresetId
 import app.tasker.shared.kernel.ProjectId
 import app.tasker.shared.kernel.WorldPoint
 import kotlinx.coroutines.CoroutineScope
@@ -127,9 +128,9 @@ class ProjectUseCasesTest {
 
     @Test fun `settings are saved`() {
         val id = store.projects.value.activeId
-        assertTrue(UpdateProjectSettings(store)(id, name = "Scratch", defaultCommand = "claude"))
+        assertTrue(UpdateProjectSettings(store)(id, name = "Scratch", defaultPreset = PresetId("ps_codex")))
         assertEquals("Scratch", repository.saved!!.active.name)
-        assertEquals("claude", repository.saved!!.active.defaultCommand)
+        assertEquals(PresetId("ps_codex"), repository.saved!!.active.defaultPresetId)
         assertFalse(UpdateProjectSettings(store)(ProjectId("p_nope"), name = "x"))
     }
 

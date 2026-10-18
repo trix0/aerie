@@ -1,5 +1,9 @@
 package app.tasker.workspaces.application
 
+import app.tasker.agents.application.PresetStore
+import app.tasker.agents.domain.ShellSyntax
+import app.tasker.agents.domain.ShellQuoting
+import app.tasker.agents.domain.commandLine
 import app.tasker.canvas.domain.TerminalConfig
 import app.tasker.canvas.domain.WorkspaceCode
 import app.tasker.git.application.GitException
@@ -7,6 +11,7 @@ import app.tasker.git.application.GitWorktrees
 import app.tasker.git.domain.WorkspaceNaming
 import app.tasker.projects.application.ProjectStore
 import app.tasker.shared.kernel.BoardId
+import app.tasker.shared.kernel.PresetId
 import app.tasker.shared.kernel.ProjectId
 import app.tasker.shared.kernel.TerminalId
 import java.io.File
@@ -16,16 +21,28 @@ import java.io.File
  * project the workspace gets its own branch (`tasker/<name>`) and worktree (`<repo>.tasker-worktrees/<name>` next to
  * the repository); it shows Preparing while the worktree is created in the background. In a plain project it is an
  * ordinary terminal in [Input.workingDirectory]. Runs git briefly to pick a free name, so call it off the UI thread.
+ *
+ * The terminal runs an agent preset (the project's default unless [Input.preset] names one). Its first start gets the
+ * [Input.task] too, if the preset takes one, quoted for the user's shell ([shell]); restarts run the preset alone.
  */
 class CreateWorkspace(
     private val projects: ProjectStore,
+    private val presets: PresetStore,
     private val git: GitWorktrees,
     private val setup: WorktreeSetup,
+    private val shell: ShellSyntax,
 ) {
     data class Input(
         val boardId: BoardId,
+        /** Blank means one made from [task], else the preset's name. */
         val title: String,
-        val command: String,
+        /** The agent preset to start; null means the project's default (Shell if it has none). */
+        val preset: PresetId? = null,
+        /** What the agent should do; passed as the preset says (see `TaskInput`). */
+        val task: String = "",
+        /** Replaces the preset's command line (program and fixed arguments); null keeps it. */
+        val command: String? = null,
+        /** Added to the preset's environment, winning on equal names. */
         val environment: Map<String, String> = emptyMap(),
         /** The branch to start from; null means the project's base branch. */
         val baseBranch: String? = null,
@@ -52,20 +69,29 @@ class CreateWorkspace(
         val store = projects.canvasOf(project.id) ?: return Result.ProjectNotFound
         if (store.canvas.value.board(input.boardId) == null) return Result.BoardNotFound
         val id = TerminalId.new()
-        val config = TerminalConfig(input.command.trim(), input.workingDirectory.trim(), input.environment)
+        val chosen = presets.library.value.resolve(input.preset ?: project.defaultPresetId)
+        val preset = input.command?.let { chosen.copy(command = it.trim()) } ?: chosen
+        val firstCommand = preset.commandLine(input.task, shell)
+        val config = TerminalConfig(
+            command = preset.command,
+            workingDirectory = input.workingDirectory.trim(),
+            environment = preset.environment + input.environment,
+            firstCommand = firstCommand.takeIf { it != preset.command },
+        )
+        val title = input.title.trim().ifEmpty { titleFrom(input.task) ?: preset.name }
         val repo = project.repoPath
         if (repo == null) {
-            store.change { it.addWorkspace(input.boardId, id, input.title, config) }
+            store.change { it.addWorkspace(input.boardId, id, title, config) }
             return Result.Created(id)
         }
         val code = try {
             val base = input.baseBranch?.trim()?.takeIf { it.isNotEmpty() } ?: project.baseBranch ?: git.defaultBranch(repo)
                 ?: return Result.NoBaseBranch
-            codeFor(repo, input.name?.takeIf { it.isNotBlank() } ?: input.title, base)
+            codeFor(repo, input.name?.takeIf { it.isNotBlank() } ?: title, base)
         } catch (e: GitException) {
             return Result.Failed(e.message ?: "git failed")
         }
-        store.change { it.addWorkspace(input.boardId, id, input.title, config, code = code) }
+        store.change { it.addWorkspace(input.boardId, id, title, config, code = code) }
         setup.prepareInBackground(store, id)
         return Result.Created(id)
     }
@@ -84,6 +110,17 @@ class CreateWorkspace(
     }
 
     companion object {
+        private const val TITLE_FROM_TASK_MAX = 40
+
+        /** A title from the start of [task], cut at a word; null for a blank task. */
+        fun titleFrom(task: String): String? {
+            val text = ShellQuoting.oneLine(task).replace(Regex(" +"), " ")
+            if (text.isEmpty()) return null
+            if (text.length <= TITLE_FROM_TASK_MAX) return text
+            val cut = text.take(TITLE_FROM_TASK_MAX + 1).substringBeforeLast(' ').takeIf { it.length >= TITLE_FROM_TASK_MAX / 2 }
+            return (cut ?: text.take(TITLE_FROM_TASK_MAX)).trimEnd() + "…"
+        }
+
         /** Where a repository's worktrees go: `<parent>/<repo name>.tasker-worktrees`. */
         fun worktreesFolder(repo: String): File {
             val dir = File(repo).absoluteFile

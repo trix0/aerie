@@ -28,7 +28,7 @@ class JsonProjectRepositoryTest {
     @Test fun `the project list round-trips`() {
         val a = ProjectId("p_a")
         val b = ProjectId("p_b")
-        val list = ProjectList(listOf(Project(a, "Default"), Project(b, "shop", "C:/code/shop", "trunk", "claude", PresetId("ps_claude"))), b)
+        val list = ProjectList(listOf(Project(a, "Default"), Project(b, "shop", "C:/code/shop", "trunk", PresetId("ps_claude"))), b)
         val repo = JsonProjectRepository(dir)
         repo.save(list)
         assertEquals(list, JsonProjectRepository(dir).load())

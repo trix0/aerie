@@ -143,12 +143,14 @@ class McpTools(private val automation: TaskerAutomation) {
             "create_workspace",
             "Create a workspace (one task with one terminal) in a board. In a git project it gets its own branch " +
                 "(tasker/<name>) and worktree, created from base_branch in the background: its setup is 'preparing' " +
-                "until the terminal starts there (use wait_for_terminal). The user's shell then runs `command` with all its " +
-                "arguments (e.g. `claude \"fix the failing tests\"`). Returns the new workspace's id.",
+                "until the terminal starts there (use wait_for_terminal). The user's shell then runs an agent preset " +
+                "(e.g. Claude Code), given `task` as its prompt if the preset takes one. Returns the new workspace's id.",
             listOf(
                 Param("board", "string", "Board id or title to add the workspace to", required = true),
-                Param("title", "string", "Title of the task, e.g. 'Fix login'; the branch name is made from it (default: the command name)"),
-                Param("command", "string", "Command line to run after the shell starts (default: the project's default command; empty for a plain shell)"),
+                Param("title", "string", "Title of the task, e.g. 'Fix login'; the branch name is made from it (default: the start of the task, else the preset name)"),
+                Param("preset", "string", "Agent preset id or name, e.g. 'Claude Code', 'Codex', 'Shell' (default: the project's default preset)"),
+                Param("task", "string", "What the agent should do, e.g. 'fix the failing tests'; passed on its first start only"),
+                Param("command", "string", "Replaces the preset's command line (program and fixed arguments); empty for a plain shell"),
                 Param("base_branch", "string", "Branch to start from (default: the project's base branch; see list_branches)"),
                 Param("branch_name", "string", "Name for the branch and folder instead of one made from the title, e.g. 'login-fix' (becomes tasker/login-fix)"),
                 Param("working_directory", "string", "Only for projects without git: folder to start in (default: the board's default, else home)"),
@@ -157,7 +159,8 @@ class McpTools(private val automation: TaskerAutomation) {
             ),
         ) { a ->
             automation.createWorkspace(
-                a.string("board"), a.stringOrNull("title"), a.stringOrNull("command"), a.stringMap("env"),
+                a.string("board"), a.stringOrNull("title"), a.stringOrNull("preset"), a.stringOrNull("task"),
+                a.stringOrNull("command"), a.stringMap("env"),
                 a.stringOrNull("base_branch"), a.stringOrNull("branch_name"), a.stringOrNull("working_directory"), a.project,
             )
         },

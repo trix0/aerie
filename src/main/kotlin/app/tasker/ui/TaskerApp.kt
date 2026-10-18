@@ -63,6 +63,7 @@ fun TaskerApp(services: TaskerServices) {
     val canvas by key(projects.activeId) { canvasStore.canvas.collectAsState() }
     val statuses by services.monitor.statuses.collectAsState()
     val handles by services.sessions.handles.collectAsState()
+    val presets by services.presets.library.collectAsState()
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
             delay(1000)
@@ -166,6 +167,7 @@ fun TaskerApp(services: TaskerServices) {
                 NewWorkspaceDialog(
                     board = board,
                     project = projects.active,
+                    presets = presets,
                     loadBranches = { services.listBranches(projects.activeId) },
                     onCreate = { input ->
                         addingTo = null
@@ -186,10 +188,11 @@ fun TaskerApp(services: TaskerServices) {
             settingsFor?.let { projects.find(it) }?.let { project ->
                 ProjectSettingsDialog(
                     project = project,
+                    presets = presets,
                     canRemove = projects.canRemove(project.id),
                     loadBranches = { services.listBranches(project.id) },
-                    onSave = { name, baseBranch, defaultCommand ->
-                        services.updateProjectSettings(project.id, name, baseBranch, defaultCommand)
+                    onSave = { name, baseBranch, defaultPreset ->
+                        services.updateProjectSettings(project.id, name, baseBranch, defaultPreset.id)
                         settingsFor = null
                     },
                     onRemove = {

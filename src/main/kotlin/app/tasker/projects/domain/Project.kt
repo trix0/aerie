@@ -13,8 +13,6 @@ data class Project(
     val repoPath: String? = null,
     /** The branch new workspaces start from; detected from the repo when the project is added. */
     val baseBranch: String? = null,
-    /** Command new workspaces run, e.g. `claude`. Empty means just a shell. Removed in favour of [defaultPresetId] in step 3.2. */
-    val defaultCommand: String = "",
     /** The agent preset new workspaces start with; null (or a deleted preset) means Shell. */
     val defaultPresetId: PresetId? = null,
 )
@@ -42,13 +40,13 @@ data class ProjectList(val projects: List<Project>, val activeId: ProjectId) {
     fun switchTo(id: ProjectId): ProjectList = if (find(id) == null) this else copy(activeId = id)
 
     /** Changes a project's settings; blank names are ignored, a blank base branch means "none". */
-    fun update(id: ProjectId, name: String? = null, baseBranch: String? = null, defaultCommand: String? = null): ProjectList =
+    fun update(id: ProjectId, name: String? = null, baseBranch: String? = null, defaultPresetId: PresetId? = null): ProjectList =
         copy(
             projects = projects.map { p ->
                 if (p.id != id) p else p.copy(
                     name = name?.trim()?.takeIf { it.isNotEmpty() } ?: p.name,
                     baseBranch = if (baseBranch == null) p.baseBranch else baseBranch.trim().takeIf { it.isNotEmpty() },
-                    defaultCommand = defaultCommand?.trim() ?: p.defaultCommand,
+                    defaultPresetId = defaultPresetId ?: p.defaultPresetId,
                 )
             },
         )

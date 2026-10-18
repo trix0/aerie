@@ -1,6 +1,7 @@
 package app.tasker.app
 
 import app.tasker.agents.application.PresetStore
+import app.tasker.agents.domain.ShellSyntax
 import app.tasker.agents.infrastructure.JsonPresetRepository
 import app.tasker.automation.api.McpHttpServer
 import app.tasker.automation.api.McpTools
@@ -32,6 +33,7 @@ import app.tasker.sessions.application.SessionsReactToCanvas
 import app.tasker.sessions.application.StartSession
 import app.tasker.sessions.application.StopSession
 import app.tasker.sessions.infrastructure.PtyTerminalRuntime
+import app.tasker.sessions.infrastructure.ShellResolver
 import app.tasker.shared.events.EventBus
 import app.tasker.shared.kernel.Clock
 import app.tasker.workspaces.application.CheckWorkspacesOnLaunch
@@ -89,7 +91,9 @@ class TaskerServices {
 
     // Workspaces (worktree + branch per workspace in git projects)
     private val worktreeSetup = WorktreeSetup(git, scope)
-    val createWorkspace = CreateWorkspace(projects, git, worktreeSetup)
+    val createWorkspace = CreateWorkspace(
+        projects, presets, git, worktreeSetup, if (ShellResolver.isWindows) ShellSyntax.PowerShell else ShellSyntax.Posix,
+    )
     val closeWorkspace = CloseWorkspace(projects, git, stopSession)
     val deleteBoard = DeleteBoard(projects, closeWorkspace)
     val retryWorkspaceSetup = RetryWorkspaceSetup(projects, worktreeSetup)
@@ -116,7 +120,7 @@ class TaskerServices {
     // Automation API (MCP) so Claude can drive the canvas
     val apiSettings = ApiSettings()
     val automation: TaskerAutomation = TaskerAutomation(
-        projects, addProject, switchProject, listBranches, createBoard, renameBoard, deleteBoard, arrangeBoard, styleItems,
+        projects, presets, addProject, switchProject, listBranches, createBoard, renameBoard, deleteBoard, arrangeBoard, styleItems,
         createWorkspace, closeWorkspace, retryWorkspaceSetup, moveWorkspace, renameWorkspace, sessions, startSession, sendInput,
         monitor.statuses, clock,
     )

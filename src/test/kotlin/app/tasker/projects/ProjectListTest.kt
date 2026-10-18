@@ -2,6 +2,7 @@ package app.tasker.projects
 
 import app.tasker.projects.domain.Project
 import app.tasker.projects.domain.ProjectList
+import app.tasker.shared.kernel.PresetId
 import app.tasker.shared.kernel.ProjectId
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -39,8 +40,8 @@ class ProjectListTest {
     }
 
     @Test fun `update trims values, ignores blank names and clears a blank base branch`() {
-        val list = three.update(b, name = "  ", baseBranch = " ", defaultCommand = " claude ")
-        assertEquals(Project(b, "B", "/r/b", null, "claude"), list.find(b))
+        val list = three.update(b, name = "  ", baseBranch = " ", defaultPresetId = PresetId("ps_claude"))
+        assertEquals(Project(b, "B", "/r/b", null, PresetId("ps_claude")), list.find(b))
         assertEquals("develop", three.update(b, baseBranch = "develop").find(b)!!.baseBranch)
         assertEquals("trunk", three.update(b, name = "Shop").find(b)!!.baseBranch)
         assertEquals("Shop", three.update(b, name = " Shop ").find(b)!!.name)
