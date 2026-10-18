@@ -51,12 +51,15 @@ fun NewWorkspaceDialog(
     onCancel: () -> Unit,
     preset: AgentPreset = presets.resolve(project.defaultPresetId),
     task: String = "",
+    /** Boards to choose from (e.g. when starting a note's checklist item); the picker shows when there is more than one. */
+    boards: List<Board> = listOf(board),
 ) {
+    var target by remember { mutableStateOf(board) }
     var chosen by remember { mutableStateOf(preset) }
     var command by remember { mutableStateOf(preset.command) }
     var taskText by remember { mutableStateOf(task) }
     var title by remember { mutableStateOf("") }
-    var cwd by remember { mutableStateOf(board.defaultWorkingDirectory) }
+    var cwd by remember { mutableStateOf(target.defaultWorkingDirectory) }
     var base by remember { mutableStateOf<String?>(null) }
     var name by remember { mutableStateOf<String?>(null) } // null: follow the title
     val branches by produceState<ListBranches.Result?>(null) { value = withContext(Dispatchers.IO) { loadBranches() } }
@@ -68,14 +71,20 @@ fun NewWorkspaceDialog(
     val submit = {
         onCreate(
             CreateWorkspace.Input(
-                board.id, title, chosen.id, taskText,
+                target.id, title, chosen.id, taskText,
                 command = command.takeIf { it.trim() != chosen.command },
                 baseBranch = base, name = name, workingDirectory = cwd,
             ),
         )
     }
 
-    DialogFrame(if (git) "New workspace in “${board.title}”" else "New terminal in “${board.title}”", onCancel, submit, width = 500.dp) {
+    DialogFrame(if (git) "New workspace in “${target.title}”" else "New terminal in “${target.title}”", onCancel, submit, width = 500.dp) {
+        if (boards.size > 1) {
+            Picker("Board", boards, target, "Pick a board", { it.title }) {
+                if (cwd == target.defaultWorkingDirectory) cwd = it.defaultWorkingDirectory
+                target = it
+            }
+        }
         Picker("Agent", presets.presets, chosen, "Pick a preset", { it.name }) { chosen = it; command = it.command }
         OutlinedTextField(
             title, { title = it }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text("Title") }, singleLine = true,

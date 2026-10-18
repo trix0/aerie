@@ -10,15 +10,25 @@ import app.tasker.automation.api.McpHttpServer
 import app.tasker.automation.api.McpTools
 import app.tasker.automation.application.TaskerAutomation
 import app.tasker.automation.infrastructure.ApiSettings
+import app.tasker.canvas.application.AddNoteItem
 import app.tasker.canvas.application.ArrangeBoard
 import app.tasker.canvas.application.ChangeViewport
 import app.tasker.canvas.application.CreateBoard
+import app.tasker.canvas.application.CreateNote
+import app.tasker.canvas.application.DeleteNote
+import app.tasker.canvas.application.EditNoteItem
+import app.tasker.canvas.application.EditNoteText
+import app.tasker.canvas.application.LinkNoteItem
 import app.tasker.canvas.application.MoveBoard
+import app.tasker.canvas.application.MoveNote
 import app.tasker.canvas.application.MoveWorkspace
+import app.tasker.canvas.application.RemoveNoteItem
 import app.tasker.canvas.application.RenameBoard
 import app.tasker.canvas.application.RenameWorkspace
 import app.tasker.canvas.application.ResizeBoard
+import app.tasker.canvas.application.ResizeNote
 import app.tasker.canvas.application.StyleBoardItems
+import app.tasker.canvas.application.ToggleNoteItem
 import app.tasker.git.infrastructure.GitCliWorktrees
 import app.tasker.projects.application.AddProject
 import app.tasker.projects.application.ProjectStore
@@ -85,6 +95,18 @@ class TaskerServices {
     val moveWorkspace = MoveWorkspace(projects)
     val renameWorkspace = RenameWorkspace(projects)
     val changeViewport = ChangeViewport(projects)
+
+    // Notes (sticky notes with checklists on the canvas)
+    val createNote = CreateNote(projects)
+    val moveNote = MoveNote(projects)
+    val resizeNote = ResizeNote(projects)
+    val editNoteText = EditNoteText(projects)
+    val deleteNote = DeleteNote(projects)
+    val addNoteItem = AddNoteItem(projects)
+    val editNoteItem = EditNoteItem(projects)
+    val toggleNoteItem = ToggleNoteItem(projects)
+    val removeNoteItem = RemoveNoteItem(projects)
+    val linkNoteItem = LinkNoteItem(projects)
 
     // Sessions
     val sessions = SessionRegistry(PtyTerminalRuntime(), events, clock, scope)

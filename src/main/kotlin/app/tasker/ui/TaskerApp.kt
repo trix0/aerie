@@ -33,8 +33,13 @@ import app.tasker.workspaces.application.CreateWorkspace
 import app.tasker.workspaces.application.DeleteBoard
 import app.tasker.monitoring.domain.SessionStatus
 import app.tasker.projects.application.AddProject
+import app.tasker.canvas.domain.Board
+import app.tasker.canvas.domain.Canvas
 import app.tasker.shared.kernel.BoardId
+import app.tasker.shared.kernel.NoteId
+import app.tasker.shared.kernel.NoteItemId
 import app.tasker.shared.kernel.PresetId
+import app.tasker.shared.kernel.WorldRect
 import app.tasker.shared.kernel.ProjectId
 import app.tasker.shared.kernel.TerminalId
 import app.tasker.ui.agents.PresetsDialog
@@ -147,6 +152,15 @@ fun TaskerApp(services: TaskerServices) {
                             onDeleteBoard = { id ->
                                 if (canvas.board(id)?.workspaces?.isEmpty() == true) services.deleteBoard(id) else deletingBoard = id
                             },
+                            onStartNoteItem = { noteId, item ->
+                                val note = canvas.note(noteId)
+                                val board = note?.let { nearestBoard(canvas, it.bounds) }
+                                if (board == null) {
+                                    notice = "Create a board first: workspaces live in boards."
+                                } else {
+                                    addingTo = AddingWorkspace(board.id, null, item.text, NoteItemRef(noteId, item.id))
+                                }
+                            },
                             showBoard = showBoard,
                             onBoardShown = { showBoard = null },
                         )
@@ -169,18 +183,25 @@ fun TaskerApp(services: TaskerServices) {
                 ContextMenu(at, entries) { projectMenu = null }
             }
 
-            addingTo?.let { adding -> canvas.board(adding.board)?.let { it to adding.preset } }?.let { (board, preset) ->
+            addingTo?.let { adding -> canvas.board(adding.board)?.let { it to adding } }?.let { (board, adding) ->
                 NewWorkspaceDialog(
                     board = board,
                     project = projects.active,
                     presets = presets,
-                    preset = presets.resolve(preset ?: projects.active.defaultPresetId),
+                    preset = presets.resolve(adding.preset ?: projects.active.defaultPresetId),
                     loadBranches = { services.listBranches(projects.activeId) },
+                    task = adding.task,
+                    boards = if (adding.item != null) canvas.boards else listOf(board),
                     onCreate = { input ->
                         addingTo = null
+                        val project = projects.activeId
                         scope.launch {
                             notice = when (val result = withContext(Dispatchers.IO) { services.createWorkspace(input) }) {
-                                is CreateWorkspace.Result.Created -> null
+                                is CreateWorkspace.Result.Created -> {
+                                    // Started from a checklist item: the item now shows the workspace's status.
+                                    adding.item?.let { services.linkNoteItem.link(it.note, it.item, result.id, project) }
+                                    null
+                                }
                                 CreateWorkspace.Result.ProjectNotFound -> "That project no longer exists."
                                 CreateWorkspace.Result.BoardNotFound -> "That board no longer exists."
                                 CreateWorkspace.Result.NoBaseBranch -> "The repository has no branch to start from yet. Make a first commit."
@@ -279,5 +300,20 @@ fun TaskerApp(services: TaskerServices) {
     }
 }
 
-/** The New workspace dialog is open for [board], with [preset] picked (null: the project's default). */
-private data class AddingWorkspace(val board: BoardId, val preset: PresetId?)
+/**
+ * The New workspace dialog is open for [board], with [preset] picked (null: the project's default) and [task] filled
+ * in. When it was opened from a checklist [item], that item gets linked to the new workspace.
+ */
+private data class AddingWorkspace(val board: BoardId, val preset: PresetId?, val task: String = "", val item: NoteItemRef? = null)
+
+private data class NoteItemRef(val note: NoteId, val item: NoteItemId)
+
+/** The board whose centre is closest to [rect]'s centre; null when there are no boards. */
+private fun nearestBoard(canvas: Canvas, rect: WorldRect): Board? {
+    fun dist(b: Board): Float {
+        val dx = (b.bounds.x + b.bounds.width / 2) - (rect.x + rect.width / 2)
+        val dy = (b.bounds.y + b.bounds.height / 2) - (rect.y + rect.height / 2)
+        return dx * dx + dy * dy
+    }
+    return canvas.boards.minByOrNull(::dist)
+}

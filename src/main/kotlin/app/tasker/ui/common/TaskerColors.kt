@@ -15,6 +15,10 @@ object TaskerColors {
     val text = Color(0xFFE7EAF0)
     val textMuted = Color(0xFF8D95A5)
     val accent = Color(0xFF3B82F6)
+    val note = Color(0xFF24221B)
+    val noteHeader = Color(0xFF2D2A1F)
+    val noteBorder = Color(0xFF4A4430)
+    val noteMuted = Color(0xFFA39A7E)
     val terminalBackground = Color(0xFF16181D)
     val terminalForeground = Color(0xFFD8DEE4)
 

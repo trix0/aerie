@@ -51,7 +51,9 @@ import app.tasker.canvas.domain.WorkspaceSetup
 import app.tasker.monitoring.domain.SessionStatus
 import app.tasker.monitoring.domain.StatusInfo
 import app.tasker.sessions.application.SessionHandle
+import app.tasker.canvas.domain.ChecklistItem
 import app.tasker.shared.kernel.BoardId
+import app.tasker.shared.kernel.NoteId
 import app.tasker.shared.kernel.PresetId
 import app.tasker.shared.kernel.TerminalId
 import app.tasker.shared.kernel.WorldPoint
@@ -85,6 +87,8 @@ fun CanvasScreen(
     onManagePresets: () -> Unit,
     onCloseWorkspace: (TerminalId) -> Unit,
     onDeleteBoard: (BoardId) -> Unit,
+    /** "Start" on an unlinked checklist item: New workspace with the item as its task. */
+    onStartNoteItem: (NoteId, ChecklistItem) -> Unit,
     showBoard: ShowBoard?,
     onBoardShown: () -> Unit,
 ) {
@@ -113,7 +117,13 @@ fun CanvasScreen(
     }
 
     fun fitAll() {
-        if (canvas.boards.isEmpty()) viewport = Viewport() else fit(unionOf(canvas.boards.map { it.bounds }), 1.25f)
+        val rects = canvas.boards.map { it.bounds } + canvas.notes.map { it.bounds }
+        if (rects.isEmpty()) viewport = Viewport() else fit(unionOf(rects), 1.25f)
+    }
+
+    fun showWorkspace(id: TerminalId) {
+        val (board, workspace) = canvas.findWorkspace(id) ?: return
+        fit(board.worldRectOf(workspace), 1f)
     }
 
     // Keyed on the boards too: a board just created from the sidebar reaches this screen a moment after the request.
@@ -205,6 +215,36 @@ fun CanvasScreen(
             }
         }
 
+        // Notes lie above the boards, back to front.
+        val workspacesById = canvas.allWorkspaces.associateBy { it.id }
+        canvas.notes.forEach { note ->
+            key(note.id.value) {
+                WorldItem(note.bounds, viewport, Modifier.zIndex(5f)) {
+                    NoteView(
+                        note = note,
+                        workspaces = workspacesById,
+                        statuses = statuses,
+                        actions = NoteActions(
+                            onDragTo = { origin -> guides = services.moveNote.dragTo(note.id, origin, snapThreshold) },
+                            onResize = { start, edges, dx, dy -> guides = services.resizeNote.drag(note.id, start, edges, dx, dy, snapThreshold) },
+                            onGestureEnd = { guides = emptyList() },
+                            onFront = { if (canvas.notes.lastOrNull()?.id != note.id) services.moveNote.bringToFront(note.id) },
+                            onEditText = { services.editNoteText(note.id, it) },
+                            onAddItem = { services.addNoteItem(note.id, it) },
+                            onEditItem = { item, text -> services.editNoteItem(note.id, item, text) },
+                            onToggleItem = { item, done -> services.toggleNoteItem(note.id, item, done) },
+                            onRemoveItem = { services.removeNoteItem(note.id, it) },
+                            onStartItem = { onStartNoteItem(note.id, it) },
+                            onUnlinkItem = { services.linkNoteItem.unlink(note.id, it) },
+                            onShowWorkspace = { showWorkspace(it) },
+                            onDelete = { services.deleteNote(note.id) },
+                            onContextMenu = { menu = menuAt(lastPress, viewport, density, note = note.id) },
+                        ),
+                    )
+                }
+            }
+        }
+
         // Snap guides while dragging or resizing a canvas.
         if (guides.isNotEmpty()) {
             Canvas(Modifier.fillMaxSize()) {
@@ -220,7 +260,7 @@ fun CanvasScreen(
             }
         }
 
-        if (canvas.boards.isEmpty()) {
+        if (canvas.boards.isEmpty() && canvas.notes.isEmpty()) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 BasicText("Right-click anywhere (or “+ New board” on the left) to create a board", style = TextStyle(color = TaskerColors.text, fontSize = 18.sp))
                 BasicText(
@@ -287,6 +327,14 @@ private fun menuEntries(
     onOpenTerminal: (TerminalId) -> Unit,
     onNewBoard: (BoardId) -> Unit,
 ): List<MenuEntry> {
+    m.note?.let { id ->
+        if (canvas.note(id) == null) return emptyList()
+        return listOf(
+            MenuEntry.Item("New note here") { services.createNote(m.world) },
+            MenuEntry.Divider,
+            MenuEntry.Item("Delete note", danger = true) { services.deleteNote(id) },
+        )
+    }
     m.terminal?.let { id ->
         val workspace = canvas.findWorkspace(id)?.second ?: return emptyList()
         val setup = workspace.setup
@@ -313,7 +361,10 @@ private fun menuEntries(
         } + MenuEntry.Divider + MenuEntry.Item("Manage presets…", onClick = onManagePresets)
     }
     if (board == null) {
-        return listOf(MenuEntry.Item("New board here") { onNewBoard(services.createBoard(m.world)) })
+        return listOf(
+            MenuEntry.Item("New board here") { onNewBoard(services.createBoard(m.world)) },
+            MenuEntry.Item("New note here") { services.createNote(m.world) },
+        )
     }
     val auto = board.layout == BoardLayout.Grid
     return listOf(
@@ -331,8 +382,8 @@ private fun relaunch(services: TaskerServices, canvas: Canvas, id: TerminalId) {
     canvas.findWorkspace(id)?.second?.takeIf { it.canRun }?.config?.let { services.startSession(id, it.command, it.workingDirectory, it.environment) }
 }
 
-private fun menuAt(screen: Offset, viewport: Viewport, density: Float, board: BoardId? = null, terminal: TerminalId? = null) =
-    CanvasMenu(screen, viewport.toWorld(screen.x / density, screen.y / density), board, terminal)
+private fun menuAt(screen: Offset, viewport: Viewport, density: Float, board: BoardId? = null, terminal: TerminalId? = null, note: NoteId? = null) =
+    CanvasMenu(screen, viewport.toWorld(screen.x / density, screen.y / density), board, terminal, note)
 
 /** An open right-click menu: where it is on screen, the canvas point under it, and what it is for. */
 private data class CanvasMenu(
@@ -340,6 +391,7 @@ private data class CanvasMenu(
     val world: WorldPoint,
     val board: BoardId?,
     val terminal: TerminalId?,
+    val note: NoteId? = null,
     /** The board header's agent menu instead of the board's right-click menu. */
     val agents: Boolean = false,
 )
