@@ -3,6 +3,7 @@ package app.tasker.workspaces.application
 import app.tasker.agents.application.PresetStore
 import app.tasker.agents.domain.ShellSyntax
 import app.tasker.agents.domain.ShellQuoting
+import app.tasker.agents.domain.baseCommandLine
 import app.tasker.agents.domain.commandLine
 import app.tasker.canvas.domain.TerminalConfig
 import app.tasker.canvas.domain.WorkspaceCode
@@ -31,6 +32,8 @@ class CreateWorkspace(
     private val git: GitWorktrees,
     private val setup: WorktreeSetup,
     private val shell: ShellSyntax,
+    /** The project's MCP config file, named on the command line of presets that take MCP servers; null: none. */
+    private val mcpConfigOf: (ProjectId) -> String? = { null },
 ) {
     data class Input(
         val boardId: BoardId,
@@ -71,12 +74,14 @@ class CreateWorkspace(
         val id = TerminalId.new()
         val chosen = presets.library.value.resolve(input.preset ?: project.defaultPresetId)
         val preset = input.command?.let { chosen.copy(command = it.trim()) } ?: chosen
-        val firstCommand = preset.commandLine(input.task, shell)
+        val mcpConfig = mcpConfigOf(project.id)
+        val command = preset.baseCommandLine(shell, mcpConfig)
+        val firstCommand = preset.commandLine(input.task, shell, mcpConfig)
         val config = TerminalConfig(
-            command = preset.command,
+            command = command,
             workingDirectory = input.workingDirectory.trim(),
             environment = preset.environment + input.environment,
-            firstCommand = firstCommand.takeIf { it != preset.command },
+            firstCommand = firstCommand.takeIf { it != command },
         )
         val title = input.title.trim().ifEmpty { titleFrom(input.task) ?: preset.name }
         val repo = project.repoPath

@@ -10,13 +10,26 @@ enum class ShellSyntax {
 }
 
 /**
+ * The line that starts [this] preset without a task (restarts run this one). When the preset takes MCP servers
+ * ([McpInput.ClaudeConfigFile]) and [mcpConfig] names the project's config file, `--mcp-config <file>` is added.
+ */
+fun AgentPreset.baseCommandLine(syntax: ShellSyntax, mcpConfig: String? = null): String {
+    val cmd = command.trim()
+    if (mcpInput == McpInput.None || mcpConfig == null || cmd.isEmpty()) return cmd
+    return "$cmd --mcp-config " + ShellQuoting.quote(mcpConfig, syntax)
+}
+
+/**
  * The line typed into the shell to start [this] preset with [task]. The task is added only when the preset takes one
  * ([TaskInput.LastArgument]) and it is not blank; it is quoted so the shell passes it as one argument, word for word.
+ * After `--mcp-config` (which takes several values) a `--` comes first, so the task is not read as another file.
  */
-fun AgentPreset.commandLine(task: String, syntax: ShellSyntax): String {
+fun AgentPreset.commandLine(task: String, syntax: ShellSyntax, mcpConfig: String? = null): String {
+    val base = baseCommandLine(syntax, mcpConfig)
     val text = ShellQuoting.oneLine(task)
-    if (taskInput == TaskInput.None || text.isEmpty() || command.isBlank()) return command.trim()
-    return command.trim() + " " + ShellQuoting.quote(text, syntax)
+    if (taskInput == TaskInput.None || text.isEmpty() || command.isBlank()) return base
+    val separator = if (base != command.trim()) " -- " else " "
+    return base + separator + ShellQuoting.quote(text, syntax)
 }
 
 /** Quoting for text typed into an interactive shell as part of a single line. */

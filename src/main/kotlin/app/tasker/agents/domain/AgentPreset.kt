@@ -11,6 +11,15 @@ enum class TaskInput {
     LastArgument,
 }
 
+/** How the project's MCP servers reach the agent. */
+enum class McpInput {
+    /** Not at all. */
+    None,
+
+    /** Claude Code style: `--mcp-config <file>` naming the project's generated config file. */
+    ClaudeConfigFile,
+}
+
 /**
  * A named way to start a workspace's terminal, e.g. Claude Code. [command] is the line typed into the shell,
  * program and fixed arguments together (`claude --model opus`); blank means just the shell.
@@ -21,4 +30,5 @@ data class AgentPreset(
     val command: String,
     val environment: Map<String, String> = emptyMap(),
     val taskInput: TaskInput = TaskInput.None,
+    val mcpInput: McpInput = McpInput.None,
 )

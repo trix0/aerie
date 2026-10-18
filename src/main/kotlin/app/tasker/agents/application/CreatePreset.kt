@@ -1,6 +1,7 @@
 package app.tasker.agents.application
 
 import app.tasker.agents.domain.AgentPreset
+import app.tasker.agents.domain.McpInput
 import app.tasker.agents.domain.TaskInput
 import app.tasker.shared.kernel.PresetId
 
@@ -11,8 +12,9 @@ class CreatePreset(private val store: PresetStore) {
         command: String,
         environment: Map<String, String> = emptyMap(),
         taskInput: TaskInput = TaskInput.None,
+        mcpInput: McpInput = McpInput.None,
     ): AgentPreset {
         val id = PresetId.new()
-        return store.change { it.add(AgentPreset(id, name, command, environment, taskInput)) }.find(id)!!
+        return store.change { it.add(AgentPreset(id, name, command, environment, taskInput, mcpInput)) }.find(id)!!
     }
 }

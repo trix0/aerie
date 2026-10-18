@@ -3,6 +3,7 @@ package app.tasker.agents.infrastructure
 import app.tasker.agents.application.PresetRepository
 import app.tasker.agents.domain.AgentPreset
 import app.tasker.agents.domain.PresetLibrary
+import app.tasker.agents.domain.McpInput
 import app.tasker.agents.domain.TaskInput
 import app.tasker.shared.files.AppData
 import app.tasker.shared.json.MiniJson
@@ -42,6 +43,7 @@ class JsonPresetRepository(dir: File = AppData.dir) : PresetRepository {
                 "command" to p.command,
                 "env" to p.environment,
                 "task" to p.taskInput.name,
+                "mcp" to p.mcpInput.name,
             )
         },
     )
@@ -56,6 +58,9 @@ class JsonPresetRepository(dir: File = AppData.dir) : PresetRepository {
                 command = p["command"] as? String ?: "",
                 environment = (p["env"] as? Map<*, *>)?.entries?.associate { (k, v) -> k as String to v as String } ?: emptyMap(),
                 taskInput = TaskInput.entries.firstOrNull { it.name == p["task"] } ?: TaskInput.None,
+                // Missing in files written before MCP servers existed: the built-in preset's choice.
+                mcpInput = McpInput.entries.firstOrNull { it.name == p["mcp"] }
+                    ?: if (p["id"] == PresetLibrary.CLAUDE_CODE.value) McpInput.ClaudeConfigFile else McpInput.None,
             )
         }
         // Shell cannot be deleted in the app, but a hand-edited file might lack it.

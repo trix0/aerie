@@ -106,7 +106,9 @@ class McpHttpServer(private val tools: McpTools, private val settings: ApiSettin
                     toolResult(MiniJson.write(tool.run(Args(params["arguments"] as? Map<*, *> ?: emptyMap<String, Any?>()))), isError = false)
                 } catch (e: AutomationException) {
                     toolResult(e.message ?: "Failed", isError = true)
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
+                    // Errors too (e.g. NoClassDefFoundError after the jar was rebuilt under a running app): the caller
+                    // must get an answer, not wait forever.
                     toolResult("${e::class.simpleName}: ${e.message}", isError = true)
                 }
                 rpcResult(id, result)
@@ -138,7 +140,7 @@ class McpHttpServer(private val tools: McpTools, private val settings: ApiSettin
     private inline fun safely(exchange: HttpExchange, block: () -> Unit) {
         try {
             block()
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             try { reply(exchange, 500, mapOf("error" to (e.message ?: "internal error"))) } catch (_: Exception) { exchange.close() }
         }
     }

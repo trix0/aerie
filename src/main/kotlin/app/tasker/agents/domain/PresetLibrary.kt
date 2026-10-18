@@ -46,7 +46,7 @@ data class PresetLibrary(val presets: List<AgentPreset>) {
         /** What a fresh install starts with. */
         fun builtIn() = PresetLibrary(
             listOf(
-                AgentPreset(CLAUDE_CODE, "Claude Code", "claude", taskInput = TaskInput.LastArgument),
+                AgentPreset(CLAUDE_CODE, "Claude Code", "claude", taskInput = TaskInput.LastArgument, mcpInput = McpInput.ClaudeConfigFile),
                 AgentPreset(CODEX, "Codex", "codex", taskInput = TaskInput.LastArgument),
                 AgentPreset(SHELL, "Shell", ""),
             ),

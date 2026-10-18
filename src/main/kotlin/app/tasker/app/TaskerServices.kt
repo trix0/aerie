@@ -30,11 +30,17 @@ import app.tasker.canvas.application.ResizeNote
 import app.tasker.canvas.application.StyleBoardItems
 import app.tasker.canvas.application.ToggleNoteItem
 import app.tasker.git.infrastructure.GitCliWorktrees
+import app.tasker.projects.application.AddMcpServer
 import app.tasker.projects.application.AddProject
+import app.tasker.projects.application.McpConfigSync
+import app.tasker.projects.application.RemoveMcpServer
+import app.tasker.projects.application.TaskerServer
+import app.tasker.projects.application.UpdateMcpServer
 import app.tasker.projects.application.ProjectStore
 import app.tasker.projects.application.RemoveProject
 import app.tasker.projects.application.SwitchProject
 import app.tasker.projects.application.UpdateProjectSettings
+import app.tasker.projects.infrastructure.JsonMcpConfigFiles
 import app.tasker.projects.infrastructure.JsonProjectRepository
 import app.tasker.monitoring.application.MonitorSessions
 import app.tasker.notifications.application.NotifyUser
@@ -79,6 +85,13 @@ class TaskerServices {
     val updateProjectSettings = UpdateProjectSettings(projects)
     val removeProject = RemoveProject(projects)
 
+    // Project MCP servers, written to one config file per project for the agents started there
+    private val mcpConfigFiles = JsonMcpConfigFiles()
+    private val mcpConfigSync = McpConfigSync(projects, mcpConfigFiles) { apiServer.url?.let { TaskerServer(it, apiSettings.token) } }
+    val addMcpServer = AddMcpServer(projects)
+    val updateMcpServer = UpdateMcpServer(projects)
+    val removeMcpServer = RemoveMcpServer(projects)
+
     // Agent presets (one list for all projects)
     val presets = PresetStore(JsonPresetRepository())
     val createPreset = CreatePreset(presets)
@@ -121,6 +134,7 @@ class TaskerServices {
     private val worktreeSetup = WorktreeSetup(git, scope)
     val createWorkspace = CreateWorkspace(
         projects, presets, git, worktreeSetup, if (ShellResolver.isWindows) ShellSyntax.PowerShell else ShellSyntax.Posix,
+        mcpConfigOf = mcpConfigFiles::pathOf,
     )
     val closeWorkspace = CloseWorkspace(projects, git, stopSession)
     val deleteBoard = DeleteBoard(projects, closeWorkspace)
@@ -158,6 +172,8 @@ class TaskerServices {
 
     init {
         apiServer.start()
+        mcpConfigSync.writeAll()
+        mcpConfigSync.attach(scope)
         SessionsReactToCanvas(events, startSession, stopSession).attach(scope)
         monitor.attach(scope)
         notifyUser.attach(scope, monitor.statuses)
