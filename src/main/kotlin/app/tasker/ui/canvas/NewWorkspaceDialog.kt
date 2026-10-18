@@ -78,7 +78,11 @@ fun NewWorkspaceDialog(
     DialogFrame(if (git) "New workspace in “${board.title}”" else "New terminal in “${board.title}”", onCancel, submit, width = 500.dp) {
         Picker("Agent", presets.presets, chosen, "Pick a preset", { it.name }) { chosen = it; command = it.command }
         OutlinedTextField(
-            taskText, { taskText = it }, Modifier.fillMaxWidth().focusRequester(focus),
+            title, { title = it }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text("Title") }, singleLine = true,
+            placeholder = { Text(shownTitle(), color = TaskerColors.textMuted) },
+        )
+        OutlinedTextField(
+            taskText, { taskText = it }, Modifier.fillMaxWidth(),
             label = { Text("Task") }, maxLines = 4,
             supportingText = {
                 Text(
@@ -86,10 +90,6 @@ fun NewWorkspaceDialog(
                     else "Given to ${chosen.name} when it first starts.",
                 )
             },
-        )
-        OutlinedTextField(
-            title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Title") }, singleLine = true,
-            placeholder = { Text(shownTitle(), color = TaskerColors.textMuted) },
         )
         OutlinedTextField(
             command, { command = it }, Modifier.fillMaxWidth(),
