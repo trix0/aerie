@@ -3,6 +3,7 @@ package app.tasker.projects.infrastructure
 import app.tasker.canvas.application.CanvasRepository
 import app.tasker.canvas.infrastructure.JsonCanvasRepository
 import app.tasker.projects.application.ProjectRepository
+import app.tasker.projects.domain.McpServer
 import app.tasker.projects.domain.Project
 import app.tasker.projects.domain.ProjectList
 import app.tasker.shared.files.AppData
@@ -52,6 +53,8 @@ class JsonProjectRepository(private val dir: File = AppData.dir) : ProjectReposi
                 "repo" to p.repoPath,
                 "baseBranch" to p.baseBranch,
                 "defaultPreset" to p.defaultPresetId?.value,
+                "mcpServers" to p.mcpServers.map(::serverMap),
+                "shareTasker" to p.shareTasker,
             )
         },
     )
@@ -66,11 +69,31 @@ class JsonProjectRepository(private val dir: File = AppData.dir) : ProjectReposi
                 repoPath = p["repo"] as? String,
                 baseBranch = p["baseBranch"] as? String,
                 defaultPresetId = (p["defaultPreset"] as? String)?.let(::PresetId),
+                mcpServers = (p["mcpServers"] as? List<*>).orEmpty().map { serverOf(it as Map<*, *>) },
+                shareTasker = p["shareTasker"] as? Boolean ?: false,
             )
         }
         val active = ProjectId(m["activeProject"] as String).takeIf { id -> projects.any { it.id == id } } ?: projects.first().id
         return ProjectList(projects, active)
     }
+
+    private fun serverMap(s: McpServer): Map<String, Any?> = when (s) {
+        is McpServer.Stdio -> mapOf("name" to s.name, "command" to s.command, "args" to s.args, "env" to s.environment)
+        is McpServer.Http -> mapOf("name" to s.name, "url" to s.url, "headers" to s.headers)
+    }
+
+    private fun serverOf(m: Map<*, *>): McpServer {
+        val name = m["name"] as String
+        val url = m["url"] as? String
+        return if (url != null) {
+            McpServer.Http(name, url, strings(m["headers"]))
+        } else {
+            McpServer.Stdio(name, m["command"] as String, (m["args"] as? List<*>).orEmpty().map { it.toString() }, strings(m["env"]))
+        }
+    }
+
+    private fun strings(value: Any?): Map<String, String> =
+        (value as? Map<*, *>)?.entries?.associate { (k, v) -> k.toString() to v.toString() } ?: emptyMap()
 
     companion object {
         const val SCHEMA_VERSION = 1

@@ -15,7 +15,13 @@ data class Project(
     val baseBranch: String? = null,
     /** The agent preset new workspaces start with; null (or a deleted preset) means Shell. */
     val defaultPresetId: PresetId? = null,
-)
+    /** MCP servers every agent started here gets (if its preset takes them), in the order shown. */
+    val mcpServers: List<McpServer> = emptyList(),
+    /** Whether those agents also get Tasker's own MCP server, so they can read terminals, edit notes and so on. */
+    val shareTasker: Boolean = false,
+) {
+    fun mcpServer(name: String): McpServer? = mcpServers.firstOrNull { it.name.equals(name, ignoreCase = true) }
+}
 
 /**
  * Aggregate: all projects the user has added and which one is on screen. There is always at least one project,
@@ -40,16 +46,50 @@ data class ProjectList(val projects: List<Project>, val activeId: ProjectId) {
     fun switchTo(id: ProjectId): ProjectList = if (find(id) == null) this else copy(activeId = id)
 
     /** Changes a project's settings; blank names are ignored, a blank base branch means "none". */
-    fun update(id: ProjectId, name: String? = null, baseBranch: String? = null, defaultPresetId: PresetId? = null): ProjectList =
-        copy(
-            projects = projects.map { p ->
-                if (p.id != id) p else p.copy(
-                    name = name?.trim()?.takeIf { it.isNotEmpty() } ?: p.name,
-                    baseBranch = if (baseBranch == null) p.baseBranch else baseBranch.trim().takeIf { it.isNotEmpty() },
-                    defaultPresetId = defaultPresetId ?: p.defaultPresetId,
-                )
-            },
+    fun update(
+        id: ProjectId,
+        name: String? = null,
+        baseBranch: String? = null,
+        defaultPresetId: PresetId? = null,
+        shareTasker: Boolean? = null,
+    ): ProjectList = map(id) { p ->
+        p.copy(
+            name = name?.trim()?.takeIf { it.isNotEmpty() } ?: p.name,
+            baseBranch = if (baseBranch == null) p.baseBranch else baseBranch.trim().takeIf { it.isNotEmpty() },
+            defaultPresetId = defaultPresetId ?: p.defaultPresetId,
+            shareTasker = shareTasker ?: p.shareTasker,
         )
+    }
+
+    /**
+     * Why [server] cannot be added to project [id] (or replace its server named [replacing]): an invalid server or a
+     * name another of its servers has. Null if it can.
+     */
+    fun mcpServerProblem(id: ProjectId, server: McpServer, replacing: String? = null): String? {
+        val project = find(id) ?: return "No such project."
+        val clean = McpServer.cleaned(server)
+        McpServer.problemWith(clean)?.let { return it }
+        val other = project.mcpServer(clean.name)
+        if (other != null && !other.name.equals(replacing, ignoreCase = true)) return "There already is a server named “${other.name}”."
+        if (replacing != null && project.mcpServer(replacing) == null) return "There is no server named “$replacing”."
+        return null
+    }
+
+    /** Adds [server] to project [id] (at the end), or puts it in place of the one named [replacing]. */
+    fun putMcpServer(id: ProjectId, server: McpServer, replacing: String? = null): ProjectList {
+        require(mcpServerProblem(id, server, replacing) == null) { mcpServerProblem(id, server, replacing)!! }
+        val clean = McpServer.cleaned(server)
+        return map(id) { p ->
+            val old = replacing?.let { p.mcpServer(it) }
+            p.copy(mcpServers = if (old == null) p.mcpServers + clean else p.mcpServers.map { if (it == old) clean else it })
+        }
+    }
+
+    fun removeMcpServer(id: ProjectId, name: String): ProjectList =
+        map(id) { p -> p.copy(mcpServers = p.mcpServers.filterNot { it.name.equals(name, ignoreCase = true) }) }
+
+    private fun map(id: ProjectId, transform: (Project) -> Project) =
+        copy(projects = projects.map { if (it.id == id) transform(it) else it })
 
     /** Whether [id] may be removed: the last project cannot be. */
     fun canRemove(id: ProjectId): Boolean = find(id) != null && projects.size > 1
