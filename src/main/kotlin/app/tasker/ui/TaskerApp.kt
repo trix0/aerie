@@ -53,6 +53,7 @@ import app.tasker.ui.canvas.ShowBoard
 import app.tasker.ui.common.TaskerColors
 import app.tasker.ui.common.isMac
 import app.tasker.ui.common.pickFolder
+import app.tasker.ui.sidebar.McpServersDialog
 import app.tasker.ui.sidebar.ProjectSettingsDialog
 import app.tasker.ui.sidebar.Sidebar
 import app.tasker.ui.terminal.FocusedTerminal
@@ -83,6 +84,7 @@ fun TaskerApp(services: TaskerServices) {
     var closing by remember { mutableStateOf<TerminalId?>(null) }
     var deletingBoard by remember { mutableStateOf<BoardId?>(null) }
     var settingsFor by remember { mutableStateOf<ProjectId?>(null) }
+    var mcpServersFor by remember { mutableStateOf<ProjectId?>(null) }
     var sidebarCollapsed by remember { mutableStateOf(false) }
     var showBoard by remember { mutableStateOf<ShowBoard?>(null) }
     var projectMenu by remember { mutableStateOf<Offset?>(null) }
@@ -179,6 +181,7 @@ fun TaskerApp(services: TaskerServices) {
                     }
                 } + MenuEntry.Divider + MenuEntry.Item("Add project…", onClick = addProject) +
                     MenuEntry.Item("Settings for “${projects.active.name}”…") { settingsFor = projects.activeId } +
+                    MenuEntry.Item("MCP servers for “${projects.active.name}”…") { mcpServersFor = projects.activeId } +
                     MenuEntry.Item("Agent presets…") { managingPresets = true }
                 ContextMenu(at, entries) { projectMenu = null }
             }
@@ -218,8 +221,8 @@ fun TaskerApp(services: TaskerServices) {
                     library = presets,
                     onSave = { draft ->
                         val id = draft.id
-                        if (id == null) services.createPreset(draft.name, draft.command, draft.environment, draft.taskInput).id
-                        else id.also { services.updatePreset(it, draft.name, draft.command, draft.environment, draft.taskInput) }
+                        if (id == null) services.createPreset(draft.name, draft.command, draft.environment, draft.taskInput, draft.mcpInput).id
+                        else id.also { services.updatePreset(it, draft.name, draft.command, draft.environment, draft.taskInput, draft.mcpInput) }
                     },
                     onDelete = { services.deletePreset(it) },
                     onClose = { managingPresets = false },
@@ -242,7 +245,20 @@ fun TaskerApp(services: TaskerServices) {
                         showBoard = null
                         services.removeProject(project.id)
                     },
+                    onOpenMcpServers = { settingsFor = null; mcpServersFor = project.id },
                     onCancel = { settingsFor = null },
+                )
+            }
+
+            mcpServersFor?.let { projects.find(it) }?.let { project ->
+                McpServersDialog(
+                    project = project,
+                    onSave = { server, replacing ->
+                        if (replacing == null) services.addMcpServer(project.id, server) else services.updateMcpServer(project.id, replacing, server)
+                    },
+                    onRemove = { services.removeMcpServer(project.id, it) },
+                    onShareTasker = { services.updateProjectSettings(project.id, shareTasker = it) },
+                    onClose = { mcpServersFor = null },
                 )
             }
 

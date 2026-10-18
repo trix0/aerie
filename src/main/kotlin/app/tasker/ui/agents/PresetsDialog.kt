@@ -26,10 +26,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tasker.agents.domain.AgentPreset
+import app.tasker.agents.domain.McpInput
 import app.tasker.agents.domain.PresetLibrary
 import app.tasker.agents.domain.TaskInput
 import app.tasker.shared.kernel.PresetId
 import app.tasker.ui.common.DialogFrame
+import app.tasker.ui.common.KeyValueLines
 import app.tasker.ui.common.TaskerColors
 import app.tasker.ui.common.onPrimaryClick
 
@@ -40,6 +42,7 @@ data class PresetDraft(
     val command: String,
     val environment: Map<String, String>,
     val taskInput: TaskInput,
+    val mcpInput: McpInput,
 )
 
 /**
@@ -111,7 +114,8 @@ private fun PresetForm(
     var name by remember { mutableStateOf(preset?.name.orEmpty()) }
     var command by remember { mutableStateOf(preset?.command.orEmpty()) }
     var takesTask by remember { mutableStateOf(preset?.taskInput == TaskInput.LastArgument) }
-    var env by remember { mutableStateOf(preset?.environment.orEmpty().entries.joinToString("\n") { "${it.key}=${it.value}" }) }
+    var env by remember { mutableStateOf(KeyValueLines.format(preset?.environment.orEmpty())) }
+    var takesMcp by remember { mutableStateOf(preset?.mcpInput == McpInput.ClaudeConfigFile) }
     var confirmDelete by remember { mutableStateOf(false) }
 
     OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
@@ -123,6 +127,10 @@ private fun PresetForm(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(takesTask, { takesTask = it })
         Text("Pass the workspace's task as the last argument, quoted", color = TaskerColors.text, fontSize = 13.sp)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(takesMcp, { takesMcp = it })
+        Text("Give it the project's MCP servers (Claude Code: --mcp-config)", color = TaskerColors.text, fontSize = 13.sp)
     }
     OutlinedTextField(
         env, { env = it }, Modifier.fillMaxWidth(), minLines = 2, maxLines = 5,
@@ -138,14 +146,13 @@ private fun PresetForm(
         TextButton(onClick = onClose) { Text("Close") }
         Spacer(Modifier.width(8.dp))
         Button(onClick = {
-            onSave(PresetDraft(preset?.id, name, command, parseEnvironment(env), if (takesTask) TaskInput.LastArgument else TaskInput.None))
+            onSave(
+                PresetDraft(
+                    preset?.id, name, command, KeyValueLines.parse(env),
+                    if (takesTask) TaskInput.LastArgument else TaskInput.None,
+                    if (takesMcp) McpInput.ClaudeConfigFile else McpInput.None,
+                ),
+            )
         }) { Text(if (preset == null) "Add" else "Save") }
     }
 }
-
-/** `NAME=value` lines; blank lines and lines without a name are skipped. */
-private fun parseEnvironment(text: String): Map<String, String> =
-    text.lines().mapNotNull { line ->
-        val name = line.substringBefore('=').trim()
-        if (name.isEmpty() || '=' !in line) null else name to line.substringAfter('=')
-    }.toMap()

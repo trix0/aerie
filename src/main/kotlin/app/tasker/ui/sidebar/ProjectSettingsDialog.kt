@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,6 +42,8 @@ fun ProjectSettingsDialog(
     loadBranches: () -> ListBranches.Result,
     onSave: (name: String, baseBranch: String?, defaultPreset: AgentPreset) -> Unit,
     onRemove: () -> Unit,
+    /** Opens the project's MCP servers (closing this dialog without saving). */
+    onOpenMcpServers: () -> Unit,
     onCancel: () -> Unit,
 ) {
     var name by remember { mutableStateOf(project.name) }
@@ -65,6 +68,14 @@ fun ProjectSettingsDialog(
             }
         }
         Picker("New workspaces run", presets.presets, preset, "Pick a preset", { it.name }) { preset = it }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val count = project.mcpServers.size + if (project.shareTasker) 1 else 0
+            Text(
+                if (count == 0) "No MCP servers for its agents." else "Its agents get $count MCP server${if (count == 1) "" else "s"}.",
+                color = TaskerColors.textMuted, fontSize = 12.sp, modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onOpenMcpServers) { Text("MCP servers…") }
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             if (canRemove) {
                 TextButton(onClick = { if (confirmRemove) onRemove() else confirmRemove = true }) {
