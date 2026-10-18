@@ -191,11 +191,11 @@ class McpTools(private val automation: TaskerAutomation) {
 
         Tool(
             "create_note",
-            "Put a sticky note on the canvas: free text plus an optional checklist. Notes lie freely on the canvas, not " +
+            "Put a sticky note on the canvas: free text with checklist items anywhere in it. Notes lie freely on the canvas, not " +
                 "inside boards. Placed to the right of everything else unless x/y are given. Returns the note with its item ids.",
             listOf(
-                Param("text", "string", "The note's text (may have several lines)"),
-                Param("items", "array", "Checklist items, one line each, e.g. [\"Fix login\", \"Add tests\"]", itemType = "string"),
+                Param("text", "string", "The note's content, several lines allowed; lines like \"- [ ] task\" or \"- [x] done\" become checklist items"),
+                Param("items", "array", "More checklist items added at the end, one line each, e.g. [\"Fix login\", \"Add tests\"]", itemType = "string"),
                 Param("x", "number", "Optional canvas x position"),
                 Param("y", "number", "Optional canvas y position"),
                 Param("width", "number", "Width in canvas units (default 280, min 160)"),
@@ -211,10 +211,11 @@ class McpTools(private val automation: TaskerAutomation) {
 
         Tool(
             "update_note",
-            "Change a note's text, position or size; only the given values change. Notes are listed by get_canvas.",
+            "Change a note's content, position or size; only the given values change. get_canvas shows each note's content " +
+                "(items as \"- [ ] text\" lines) and its item ids.",
             listOf(
                 note,
-                Param("text", "string", "Replaces the note's text"),
+                Param("text", "string", "Replaces the whole content, written like get_canvas shows it; items whose text stays keep their id and link"),
                 Param("x", "number", "New canvas x position"),
                 Param("y", "number", "New canvas y position"),
                 Param("width", "number", "New width"),

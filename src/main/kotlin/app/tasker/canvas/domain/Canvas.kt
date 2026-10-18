@@ -433,10 +433,11 @@ data class Canvas(
 
     fun note(id: NoteId): Note? = notes.firstOrNull { it.id == id }
 
-    fun createNote(id: NoteId, at: WorldPoint, text: String = "", size: WorldSize = Note.DEFAULT_SIZE): CanvasChange {
+    /** Puts a note at [at]; [content] is read like [Note.content] (`- [ ] ` lines become checklist items). */
+    fun createNote(id: NoteId, at: WorldPoint, content: String = "", size: WorldSize = Note.DEFAULT_SIZE): CanvasChange {
         require(note(id) == null) { "Note $id already on the canvas" }
         val bounds = WorldRect(at.x, at.y, maxOf(size.width, Note.MIN_SIZE.width), maxOf(size.height, Note.MIN_SIZE.height))
-        val note = Note(id, bounds, cleanNoteText(text))
+        val note = Note(id, bounds).withContent(content)
         return CanvasChange(copy(notes = notes + note), listOf(CanvasEvent.NoteCreated(id)))
     }
 
@@ -455,7 +456,11 @@ data class Canvas(
         it.copy(bounds = WorldRect(rect.x, rect.y, maxOf(rect.width, Note.MIN_SIZE.width), maxOf(rect.height, Note.MIN_SIZE.height)))
     }
 
-    fun editNoteText(id: NoteId, text: String): CanvasChange = updateNote(id) { it.copy(text = cleanNoteText(text)) }
+    /** Replaces a note's whole content (see [Note.withContent]); items no longer there lose their link. */
+    fun setNoteContent(id: NoteId, content: String): CanvasChange = updateNoteDroppingLinks(id) { it.withContent(content) }
+
+    /** Changes the text of one block (free text or an item). */
+    fun editNoteBlock(noteId: NoteId, blockId: NoteItemId, text: String): CanvasChange = updateNote(noteId) { it.editBlock(blockId, text) }
 
     /** Brings a note to the front so it draws above the other notes. */
     fun bringNoteToFront(id: NoteId): Canvas {
@@ -468,28 +473,36 @@ data class Canvas(
         return CanvasChange(copy(notes = notes - note), listOf(CanvasEvent.NoteRemoved(id)))
     }
 
-    /** Adds a checklist item at [index] (default: the end). A blank text adds nothing. */
+    /** Adds a checklist item before the [index]th item (default: at the end of the note). A blank text adds nothing. */
     fun addNoteItem(noteId: NoteId, itemId: NoteItemId, text: String, index: Int? = null): CanvasChange {
         val note = note(noteId) ?: return CanvasChange.none(this)
-        require(note.item(itemId) == null) { "Item $itemId already on note $noteId" }
-        val clean = cleanItemText(text) ?: return CanvasChange.none(this)
-        val at = (index ?: note.items.size).coerceIn(0, note.items.size)
-        return updateNote(noteId) { it.copy(items = it.items.toMutableList().apply { add(at, ChecklistItem(itemId, clean)) }) }
+        require(note.block(itemId) == null) { "Block $itemId already on note $noteId" }
+        if (Note.cleanItemText(text).isEmpty()) return CanvasChange.none(this)
+        return updateNote(noteId) { it.addItem(itemId, text, index) }
     }
 
-    /** Changes an item's text; a blank text keeps the old one. */
-    fun editNoteItem(noteId: NoteId, itemId: NoteItemId, text: String): CanvasChange {
-        val clean = cleanItemText(text) ?: return CanvasChange.none(this)
-        return updateItem(noteId, itemId) { it.copy(text = clean) }
+    /** Adds an empty item after block [after], for the user to type into (Enter on an item). */
+    fun insertNoteItemAfter(noteId: NoteId, after: NoteItemId, itemId: NoteItemId): CanvasChange {
+        val note = note(noteId) ?: return CanvasChange.none(this)
+        require(note.block(itemId) == null) { "Block $itemId already on note $noteId" }
+        return updateNote(noteId) { it.insertItemAfter(after, itemId) }
     }
+
+    /** Turns line [line] of text block [blockId] (currently [text]) into checklist item [itemId]. */
+    fun noteLineToItem(noteId: NoteId, blockId: NoteItemId, text: String, line: Int, itemId: NoteItemId): CanvasChange {
+        val note = note(noteId) ?: return CanvasChange.none(this)
+        require(note.block(itemId) == null) { "Block $itemId already on note $noteId" }
+        return updateNote(noteId) { it.lineToItem(blockId, text, line, itemId) }
+    }
+
+    /** Turns a checklist item back into a line of text; a link to a workspace is dropped. */
+    fun noteItemToText(noteId: NoteId, itemId: NoteItemId): CanvasChange = updateNoteDroppingLinks(noteId) { it.itemToText(itemId) }
 
     fun setNoteItemDone(noteId: NoteId, itemId: NoteItemId, done: Boolean): CanvasChange =
         updateItem(noteId, itemId) { it.copy(done = done) }
 
-    fun removeNoteItem(noteId: NoteId, itemId: NoteItemId): CanvasChange {
-        val item = note(noteId)?.item(itemId) ?: return CanvasChange.none(this)
-        return updateNote(noteId) { it.copy(items = it.items - item) }
-    }
+    /** Removes a block (usually an item); a linked workspace is not touched. */
+    fun removeNoteBlock(noteId: NoteId, blockId: NoteItemId): CanvasChange = updateNoteDroppingLinks(noteId) { it.removeBlock(blockId) }
 
     /** Links an item to a workspace on this canvas, so it shows the workspace's live status. */
     fun linkNoteItem(noteId: NoteId, itemId: NoteItemId, workspace: TerminalId): CanvasChange {
@@ -513,7 +526,7 @@ data class Canvas(
         }
         if (unlinked.isEmpty()) return CanvasChange(this, events)
         val cleaned = notes.map { note ->
-            note.copy(items = note.items.map { if (it.workspace in removed) it.copy(workspace = null) else it })
+            note.copy(blocks = note.blocks.map { if (it is ChecklistItem && it.workspace in removed) it.copy(workspace = null) else it })
         }
         return CanvasChange(copy(notes = cleaned), events + unlinked)
     }
@@ -527,9 +540,19 @@ data class Canvas(
         return CanvasChange(copy(notes = notes.map { if (it.id == id) updated else it }), events)
     }
 
+    /** Like [updateNote], and reports links that went away with items that were removed or turned into text. */
+    private fun updateNoteDroppingLinks(id: NoteId, transform: (Note) -> Note): CanvasChange {
+        val before = note(id)?.items.orEmpty()
+        val change = updateNote(id, transform = transform)
+        val after = change.canvas.note(id)?.items.orEmpty().associateBy { it.id }
+        val dropped = before.filter { it.workspace != null && after[it.id]?.workspace != it.workspace }
+            .map { CanvasEvent.NoteItemUnlinked(id, it.id, it.workspace!!) }
+        return change.copy(events = change.events + dropped)
+    }
+
     private fun updateItem(noteId: NoteId, itemId: NoteItemId, transform: (ChecklistItem) -> ChecklistItem): CanvasChange {
         if (note(noteId)?.item(itemId) == null) return CanvasChange.none(this)
-        return updateNote(noteId) { note -> note.copy(items = note.items.map { if (it.id == itemId) transform(it) else it }) }
+        return updateNote(noteId) { it.mapItem(itemId, transform) }
     }
 
     fun withViewport(viewport: Viewport) = copy(viewport = viewport)
@@ -543,16 +566,9 @@ data class Canvas(
 
     private fun cleanTitle(title: String, fallback: String) = title.trim().ifEmpty { fallback }.take(80)
 
-    private fun cleanNoteText(text: String) = text.trimEnd().take(Note.MAX_TEXT)
-
-    /** Items are one line each; null when nothing is left. */
-    private fun cleanItemText(text: String) =
-        text.replace(LINE_BREAKS, " ").trim().take(Note.MAX_ITEM_TEXT).ifEmpty { null }
-
     companion object {
         val DEFAULT_CARD_SIZE = WorldSize(440f, 290f)
         private const val CONTENT_TOP_GAP = Board.CONTENT_TOP
         private const val BOARD_GAP = 60f
-        private val LINE_BREAKS = Regex("\\s*[\\r\\n]+\\s*")
     }
 }

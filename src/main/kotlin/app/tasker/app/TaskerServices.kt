@@ -16,7 +16,7 @@ import app.tasker.canvas.application.ChangeViewport
 import app.tasker.canvas.application.CreateBoard
 import app.tasker.canvas.application.CreateNote
 import app.tasker.canvas.application.DeleteNote
-import app.tasker.canvas.application.EditNoteItem
+import app.tasker.canvas.application.ConvertNoteLine
 import app.tasker.canvas.application.EditNoteText
 import app.tasker.canvas.application.LinkNoteItem
 import app.tasker.canvas.application.MoveBoard
@@ -103,7 +103,7 @@ class TaskerServices {
     val editNoteText = EditNoteText(projects)
     val deleteNote = DeleteNote(projects)
     val addNoteItem = AddNoteItem(projects)
-    val editNoteItem = EditNoteItem(projects)
+    val convertNoteLine = ConvertNoteLine(projects)
     val toggleNoteItem = ToggleNoteItem(projects)
     val removeNoteItem = RemoveNoteItem(projects)
     val linkNoteItem = LinkNoteItem(projects)
@@ -150,7 +150,7 @@ class TaskerServices {
     val automation: TaskerAutomation = TaskerAutomation(
         projects, presets, createPreset, updatePreset, deletePreset, updateProjectSettings,
         addProject, switchProject, listBranches, createBoard, renameBoard, deleteBoard, arrangeBoard, styleItems,
-        createNote, moveNote, resizeNote, editNoteText, deleteNote, addNoteItem, editNoteItem, toggleNoteItem, removeNoteItem, linkNoteItem,
+        createNote, moveNote, resizeNote, editNoteText, deleteNote, addNoteItem, toggleNoteItem, removeNoteItem, linkNoteItem,
         createWorkspace, closeWorkspace, retryWorkspaceSetup, moveWorkspace, renameWorkspace, sessions, startSession, sendInput,
         monitor.statuses, clock,
     )

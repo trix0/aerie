@@ -1,13 +1,15 @@
 package app.tasker.ui.canvas
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.TooltipArea
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,8 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,21 +38,32 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tasker.canvas.domain.ChecklistItem
 import app.tasker.canvas.domain.Edges
 import app.tasker.canvas.domain.Note
+import app.tasker.canvas.domain.NoteCursor
+import app.tasker.canvas.domain.NoteText
 import app.tasker.canvas.domain.Workspace
 import app.tasker.monitoring.domain.SessionStatus
 import app.tasker.monitoring.domain.StatusInfo
@@ -61,10 +72,11 @@ import app.tasker.shared.kernel.TerminalId
 import app.tasker.shared.kernel.WorldPoint
 import app.tasker.shared.kernel.WorldRect
 import app.tasker.ui.common.TaskerColors
+import app.tasker.ui.common.isMac
 import app.tasker.ui.common.onPrimaryClick
-import kotlinx.coroutines.delay
+import app.tasker.ui.common.primaryModifierLabel
 
-/** Callbacks from a note to the canvas screen, which maps them to use cases. */
+/** Callbacks from a note to the canvas screen, which maps them to use cases. Those that move the cursor return where. */
 class NoteActions(
     /** Header drag: where the note's top-left would be without snapping. */
     val onDragTo: (WorldPoint) -> Unit,
@@ -72,11 +84,15 @@ class NoteActions(
     val onResize: (WorldRect, Edges, Float, Float) -> Unit,
     val onGestureEnd: () -> Unit,
     val onFront: () -> Unit,
-    val onEditText: (String) -> Unit,
-    val onAddItem: (String) -> Unit,
-    val onEditItem: (NoteItemId, String) -> Unit,
+    /** Typing in a text block or an item. */
+    val onEditBlock: (NoteItemId, String) -> Unit,
+    /** Turns line n of a text block (with its current text) into an item. */
+    val onLineToItem: (NoteItemId, String, Int) -> NoteCursor?,
+    val onItemToText: (NoteItemId) -> NoteCursor?,
+    /** Enter on an item: a new empty item after it. */
+    val onNewItemAfter: (NoteItemId) -> NoteItemId?,
+    val onRemoveItem: (NoteItemId) -> NoteCursor?,
     val onToggleItem: (NoteItemId, Boolean) -> Unit,
-    val onRemoveItem: (NoteItemId) -> Unit,
     /** "Start" on an unlinked item: New workspace with the item's text as the task. */
     val onStartItem: (ChecklistItem) -> Unit,
     val onUnlinkItem: (NoteItemId) -> Unit,
@@ -86,9 +102,13 @@ class NoteActions(
     val onContextMenu: () -> Unit,
 )
 
+/** Where the user last was in the note: a block, its text as typed, and the line of the cursor in it. */
+private data class Caret(val block: NoteItemId, val isItem: Boolean, val text: String, val line: Int, val offset: Int)
+
 /**
- * A sticky note: header (drag to move, ✕ to delete), free text, and a checklist. Items linked to a workspace show its
- * live status instead of a tick box. Resize from any edge or corner.
+ * A sticky note: free text with checklist items anywhere in it. Header: drag to move, "☐ Task" turns the current line
+ * into an item (or back), "• List" toggles a bullet, ✕ deletes. Items linked to a workspace show its live status
+ * instead of a tick box. Resize from any edge or corner.
  */
 @Composable
 fun NoteView(
@@ -102,8 +122,32 @@ fun NoteView(
     val current by rememberUpdatedState(actions)
     val currentNote by rememberUpdatedState(note)
     var confirmDelete by remember { mutableStateOf(false) }
+    var caret by remember { mutableStateOf<Caret?>(null) }
+    var focusRequest by remember { mutableStateOf<NoteCursor?>(null) }
+    var bulletRequest by remember { mutableStateOf<NoteItemId?>(null) }
     val shape = RoundedCornerShape(10.dp)
     val waiting = note.items.any { item -> item.workspace?.let { statuses[it]?.status } == SessionStatus.NeedsInput }
+
+    fun lastSpot(): Caret {
+        val last = currentNote.blocks.last()
+        val text = last.text
+        return Caret(last.id, last is ChecklistItem, text, text.count { it == '\n' }, text.length)
+    }
+
+    // The block may have changed since (e.g. it was split), so only use the caret while its block still exists.
+    fun spot(): Caret = caret?.takeIf { c -> currentNote.block(c.block) != null } ?: lastSpot()
+
+    fun toggleTask() {
+        val c = spot()
+        focusRequest = if (c.isItem) current.onItemToText(c.block) else current.onLineToItem(c.block, c.text, c.line)
+    }
+
+    fun toggleBullet() {
+        val c = spot()
+        if (c.isItem) return
+        bulletRequest = c.block
+        focusRequest = NoteCursor(c.block, c.offset)
+    }
 
     Box(
         Modifier
@@ -147,33 +191,60 @@ fun NoteView(
                             current.onDragTo(WorldPoint(start.x + total.x / density, start.y + total.y / density))
                         }
                     }
-                    .padding(start = 12.dp, end = 4.dp),
+                    .padding(start = 8.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                ToolbarButton("☐ Task", "Turn the line into a task, or back (${primaryModifierLabel}Shift+L)") { toggleTask() }
+                ToolbarButton("• List", "Start or end a bulleted line") { toggleBullet() }
                 val done = note.items.count { it.done }
                 BasicText(
-                    if (note.items.isEmpty()) "Note" else "Note · $done/${note.items.size} done",
-                    Modifier.weight(1f),
+                    if (note.items.isEmpty()) "" else "$done/${note.items.size} done",
+                    Modifier.weight(1f).padding(start = 4.dp),
                     style = TextStyle(color = TaskerColors.noteMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
                     maxLines = 1,
                 )
                 CloseButton(if (confirmDelete) "Delete note?" else null) {
                     // An empty note goes at once; one with content asks for a second click.
-                    if (confirmDelete || (note.text.isBlank() && note.items.isEmpty())) current.onDelete() else confirmDelete = true
+                    if (confirmDelete || note.isEmpty) current.onDelete() else confirmDelete = true
                 }
             }
             Column(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                NoteText(note.text) { current.onEditText(it) }
-                note.items.forEach { item ->
-                    key(item.id.value) {
-                        val workspace = item.workspace?.let { workspaces[it] }
-                        ChecklistRow(item, workspace, workspace?.let { statuses[it.id] }, current)
+                val keys = BlockKeys(
+                    onCaret = { caret = it },
+                    focusRequest = focusRequest,
+                    onFocusDone = { focusRequest = null },
+                    onToggleTask = { c -> caret = c; toggleTask() },
+                )
+                note.blocks.forEach { block ->
+                    key(block.id.value) {
+                        when (block) {
+                            is NoteText -> TextBlock(
+                                block,
+                                placeholder = note.isEmpty && note.blocks.size == 1,
+                                keys = keys,
+                                bullet = bulletRequest == block.id,
+                                onBulletDone = { bulletRequest = null },
+                                onEdit = { current.onEditBlock(block.id, it) },
+                                onTypedCheckbox = { text, line -> focusRequest = current.onLineToItem(block.id, text, line) },
+                            )
+                            is ChecklistItem -> {
+                                val workspace = block.workspace?.let { workspaces[it] }
+                                ChecklistRow(block, workspace, workspace?.let { statuses[it.id] }, keys, current) { focusRequest = it }
+                            }
+                        }
                     }
                 }
-                NewItemField { current.onAddItem(it) }
+                // Clicking below the content puts the cursor at the end.
+                Spacer(
+                    Modifier.fillMaxWidth().height(40.dp).onPrimaryClick {
+                        val last = currentNote.blocks.last()
+                        focusRequest = NoteCursor(last.id, last.text.length)
+                    },
+                )
             }
         }
 
@@ -187,40 +258,146 @@ fun NoteView(
     }
 }
 
-/** The note's free text. Typing is saved shortly after it stops, and when the field loses focus. */
+/** What every block field shares: reporting the caret, taking focus when asked, and the task shortcut. */
+private class BlockKeys(
+    val onCaret: (Caret) -> Unit,
+    val focusRequest: NoteCursor?,
+    val onFocusDone: () -> Unit,
+    val onToggleTask: (Caret) -> Unit,
+)
+
+/**
+ * The text of a block as the user is editing it. It follows [saved] whenever the saved text changed for another
+ * reason than this field's own typing (a split, a merge, the API), and takes focus when [keys] asks for this block.
+ */
 @Composable
-private fun NoteText(saved: String, onSave: (String) -> Unit) {
-    var text by remember { mutableStateOf(saved) }
-    var focused by remember { mutableStateOf(false) }
-    val save by rememberUpdatedState(onSave)
-    // Changes from elsewhere (e.g. the API) show up unless the user is typing here.
-    LaunchedEffect(saved) { if (!focused) text = saved }
-    LaunchedEffect(text) {
-        if (text.trimEnd() == saved) return@LaunchedEffect
-        delay(SAVE_DELAY_MS)
-        save(text)
+private fun rememberBlockValue(id: NoteItemId, saved: String, keys: BlockKeys, focus: FocusRequester, normalize: (String) -> String): BlockValue {
+    val state = remember { BlockValue(TextFieldValue(saved), saved) }
+    if (saved != state.sent) {
+        state.value = TextFieldValue(saved, TextRange(state.value.selection.start.coerceAtMost(saved.length)))
+        state.sent = saved
     }
+    state.normalize = normalize
+    LaunchedEffect(keys.focusRequest) {
+        val request = keys.focusRequest ?: return@LaunchedEffect
+        if (request.block != id) return@LaunchedEffect
+        state.value = state.value.copy(selection = TextRange(request.offset.coerceIn(0, state.value.text.length)))
+        focus.requestFocus()
+        keys.onFocusDone()
+    }
+    return state
+}
+
+private class BlockValue(initial: TextFieldValue, var sent: String) {
+    var value by mutableStateOf(initial)
+    var normalize: (String) -> String = { it }
+
+    /** Takes [new] as typed; returns true when the text changed (to be saved). */
+    fun take(new: TextFieldValue): Boolean {
+        val changed = new.text != value.text
+        value = new
+        if (changed) sent = normalize(new.text)
+        return changed
+    }
+}
+
+private fun lineOf(text: String, offset: Int) = text.substring(0, offset.coerceIn(0, text.length)).count { it == '\n' }
+
+/** Free text between items. Enter continues a bulleted line, typing `[] ` at the start of a line makes it a task. */
+@Composable
+private fun TextBlock(
+    block: NoteText,
+    placeholder: Boolean,
+    keys: BlockKeys,
+    bullet: Boolean,
+    onBulletDone: () -> Unit,
+    onEdit: (String) -> Unit,
+    onTypedCheckbox: (String, Int) -> Unit,
+) {
+    val focus = remember { FocusRequester() }
+    val state = rememberBlockValue(block.id, block.text, keys, focus) { it.take(Note.MAX_TEXT) }
+    var focused by remember { mutableStateOf(false) }
+
+    fun caret() = state.value.let { v -> Caret(block.id, false, v.text, lineOf(v.text, v.selection.start), v.selection.start) }
+
+    fun update(new: TextFieldValue) {
+        if (state.take(new)) onEdit(new.text)
+        if (focused) keys.onCaret(caret())
+    }
+
+    LaunchedEffect(bullet) {
+        if (!bullet) return@LaunchedEffect
+        update(toggleBullet(state.value))
+        onBulletDone()
+    }
+
     Box {
-        if (text.isEmpty()) BasicText("Write something…", style = noteTextStyle.copy(color = TaskerColors.noteMuted))
+        if (placeholder && state.value.text.isEmpty()) {
+            BasicText("Write something… (☐ Task for a checklist)", style = noteTextStyle.copy(color = TaskerColors.noteMuted))
+        }
         BasicTextField(
-            value = text,
-            onValueChange = { text = it },
-            modifier = Modifier.fillMaxWidth().onFocusChanged {
-                if (focused && !it.isFocused && text.trimEnd() != saved) save(text)
-                focused = it.isFocused
+            value = state.value,
+            onValueChange = { new ->
+                val line = lineOf(new.text, new.selection.start)
+                val lineText = new.text.split('\n').getOrElse(line) { "" }
+                val box = CHECKBOX_PREFIXES.firstOrNull { lineText.startsWith(it) }
+                when {
+                    box != null && new.text.length > state.value.text.length -> {
+                        val start = new.text.split('\n').take(line).sumOf { it.length + 1 }
+                        val text = new.text.removeRange(start, start + box.length)
+                        state.take(new.copy(text = text))
+                        onTypedCheckbox(text, line)
+                    }
+                    lineText == "- " && new.text.length > state.value.text.length -> {
+                        // "- " at the start of a line becomes a bullet.
+                        val start = new.selection.start - 2
+                        update(TextFieldValue(new.text.replaceRange(start, start + 2, BULLET), TextRange(start + BULLET.length)))
+                    }
+                    else -> update(new)
+                }
             },
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(focus)
+                .onFocusChanged {
+                    focused = it.isFocused
+                    if (it.isFocused) keys.onCaret(caret())
+                }
+                .onPreviewKeyEvent { e ->
+                    when {
+                        e.isTaskShortcut() -> { keys.onToggleTask(caret()); true }
+                        e.type == KeyEventType.KeyDown && e.key == Key.Enter && !e.isShiftPressed -> {
+                            val next = continueBullet(state.value) ?: return@onPreviewKeyEvent false
+                            update(next)
+                            true
+                        }
+                        else -> false
+                    }
+                },
             textStyle = noteTextStyle,
             cursorBrush = SolidColor(TaskerColors.accent),
         )
     }
 }
 
-/** One checklist line: tick box (or the linked workspace's status), text (click to edit), and hover actions. */
+/** One checklist item: tick box (or the linked workspace's status), its editable text, and hover actions. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun ChecklistRow(item: ChecklistItem, workspace: Workspace?, status: StatusInfo?, actions: NoteActions) {
+private fun ChecklistRow(
+    item: ChecklistItem,
+    workspace: Workspace?,
+    status: StatusInfo?,
+    keys: BlockKeys,
+    actions: NoteActions,
+    onMoveCursor: (NoteCursor?) -> Unit,
+) {
     var hovered by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    val state = rememberBlockValue(item.id, item.text, keys, focus, Note::cleanItemText)
+    var focused by remember { mutableStateOf(false) }
+
+    fun caret() = Caret(item.id, true, state.value.text, 0, state.value.selection.start)
+
     Row(
         Modifier
             .fillMaxWidth()
@@ -228,7 +405,7 @@ private fun ChecklistRow(item: ChecklistItem, workspace: Workspace?, status: Sta
             .background(if (hovered) Color.White.copy(alpha = 0.04f) else Color.Transparent)
             .onPointerEvent(PointerEventType.Enter) { hovered = true }
             .onPointerEvent(PointerEventType.Exit) { hovered = false }
-            .padding(vertical = 2.dp),
+            .padding(vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -254,87 +431,117 @@ private fun ChecklistRow(item: ChecklistItem, workspace: Workspace?, status: Sta
                 style = TextStyle(color = if (item.done) TaskerColors.working else TaskerColors.noteMuted, fontSize = 15.sp),
             )
         }
-        if (editing) {
-            ItemEditor(item.text, Modifier.weight(1f)) { text ->
-                editing = false
-                if (text != null) actions.onEditItem(item.id, text)
-            }
-        } else {
-            BasicText(
-                item.text,
-                Modifier.weight(1f).pointerInput(Unit) { detectTapGestures(onTap = { editing = true }) },
-                style = noteTextStyle.copy(
-                    color = if (item.done) TaskerColors.noteMuted else TaskerColors.text,
-                    textDecoration = if (item.done) TextDecoration.LineThrough else null,
-                ),
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (hovered && !editing) {
+        BasicTextField(
+            value = state.value,
+            onValueChange = { new ->
+                if (state.take(new)) actions.onEditBlock(item.id, new.text)
+                if (focused) keys.onCaret(caret())
+            },
+            modifier = Modifier
+                .weight(1f)
+                .width(10.dp)
+                .focusRequester(focus)
+                .onFocusChanged {
+                    focused = it.isFocused
+                    if (it.isFocused) keys.onCaret(caret())
+                }
+                .onPreviewKeyEvent { e ->
+                    if (e.isTaskShortcut()) {
+                        keys.onToggleTask(caret())
+                        return@onPreviewKeyEvent true
+                    }
+                    if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    val v = state.value
+                    when {
+                        // Enter starts the next task; on an empty task it ends the list.
+                        e.key == Key.Enter -> {
+                            if (v.text.isBlank()) onMoveCursor(actions.onItemToText(item.id))
+                            else onMoveCursor(actions.onNewItemAfter(item.id)?.let { NoteCursor(it, 0) })
+                            true
+                        }
+                        // Backspace on an empty task removes it; at the start of one it turns it into text.
+                        e.key == Key.Backspace && v.text.isEmpty() -> { onMoveCursor(actions.onRemoveItem(item.id)); true }
+                        e.key == Key.Backspace && v.selection.collapsed && v.selection.start == 0 -> {
+                            onMoveCursor(actions.onItemToText(item.id))
+                            true
+                        }
+                        else -> false
+                    }
+                },
+            singleLine = true,
+            textStyle = noteTextStyle.copy(
+                color = if (item.done) TaskerColors.noteMuted else TaskerColors.text,
+                textDecoration = if (item.done) TextDecoration.LineThrough else null,
+            ),
+            cursorBrush = SolidColor(TaskerColors.accent),
+        )
+        if (hovered) {
             if (workspace == null) {
-                SmallAction("Start", TaskerColors.accent) { actions.onStartItem(item) }
+                if (item.text.isNotBlank()) SmallAction("Start", TaskerColors.accent) { actions.onStartItem(item) }
             } else {
                 SmallAction("Unlink", TaskerColors.textMuted) { actions.onUnlinkItem(item.id) }
             }
-            SmallAction("✕", TaskerColors.error) { actions.onRemoveItem(item.id) }
+            SmallAction("✕", TaskerColors.error) { onMoveCursor(actions.onRemoveItem(item.id)) }
         }
     }
 }
 
-/** Edits an item in place: Enter or leaving the field saves; an empty text keeps the old one. */
-@Composable
-private fun ItemEditor(initial: String, modifier: Modifier, onDone: (String?) -> Unit) {
-    var text by remember { mutableStateOf(initial) }
-    val focus = remember { FocusRequester() }
-    var hadFocus by remember { mutableStateOf(false) }
-    var finished by remember { mutableStateOf(false) }
-    val finish: () -> Unit = {
-        if (!finished) {
-            finished = true
-            onDone(text.trim().takeIf { it.isNotEmpty() && it != initial })
-        }
+private fun KeyEvent.isTaskShortcut(): Boolean =
+    type == KeyEventType.KeyDown && key == Key.L && isShiftPressed && (if (isMac) isMetaPressed else isCtrlPressed)
+
+/** Enter on a bulleted line: the next line gets a bullet too; on an empty bulleted line the bullet goes instead. */
+private fun continueBullet(v: TextFieldValue): TextFieldValue? {
+    if (!v.selection.collapsed) return null
+    val start = v.text.lastIndexOf('\n', v.selection.start - 1) + 1
+    val line = v.text.substring(start).substringBefore('\n')
+    if (!line.startsWith(BULLET)) return null
+    if (line == BULLET) {
+        return TextFieldValue(v.text.removeRange(start, start + BULLET.length), TextRange(start))
     }
-    BasicTextField(
-        value = text,
-        onValueChange = { text = it },
-        modifier = modifier
-            .width(10.dp)
-            .focusRequester(focus)
-            .onFocusChanged { if (it.isFocused) hadFocus = true else if (hadFocus) finish() },
-        singleLine = true,
-        textStyle = noteTextStyle,
-        cursorBrush = SolidColor(TaskerColors.accent),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { finish() }),
-    )
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    val at = v.selection.start
+    return TextFieldValue(v.text.substring(0, at) + "\n" + BULLET + v.text.substring(at), TextRange(at + 1 + BULLET.length))
 }
 
-/** "+ Add an item": Enter adds the line and keeps the field ready for the next one. */
-@Composable
-private fun NewItemField(onAdd: (String) -> Unit) {
-    var text by remember { mutableStateOf("") }
-    val add = {
-        if (text.isNotBlank()) onAdd(text)
-        text = ""
+/** Adds or removes the bullet at the start of the cursor's line. */
+private fun toggleBullet(v: TextFieldValue): TextFieldValue {
+    val start = v.text.lastIndexOf('\n', v.selection.start - 1) + 1
+    return if (v.text.startsWith(BULLET, start)) {
+        TextFieldValue(v.text.removeRange(start, start + BULLET.length), TextRange((v.selection.start - BULLET.length).coerceAtLeast(start)))
+    } else {
+        TextFieldValue(v.text.substring(0, start) + BULLET + v.text.substring(start), TextRange(v.selection.start + BULLET.length))
     }
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        BasicText("+", style = TextStyle(color = TaskerColors.noteMuted, fontSize = 15.sp))
-        Box(Modifier.weight(1f)) {
-            if (text.isEmpty()) BasicText("Add an item…", style = noteTextStyle.copy(color = TaskerColors.noteMuted))
-            BasicTextField(
-                value = text,
-                onValueChange = { text = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                textStyle = noteTextStyle,
-                cursorBrush = SolidColor(TaskerColors.accent),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { add() }),
+}
+
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
+@Composable
+private fun ToolbarButton(label: String, hint: String, onClick: () -> Unit) {
+    var hovered by remember { mutableStateOf(false) }
+    TooltipArea(
+        tooltip = {
+            BasicText(
+                hint,
+                Modifier.clip(RoundedCornerShape(5.dp)).background(TaskerColors.boardHeader).padding(horizontal = 8.dp, vertical = 4.dp),
+                style = TextStyle(color = TaskerColors.text, fontSize = 11.sp),
             )
-        }
-    }
+        },
+    ) { ToolbarLabel(label, hovered, { hovered = it }, onClick) }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun ToolbarLabel(label: String, hovered: Boolean, onHover: (Boolean) -> Unit, onClick: () -> Unit) {
+    BasicText(
+        label,
+        Modifier
+            .clip(RoundedCornerShape(5.dp))
+            .background(if (hovered) TaskerColors.noteMuted.copy(alpha = 0.25f) else TaskerColors.noteMuted.copy(alpha = 0.1f))
+            .onPointerEvent(PointerEventType.Enter) { onHover(true) }
+            .onPointerEvent(PointerEventType.Exit) { onHover(false) }
+            .onPrimaryClick(onClick)
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+        style = TextStyle(color = TaskerColors.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+        maxLines = 1,
+    )
 }
 
 @Composable
@@ -350,4 +557,5 @@ private fun SmallAction(label: String, color: Color, onClick: () -> Unit) {
 
 private val noteTextStyle = TextStyle(color = TaskerColors.text, fontSize = 13.sp, lineHeight = 18.sp)
 private const val HEADER_HEIGHT = 30
-private const val SAVE_DELAY_MS = 500L
+private const val BULLET = "• "
+private val CHECKBOX_PREFIXES = listOf("[] ", "[ ] ")

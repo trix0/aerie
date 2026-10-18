@@ -6,6 +6,7 @@ import app.tasker.canvas.domain.BoardLayout
 import app.tasker.canvas.domain.Canvas
 import app.tasker.canvas.domain.ChecklistItem
 import app.tasker.canvas.domain.Note
+import app.tasker.canvas.domain.NoteText
 import app.tasker.canvas.domain.Workspace
 import app.tasker.canvas.domain.WorkspaceCode
 import app.tasker.canvas.domain.WorkspaceSetup
@@ -80,9 +81,13 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
             mapOf(
                 "id" to n.id.value,
                 "rect" to rect(n.bounds),
-                "text" to n.text,
-                "items" to n.items.map { i ->
-                    mapOf("id" to i.id.value, "text" to i.text, "done" to i.done, "workspace" to i.workspace?.value)
+                "blocks" to n.blocks.map { b ->
+                    when (b) {
+                        is NoteText -> mapOf("id" to b.id.value, "text" to b.text)
+                        is ChecklistItem -> mapOf(
+                            "id" to b.id.value, "item" to true, "text" to b.text, "done" to b.done, "workspace" to b.workspace?.value,
+                        )
+                    }
                 },
             )
         },
@@ -124,17 +129,29 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                 )
             },
             notes = (m["notes"] as? List<*>).orEmpty().map { it as Map<*, *> }.map { n ->
+                val id = NoteId(n["id"] as String)
+                val bounds = rectOf(n["rect"] as Map<*, *>)
+                // Notes saved before blocks existed (2026-10-19: text, then items) keep their content. Remove before release.
+                val blocks = n["blocks"] as? List<*> ?: return@map Note(id, bounds).withContent(
+                    (listOf(n["text"] as? String ?: "") + (n["items"] as? List<*>).orEmpty().map { it as Map<*, *> }.map { i ->
+                        (if (i["done"] == true) "- [x] " else "- [ ] ") + i["text"]
+                    }).joinToString("\n"),
+                )
                 Note(
-                    id = NoteId(n["id"] as String),
-                    bounds = rectOf(n["rect"] as Map<*, *>),
-                    text = n["text"] as? String ?: "",
-                    items = (n["items"] as? List<*>).orEmpty().map { it as Map<*, *> }.map { i ->
-                        ChecklistItem(
-                            id = NoteItemId(i["id"] as String),
-                            text = i["text"] as String,
-                            done = i["done"] as? Boolean ?: false,
-                            workspace = (i["workspace"] as? String)?.let(::TerminalId),
-                        )
+                    id = id,
+                    bounds = bounds,
+                    blocks = blocks.map { it as Map<*, *> }.map { b ->
+                        val id = NoteItemId(b["id"] as String)
+                        if (b["item"] == true) {
+                            ChecklistItem(
+                                id = id,
+                                text = b["text"] as String,
+                                done = b["done"] as? Boolean ?: false,
+                                workspace = (b["workspace"] as? String)?.let(::TerminalId),
+                            )
+                        } else {
+                            NoteText(id, b["text"] as String)
+                        }
                     },
                 )
             },
