@@ -155,6 +155,21 @@ class GitCliWorktreesTest {
         assertEquals(listOf("trunk"), git.localBranches(repo.path))
     }
 
+    @Test fun `removing finishes a removal that left an empty folder behind`() {
+        if (!gitInstalled) return
+        newRepo()
+        val wt = File(worktree("a"))
+        git.addWorktree(repo.path, wt.path, "tasker/a", "trunk")
+        // What a removal leaves when the folder itself was still in use: git forgot it, the empty folder stayed.
+        git.removeWorktree(repo.path, wt.path)
+        File(wt, "build/classes").mkdirs()
+        assertTrue(git.workAtRisk(repo.path, wt.path, "tasker/a").isEmpty)
+        git.removeWorktree(repo.path, wt.path)
+        assertFalse(wt.exists())
+        git.deleteBranch(repo.path, "tasker/a")
+        assertEquals(listOf("trunk"), git.localBranches(repo.path))
+    }
+
     @Test fun `an existing branch can be checked out again after its folder was deleted`() {
         if (!gitInstalled) return
         newRepo()

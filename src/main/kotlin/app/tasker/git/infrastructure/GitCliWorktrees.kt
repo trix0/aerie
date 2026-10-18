@@ -49,7 +49,8 @@ class GitCliWorktrees(
     }
 
     override fun workAtRisk(repo: String, worktreePath: String, branch: String): WorkAtRisk {
-        val uncommitted = if (File(worktreePath).isDirectory) {
+        // A folder without files is what is left of a worktree whose removal was cut short: nothing to lose there.
+        val uncommitted = if (File(worktreePath).isDirectory && !holdsNoFiles(File(worktreePath))) {
             check(run(worktreePath, "status", "--porcelain", "--untracked-files=all")).lines().filter { it.isNotBlank() }
         } else {
             emptyList()
@@ -67,19 +68,24 @@ class GitCliWorktrees(
     }
 
     override fun removeWorktree(repo: String, worktreePath: String) {
-        if (File(worktreePath).exists()) {
-            // A terminal stopped a moment ago may still hold files open (Windows), so try a few times.
-            var result = run(repo, "worktree", "remove", "--force", "--force", worktreePath)
-            var attempts = 1
-            while (!result.ok && File(worktreePath).exists() && attempts < REMOVE_ATTEMPTS) {
-                Thread.sleep(REMOVE_RETRY_MILLIS)
-                result = run(repo, "worktree", "remove", "--force", "--force", worktreePath)
-                attempts++
-            }
-            if (File(worktreePath).exists()) check(result)
+        val dir = File(worktreePath)
+        var failed: Result? = null
+        var attempts = 0
+        // A terminal stopped a moment ago may still hold files open (Windows), so try a few times.
+        while (dir.exists() && attempts < REMOVE_ATTEMPTS) {
+            if (attempts > 0) Thread.sleep(REMOVE_RETRY_MILLIS)
+            // git may have deleted the files and forgotten the worktree but not the folder, which was still in use.
+            // git no longer takes that folder as a worktree, so an empty one is deleted directly.
+            if (holdsNoFiles(dir)) dir.deleteRecursively() else failed = run(repo, "worktree", "remove", "--force", "--force", worktreePath).takeIf { !it.ok }
+            attempts++
+        }
+        if (dir.exists()) {
+            throw GitException(failed?.err?.trim()?.takeIf { it.isNotEmpty() } ?: "Could not delete $worktreePath: a program may still be using it.")
         }
         prune(repo)
     }
+
+    private fun holdsNoFiles(dir: File) = dir.walk().none { it.isFile }
 
     /** Forgets worktrees whose folders were deleted by hand, so their branches and paths can be used again. */
     private fun prune(repo: String) {
