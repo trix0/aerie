@@ -4,6 +4,8 @@ import app.tasker.canvas.application.CanvasRepository
 import app.tasker.canvas.domain.Board
 import app.tasker.canvas.domain.BoardLayout
 import app.tasker.canvas.domain.Canvas
+import app.tasker.canvas.domain.ChecklistItem
+import app.tasker.canvas.domain.Note
 import app.tasker.canvas.domain.Workspace
 import app.tasker.canvas.domain.WorkspaceCode
 import app.tasker.canvas.domain.WorkspaceSetup
@@ -11,6 +13,8 @@ import app.tasker.canvas.domain.TerminalConfig
 import app.tasker.canvas.domain.Tint
 import app.tasker.canvas.domain.Viewport
 import app.tasker.shared.kernel.BoardId
+import app.tasker.shared.kernel.NoteId
+import app.tasker.shared.kernel.NoteItemId
 import app.tasker.shared.kernel.TerminalId
 import app.tasker.shared.kernel.WorldPoint
 import app.tasker.shared.kernel.WorldRect
@@ -72,6 +76,16 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                 },
             )
         },
+        "notes" to canvas.notes.map { n ->
+            mapOf(
+                "id" to n.id.value,
+                "rect" to rect(n.bounds),
+                "text" to n.text,
+                "items" to n.items.map { i ->
+                    mapOf("id" to i.id.value, "text" to i.text, "done" to i.done, "workspace" to i.workspace?.value)
+                },
+            )
+        },
     )
 
     private fun fromMap(m: Map<*, *>): Canvas {
@@ -105,6 +119,21 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                             collapsed = c["collapsed"] as? Boolean ?: false,
                             code = (c["code"] as? Map<*, *>)?.let { codeOf(it) },
                             setup = setupOf(c["setup"] as? String, c["setupError"] as? String),
+                        )
+                    },
+                )
+            },
+            notes = (m["notes"] as? List<*>).orEmpty().map { it as Map<*, *> }.map { n ->
+                Note(
+                    id = NoteId(n["id"] as String),
+                    bounds = rectOf(n["rect"] as Map<*, *>),
+                    text = n["text"] as? String ?: "",
+                    items = (n["items"] as? List<*>).orEmpty().map { it as Map<*, *> }.map { i ->
+                        ChecklistItem(
+                            id = NoteItemId(i["id"] as String),
+                            text = i["text"] as String,
+                            done = i["done"] as? Boolean ?: false,
+                            workspace = (i["workspace"] as? String)?.let(::TerminalId),
                         )
                     },
                 )

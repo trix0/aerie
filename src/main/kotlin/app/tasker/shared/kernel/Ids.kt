@@ -33,3 +33,19 @@ value class PresetId(val value: String) {
         fun new(): PresetId = PresetId("ps_" + UUID.randomUUID().toString().take(8))
     }
 }
+
+/** Identity of a sticky note on the canvas. */
+@JvmInline
+value class NoteId(val value: String) {
+    companion object {
+        fun new(): NoteId = NoteId("n_" + UUID.randomUUID().toString().take(8))
+    }
+}
+
+/** Identity of one checklist item on a note. */
+@JvmInline
+value class NoteItemId(val value: String) {
+    companion object {
+        fun new(): NoteItemId = NoteItemId("i_" + UUID.randomUUID().toString().take(8))
+    }
+}

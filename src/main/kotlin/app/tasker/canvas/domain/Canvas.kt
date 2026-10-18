@@ -1,6 +1,8 @@
 package app.tasker.canvas.domain
 
 import app.tasker.shared.kernel.BoardId
+import app.tasker.shared.kernel.NoteId
+import app.tasker.shared.kernel.NoteItemId
 import app.tasker.shared.kernel.TerminalId
 import app.tasker.shared.kernel.WorldPoint
 import app.tasker.shared.kernel.WorldRect
@@ -176,9 +178,15 @@ data class CanvasChange(val canvas: Canvas, val events: List<CanvasEvent>) {
 
 /**
  * Aggregate root. Every change goes through a method here so the invariants hold:
- * titles are never blank, a workspace belongs to exactly one board and stays inside it, boards keep a minimum size.
+ * titles are never blank, a workspace belongs to exactly one board and stays inside it, boards and notes keep a
+ * minimum size, and a checklist item is only linked to a workspace that is on the canvas.
  */
-data class Canvas(val boards: List<Board> = emptyList(), val viewport: Viewport = Viewport()) {
+data class Canvas(
+    val boards: List<Board> = emptyList(),
+    val viewport: Viewport = Viewport(),
+    /** Sticky notes, back to front. */
+    val notes: List<Note> = emptyList(),
+) {
 
     fun board(id: BoardId): Board? = boards.firstOrNull { it.id == id }
 
@@ -328,10 +336,8 @@ data class Canvas(val boards: List<Board> = emptyList(), val viewport: Viewport 
 
     fun removeBoard(id: BoardId): CanvasChange {
         val board = board(id) ?: return CanvasChange.none(this)
-        return CanvasChange(
-            copy(boards = boards - board),
-            listOf(CanvasEvent.BoardRemoved(id, board.workspaces.map { it.id })),
-        )
+        val removed = board.workspaces.map { it.id }
+        return copy(boards = boards - board).unlinkItems(removed.toSet(), listOf(CanvasEvent.BoardRemoved(id, removed)))
     }
 
     /** Brings a board to the front so it draws above the others. */
@@ -421,7 +427,109 @@ data class Canvas(val boards: List<Board> = emptyList(), val viewport: Viewport 
 
     fun removeWorkspace(id: TerminalId): CanvasChange {
         val (board, workspace) = findWorkspace(id) ?: return CanvasChange.none(this)
-        return CanvasChange(replace(board.copy(workspaces = board.workspaces - workspace).tidy()), listOf(CanvasEvent.WorkspaceRemoved(id)))
+        return replace(board.copy(workspaces = board.workspaces - workspace).tidy())
+            .unlinkItems(setOf(id), listOf(CanvasEvent.WorkspaceRemoved(id)))
+    }
+
+    fun note(id: NoteId): Note? = notes.firstOrNull { it.id == id }
+
+    fun createNote(id: NoteId, at: WorldPoint, text: String = "", size: WorldSize = Note.DEFAULT_SIZE): CanvasChange {
+        require(note(id) == null) { "Note $id already on the canvas" }
+        val bounds = WorldRect(at.x, at.y, maxOf(size.width, Note.MIN_SIZE.width), maxOf(size.height, Note.MIN_SIZE.height))
+        val note = Note(id, bounds, cleanNoteText(text))
+        return CanvasChange(copy(notes = notes + note), listOf(CanvasEvent.NoteCreated(id)))
+    }
+
+    /** Where a note created without a position goes: right of all boards and notes, level with the topmost. */
+    fun freeSpotForNote(): WorldPoint {
+        val rects = boards.map { it.bounds } + notes.map { it.bounds }
+        if (rects.isEmpty()) return WorldPoint(0f, 0f)
+        return WorldPoint(rects.maxOf { it.x + it.width } + BOARD_GAP, rects.minOf { it.y })
+    }
+
+    fun moveNote(id: NoteId, to: WorldPoint): CanvasChange =
+        updateNote(id, edited = false) { it.copy(bounds = it.bounds.movedTo(to)) }
+
+    /** Sets a note's rectangle (dragging an edge or corner); it never gets smaller than [Note.MIN_SIZE]. */
+    fun setNoteBounds(id: NoteId, rect: WorldRect): CanvasChange = updateNote(id, edited = false) {
+        it.copy(bounds = WorldRect(rect.x, rect.y, maxOf(rect.width, Note.MIN_SIZE.width), maxOf(rect.height, Note.MIN_SIZE.height)))
+    }
+
+    fun editNoteText(id: NoteId, text: String): CanvasChange = updateNote(id) { it.copy(text = cleanNoteText(text)) }
+
+    /** Brings a note to the front so it draws above the other notes. */
+    fun bringNoteToFront(id: NoteId): Canvas {
+        val note = note(id) ?: return this
+        return if (notes.last() == note) this else copy(notes = notes - note + note)
+    }
+
+    fun removeNote(id: NoteId): CanvasChange {
+        val note = note(id) ?: return CanvasChange.none(this)
+        return CanvasChange(copy(notes = notes - note), listOf(CanvasEvent.NoteRemoved(id)))
+    }
+
+    /** Adds a checklist item at [index] (default: the end). A blank text adds nothing. */
+    fun addNoteItem(noteId: NoteId, itemId: NoteItemId, text: String, index: Int? = null): CanvasChange {
+        val note = note(noteId) ?: return CanvasChange.none(this)
+        require(note.item(itemId) == null) { "Item $itemId already on note $noteId" }
+        val clean = cleanItemText(text) ?: return CanvasChange.none(this)
+        val at = (index ?: note.items.size).coerceIn(0, note.items.size)
+        return updateNote(noteId) { it.copy(items = it.items.toMutableList().apply { add(at, ChecklistItem(itemId, clean)) }) }
+    }
+
+    /** Changes an item's text; a blank text keeps the old one. */
+    fun editNoteItem(noteId: NoteId, itemId: NoteItemId, text: String): CanvasChange {
+        val clean = cleanItemText(text) ?: return CanvasChange.none(this)
+        return updateItem(noteId, itemId) { it.copy(text = clean) }
+    }
+
+    fun setNoteItemDone(noteId: NoteId, itemId: NoteItemId, done: Boolean): CanvasChange =
+        updateItem(noteId, itemId) { it.copy(done = done) }
+
+    fun removeNoteItem(noteId: NoteId, itemId: NoteItemId): CanvasChange {
+        val item = note(noteId)?.item(itemId) ?: return CanvasChange.none(this)
+        return updateNote(noteId) { it.copy(items = it.items - item) }
+    }
+
+    /** Links an item to a workspace on this canvas, so it shows the workspace's live status. */
+    fun linkNoteItem(noteId: NoteId, itemId: NoteItemId, workspace: TerminalId): CanvasChange {
+        val item = note(noteId)?.item(itemId) ?: return CanvasChange.none(this)
+        if (findWorkspace(workspace) == null || item.workspace == workspace) return CanvasChange.none(this)
+        val change = updateItem(noteId, itemId) { it.copy(workspace = workspace) }
+        return change.copy(events = change.events + CanvasEvent.NoteItemLinked(noteId, itemId, workspace))
+    }
+
+    fun unlinkNoteItem(noteId: NoteId, itemId: NoteItemId): CanvasChange {
+        val item = note(noteId)?.item(itemId) ?: return CanvasChange.none(this)
+        val workspace = item.workspace ?: return CanvasChange.none(this)
+        val change = updateItem(noteId, itemId) { it.copy(workspace = null) }
+        return change.copy(events = change.events + CanvasEvent.NoteItemUnlinked(noteId, itemId, workspace))
+    }
+
+    /** Items linked to a removed workspace lose the link (their text and tick stay). */
+    private fun unlinkItems(removed: Set<TerminalId>, events: List<CanvasEvent>): CanvasChange {
+        val unlinked = notes.flatMap { note ->
+            note.items.filter { it.workspace in removed }.map { CanvasEvent.NoteItemUnlinked(note.id, it.id, it.workspace!!) }
+        }
+        if (unlinked.isEmpty()) return CanvasChange(this, events)
+        val cleaned = notes.map { note ->
+            note.copy(items = note.items.map { if (it.workspace in removed) it.copy(workspace = null) else it })
+        }
+        return CanvasChange(copy(notes = cleaned), events + unlinked)
+    }
+
+    /** Changes a note; [edited] says whether its content changed (moves and resizes are not edits). */
+    private fun updateNote(id: NoteId, edited: Boolean = true, transform: (Note) -> Note): CanvasChange {
+        val note = note(id) ?: return CanvasChange.none(this)
+        val updated = transform(note)
+        if (updated == note) return CanvasChange.none(this)
+        val events = if (edited) listOf(CanvasEvent.NoteEdited(id)) else emptyList()
+        return CanvasChange(copy(notes = notes.map { if (it.id == id) updated else it }), events)
+    }
+
+    private fun updateItem(noteId: NoteId, itemId: NoteItemId, transform: (ChecklistItem) -> ChecklistItem): CanvasChange {
+        if (note(noteId)?.item(itemId) == null) return CanvasChange.none(this)
+        return updateNote(noteId) { note -> note.copy(items = note.items.map { if (it.id == itemId) transform(it) else it }) }
     }
 
     fun withViewport(viewport: Viewport) = copy(viewport = viewport)
@@ -435,9 +543,16 @@ data class Canvas(val boards: List<Board> = emptyList(), val viewport: Viewport 
 
     private fun cleanTitle(title: String, fallback: String) = title.trim().ifEmpty { fallback }.take(80)
 
+    private fun cleanNoteText(text: String) = text.trimEnd().take(Note.MAX_TEXT)
+
+    /** Items are one line each; null when nothing is left. */
+    private fun cleanItemText(text: String) =
+        text.replace(LINE_BREAKS, " ").trim().take(Note.MAX_ITEM_TEXT).ifEmpty { null }
+
     companion object {
         val DEFAULT_CARD_SIZE = WorldSize(440f, 290f)
         private const val CONTENT_TOP_GAP = Board.CONTENT_TOP
         private const val BOARD_GAP = 60f
+        private val LINE_BREAKS = Regex("\\s*[\\r\\n]+\\s*")
     }
 }
