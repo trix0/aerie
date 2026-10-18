@@ -34,8 +34,10 @@ import app.tasker.workspaces.application.DeleteBoard
 import app.tasker.monitoring.domain.SessionStatus
 import app.tasker.projects.application.AddProject
 import app.tasker.shared.kernel.BoardId
+import app.tasker.shared.kernel.PresetId
 import app.tasker.shared.kernel.ProjectId
 import app.tasker.shared.kernel.TerminalId
+import app.tasker.ui.agents.PresetsDialog
 import app.tasker.ui.canvas.CanvasScreen
 import app.tasker.ui.canvas.CloseWorkspaceDialog
 import app.tasker.ui.canvas.DeleteBoardDialog
@@ -71,7 +73,8 @@ fun TaskerApp(services: TaskerServices) {
         }
     }
     var focused by remember { mutableStateOf<TerminalId?>(null) }
-    var addingTo by remember { mutableStateOf<BoardId?>(null) }
+    var addingTo by remember { mutableStateOf<AddingWorkspace?>(null) }
+    var managingPresets by remember { mutableStateOf(false) }
     var closing by remember { mutableStateOf<TerminalId?>(null) }
     var deletingBoard by remember { mutableStateOf<BoardId?>(null) }
     var settingsFor by remember { mutableStateOf<ProjectId?>(null) }
@@ -136,8 +139,10 @@ fun TaskerApp(services: TaskerServices) {
                             statuses = statuses,
                             handles = handles,
                             now = now,
+                            defaultAgent = presets.resolve(projects.active.defaultPresetId).name,
                             onOpenTerminal = open,
-                            onAddWorkspace = { addingTo = it },
+                            onAddWorkspace = { board, preset -> addingTo = AddingWorkspace(board, preset) },
+                            onManagePresets = { managingPresets = true },
                             onCloseWorkspace = { closing = it },
                             onDeleteBoard = { id ->
                                 if (canvas.board(id)?.workspaces?.isEmpty() == true) services.deleteBoard(id) else deletingBoard = id
@@ -159,15 +164,17 @@ fun TaskerApp(services: TaskerServices) {
                         services.switchProject(p.id)
                     }
                 } + MenuEntry.Divider + MenuEntry.Item("Add project…", onClick = addProject) +
-                    MenuEntry.Item("Settings for “${projects.active.name}”…") { settingsFor = projects.activeId }
+                    MenuEntry.Item("Settings for “${projects.active.name}”…") { settingsFor = projects.activeId } +
+                    MenuEntry.Item("Agent presets…") { managingPresets = true }
                 ContextMenu(at, entries) { projectMenu = null }
             }
 
-            addingTo?.let { canvas.board(it) }?.let { board ->
+            addingTo?.let { adding -> canvas.board(adding.board)?.let { it to adding.preset } }?.let { (board, preset) ->
                 NewWorkspaceDialog(
                     board = board,
                     project = projects.active,
                     presets = presets,
+                    preset = presets.resolve(preset ?: projects.active.defaultPresetId),
                     loadBranches = { services.listBranches(projects.activeId) },
                     onCreate = { input ->
                         addingTo = null
@@ -182,6 +189,19 @@ fun TaskerApp(services: TaskerServices) {
                         }
                     },
                     onCancel = { addingTo = null },
+                )
+            }
+
+            if (managingPresets) {
+                PresetsDialog(
+                    library = presets,
+                    onSave = { draft ->
+                        val id = draft.id
+                        if (id == null) services.createPreset(draft.name, draft.command, draft.environment, draft.taskInput).id
+                        else id.also { services.updatePreset(it, draft.name, draft.command, draft.environment, draft.taskInput) }
+                    },
+                    onDelete = { services.deletePreset(it) },
+                    onClose = { managingPresets = false },
                 )
             }
 
@@ -258,3 +278,6 @@ fun TaskerApp(services: TaskerServices) {
         }
     }
 }
+
+/** The New workspace dialog is open for [board], with [preset] picked (null: the project's default). */
+private data class AddingWorkspace(val board: BoardId, val preset: PresetId?)

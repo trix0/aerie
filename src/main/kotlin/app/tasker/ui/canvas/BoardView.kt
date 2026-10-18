@@ -59,7 +59,10 @@ class BoardActions(
     val onFront: () -> Unit,
     val onRename: (String) -> Unit,
     val onDelete: () -> Unit,
+    /** "+ <default agent>": New workspace with the project's default preset. */
     val onAddWorkspace: () -> Unit,
+    /** "▾" next to it: the other presets and "Manage presets…". */
+    val onAgentMenu: () -> Unit,
     val onToggleAutoArrange: () -> Unit,
     val onContextMenu: () -> Unit,
     val onOpenTerminal: (TerminalId) -> Unit,
@@ -80,6 +83,8 @@ fun BoardView(
     handles: Map<TerminalId, SessionHandle>,
     now: Long,
     startEditing: Boolean,
+    /** Name of the preset "+ …" starts, e.g. "Claude Code". */
+    defaultAgent: String,
     actions: BoardActions,
 ) {
     val density = LocalDensity.current.density
@@ -168,7 +173,8 @@ fun BoardView(
             if (needsInput > 0) Chip("$needsInput needs input", TaskerColors.needsInput)
             val auto = board.layout == BoardLayout.Grid
             PillButton(if (auto) "Auto-arrange ✓" else "Auto-arrange", { current.onToggleAutoArrange() }, if (auto) TaskerColors.accent else TaskerColors.textMuted)
-            PillButton("+ Terminal", { current.onAddWorkspace() })
+            PillButton("+ $defaultAgent", { current.onAddWorkspace() })
+            PillButton("▾", { current.onAgentMenu() })
             CloseButton(if (confirmDelete) "Delete board?" else null) {
                 // A board with workspaces asks in a dialog instead.
                 if (confirmDelete || board.workspaces.isNotEmpty()) current.onDelete() else confirmDelete = true

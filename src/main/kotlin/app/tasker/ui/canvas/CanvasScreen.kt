@@ -52,6 +52,7 @@ import app.tasker.monitoring.domain.SessionStatus
 import app.tasker.monitoring.domain.StatusInfo
 import app.tasker.sessions.application.SessionHandle
 import app.tasker.shared.kernel.BoardId
+import app.tasker.shared.kernel.PresetId
 import app.tasker.shared.kernel.TerminalId
 import app.tasker.shared.kernel.WorldPoint
 import app.tasker.shared.kernel.WorldRect
@@ -77,8 +78,11 @@ fun CanvasScreen(
     statuses: Map<TerminalId, StatusInfo>,
     handles: Map<TerminalId, SessionHandle>,
     now: Long,
+    /** Name of the project's default preset, shown on each board's "+ …" button. */
+    defaultAgent: String,
     onOpenTerminal: (TerminalId) -> Unit,
-    onAddWorkspace: (BoardId) -> Unit,
+    onAddWorkspace: (BoardId, PresetId?) -> Unit,
+    onManagePresets: () -> Unit,
     onCloseWorkspace: (TerminalId) -> Unit,
     onDeleteBoard: (BoardId) -> Unit,
     showBoard: ShowBoard?,
@@ -172,6 +176,7 @@ fun CanvasScreen(
                         handles = handles,
                         now = now,
                         startEditing = board.id == newBoardId,
+                        defaultAgent = defaultAgent,
                         actions = BoardActions(
                             onDragTo = { origin -> guides = services.moveBoard.dragTo(board.id, origin, snapThreshold) },
                             onResize = { start, edges, dx, dy -> guides = services.resizeBoard.drag(board.id, start, edges, dx, dy, snapThreshold) },
@@ -179,7 +184,8 @@ fun CanvasScreen(
                             onFront = { services.moveBoard.bringToFront(board.id) },
                             onRename = { services.renameBoard(board.id, it); newBoardId = null },
                             onDelete = { onDeleteBoard(board.id) },
-                            onAddWorkspace = { onAddWorkspace(board.id) },
+                            onAddWorkspace = { onAddWorkspace(board.id, null) },
+                            onAgentMenu = { menu = menuAt(lastPress, viewport, density, board = board.id).copy(agents = true) },
                             onToggleAutoArrange = { services.arrangeBoard.setAutoArrange(board.id, board.layout != BoardLayout.Grid) },
                             onContextMenu = { menu = menuAt(lastPress, viewport, density, board = board.id) },
                             onOpenTerminal = onOpenTerminal,
@@ -265,7 +271,7 @@ fun CanvasScreen(
         }
 
         menu?.let { m ->
-            ContextMenu(m.screen, menuEntries(m, canvas, services, onAddWorkspace, onCloseWorkspace, onDeleteBoard, onOpenTerminal) { newBoardId = it }) { menu = null }
+            ContextMenu(m.screen, menuEntries(m, canvas, services, onAddWorkspace, onManagePresets, onCloseWorkspace, onDeleteBoard, onOpenTerminal) { newBoardId = it }) { menu = null }
         }
     }
 }
@@ -274,7 +280,8 @@ private fun menuEntries(
     m: CanvasMenu,
     canvas: Canvas,
     services: TaskerServices,
-    onAddWorkspace: (BoardId) -> Unit,
+    onAddWorkspace: (BoardId, PresetId?) -> Unit,
+    onManagePresets: () -> Unit,
     onCloseWorkspace: (TerminalId) -> Unit,
     onDeleteBoard: (BoardId) -> Unit,
     onOpenTerminal: (TerminalId) -> Unit,
@@ -299,12 +306,18 @@ private fun menuEntries(
         )
     }
     val board = m.board?.let { canvas.board(it) }
+    if (board != null && m.agents) {
+        val default = services.presets.library.value.resolve(services.projects.projects.value.active.defaultPresetId)
+        return services.presets.library.value.presets.map { preset ->
+            MenuEntry.Item((if (preset.id == default.id) "✓  " else "     ") + preset.name) { onAddWorkspace(board.id, preset.id) }
+        } + MenuEntry.Divider + MenuEntry.Item("Manage presets…", onClick = onManagePresets)
+    }
     if (board == null) {
         return listOf(MenuEntry.Item("New board here") { onNewBoard(services.createBoard(m.world)) })
     }
     val auto = board.layout == BoardLayout.Grid
     return listOf(
-        MenuEntry.Item("Add workspace") { onAddWorkspace(board.id) },
+        MenuEntry.Item("Add workspace") { onAddWorkspace(board.id, null) },
         MenuEntry.Item("Arrange terminals now") { services.arrangeBoard.now(board.id) },
         MenuEntry.Item(if (auto) "Turn auto-arrange off" else "Turn auto-arrange on") { services.arrangeBoard.setAutoArrange(board.id, !auto) },
         MenuEntry.Colors("Board colour", board.tint) { services.styleItems.tintBoard(board.id, it) },
@@ -322,7 +335,14 @@ private fun menuAt(screen: Offset, viewport: Viewport, density: Float, board: Bo
     CanvasMenu(screen, viewport.toWorld(screen.x / density, screen.y / density), board, terminal)
 
 /** An open right-click menu: where it is on screen, the canvas point under it, and what it is for. */
-private data class CanvasMenu(val screen: Offset, val world: WorldPoint, val board: BoardId?, val terminal: TerminalId?)
+private data class CanvasMenu(
+    val screen: Offset,
+    val world: WorldPoint,
+    val board: BoardId?,
+    val terminal: TerminalId?,
+    /** The board header's agent menu instead of the board's right-click menu. */
+    val agents: Boolean = false,
+)
 
 @Composable
 private fun Hud(modifier: Modifier, claudeCommand: String?) {
