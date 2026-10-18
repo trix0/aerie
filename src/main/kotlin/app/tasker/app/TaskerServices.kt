@@ -126,7 +126,8 @@ class TaskerServices {
     // Automation API (MCP) so Claude can drive the canvas
     val apiSettings = ApiSettings()
     val automation: TaskerAutomation = TaskerAutomation(
-        projects, presets, addProject, switchProject, listBranches, createBoard, renameBoard, deleteBoard, arrangeBoard, styleItems,
+        projects, presets, createPreset, updatePreset, deletePreset, updateProjectSettings,
+        addProject, switchProject, listBranches, createBoard, renameBoard, deleteBoard, arrangeBoard, styleItems,
         createWorkspace, closeWorkspace, retryWorkspaceSetup, moveWorkspace, renameWorkspace, sessions, startSession, sendInput,
         monitor.statuses, clock,
     )

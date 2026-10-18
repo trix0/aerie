@@ -1,7 +1,11 @@
 package app.tasker.automation.application
 
+import app.tasker.agents.application.CreatePreset
+import app.tasker.agents.application.DeletePreset
 import app.tasker.agents.application.PresetStore
+import app.tasker.agents.application.UpdatePreset
 import app.tasker.agents.domain.AgentPreset
+import app.tasker.agents.domain.TaskInput
 import app.tasker.canvas.application.ArrangeBoard
 import app.tasker.canvas.application.CanvasStore
 import app.tasker.canvas.application.CreateBoard
@@ -22,6 +26,7 @@ import app.tasker.monitoring.domain.StatusSummary
 import app.tasker.projects.application.AddProject
 import app.tasker.projects.application.ProjectStore
 import app.tasker.projects.application.SwitchProject
+import app.tasker.projects.application.UpdateProjectSettings
 import app.tasker.projects.domain.Project
 import app.tasker.sessions.application.SendInput
 import app.tasker.sessions.application.SessionRegistry
@@ -48,6 +53,10 @@ class AutomationException(message: String) : RuntimeException(message)
 class TaskerAutomation(
     private val projects: ProjectStore,
     private val presets: PresetStore,
+    private val createPreset: CreatePreset,
+    private val updatePreset: UpdatePreset,
+    private val deletePreset: DeletePreset,
+    private val updateProjectSettings: UpdateProjectSettings,
     private val addProject: AddProject,
     private val switchProject: SwitchProject,
     private val listBranches: ListBranches,
@@ -96,6 +105,36 @@ class TaskerAutomation(
             ListBranches.Result.ProjectNotFound -> throw AutomationException("Project '${project.name}' no longer exists.")
             is ListBranches.Result.Failed -> throw AutomationException("git failed: ${result.reason}")
         }
+    }
+
+    // ----------------------------------------------------------------- agent presets
+
+    fun listPresets(): Map<String, Any?> = mapOf("presets" to presets.library.value.presets.map(::presetView))
+
+    fun createPreset(name: String, command: String, takesTask: Boolean, environment: Map<String, String>): Map<String, Any?> =
+        presetView(createPreset.invoke(name, command, environment, if (takesTask) TaskInput.LastArgument else TaskInput.None))
+
+    /** Changes the given values of a preset; null leaves a value as is. */
+    fun updatePreset(ref: String, name: String?, command: String?, takesTask: Boolean?, environment: Map<String, String>?): Map<String, Any?> {
+        val preset = resolvePreset(ref)
+        val taskInput = takesTask?.let { if (it) TaskInput.LastArgument else TaskInput.None }
+        val updated = updatePreset.invoke(preset.id, name, command, environment, taskInput)
+            ?: throw AutomationException("Preset '${preset.name}' no longer exists.")
+        return presetView(updated)
+    }
+
+    fun deletePreset(ref: String): Map<String, Any?> {
+        val preset = resolvePreset(ref)
+        if (!deletePreset.invoke(preset.id)) throw AutomationException("The Shell preset cannot be deleted.")
+        return mapOf("deleted" to preset.name)
+    }
+
+    /** Makes [presetRef] the preset new workspaces of a project start by default. */
+    fun setDefaultPreset(presetRef: String, projectRef: String?): Map<String, Any?> {
+        val project = resolveProject(projectRef)
+        val preset = resolvePreset(presetRef)
+        updateProjectSettings.invoke(project.id, defaultPreset = preset.id)
+        return projectView(projects.projects.value.find(project.id)!!, store(project))
     }
 
     // ----------------------------------------------------------------- queries
@@ -425,6 +464,14 @@ class TaskerAutomation(
             "summary" to StatusSummary.of(workspaces.map { statuses.value[it.id]?.status }).text,
         )
     }
+
+    private fun presetView(preset: AgentPreset): Map<String, Any?> = mapOf(
+        "id" to preset.id.value,
+        "name" to preset.name,
+        "command" to preset.command,
+        "takesTask" to (preset.taskInput == TaskInput.LastArgument),
+        "env" to preset.environment,
+    )
 
     private fun boardView(board: Board): Map<String, Any?> = mapOf(
         "id" to board.id.value,

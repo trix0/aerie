@@ -44,7 +44,9 @@ class Args(private val raw: Map<*, *>) {
     fun number(name: String): Double? = (raw[name] as? Number)?.toDouble()
     fun strings(name: String): List<String> = (raw[name] as? List<*>)?.map { it.toString() } ?: emptyList()
     fun stringMap(name: String): Map<String, String> =
-        (raw[name] as? Map<*, *>)?.entries?.associate { (k, v) -> k.toString() to v.toString() } ?: emptyMap()
+        stringMapOrNull(name) ?: emptyMap()
+    fun stringMapOrNull(name: String): Map<String, String>? =
+        (raw[name] as? Map<*, *>)?.entries?.associate { (k, v) -> k.toString() to v.toString() }
 
     /** The optional `project` argument shared by most tools; null means the active project. */
     val project: String? get() = stringOrNull(PROJECT)
@@ -90,6 +92,52 @@ class McpTools(private val automation: TaskerAutomation) {
             "List a project's local git branches and which one new workspaces start from by default.",
             listOf(project),
         ) { a -> automation.listBranches(a.project) },
+
+        // ------------------------------------------------------------- agent presets
+
+        Tool(
+            "list_presets",
+            "List the agent presets (named ways to start a workspace's terminal, e.g. Claude Code, Codex, Shell), shared by " +
+                "all projects: their command line, whether they take the workspace's task as their last argument, and environment.",
+            emptyList(),
+        ) { _ -> automation.listPresets() },
+
+        Tool(
+            "create_preset",
+            "Add an agent preset, e.g. name 'Claude Opus', command 'claude --model opus', takes_task true.",
+            listOf(
+                Param("name", "string", "Name shown in the New workspace dialog", required = true),
+                Param("command", "string", "Command line typed into the shell: program and fixed arguments (empty for a plain shell)"),
+                Param("takes_task", "boolean", "Append the workspace's task, quoted, as the last argument (default false)"),
+                Param("env", "object", "Environment variables for its terminals, e.g. {\"PORT\": \"3001\"}"),
+            ),
+        ) { a -> automation.createPreset(a.string("name"), a.stringOrNull("command").orEmpty(), a.bool("takes_task") ?: false, a.stringMap("env")) },
+
+        Tool(
+            "update_preset",
+            "Change an agent preset; only the given values change. Running workspaces keep their command.",
+            listOf(
+                Param("preset", "string", "Preset id or name", required = true),
+                Param("name", "string", "New name"),
+                Param("command", "string", "New command line (empty for a plain shell)"),
+                Param("takes_task", "boolean", "Append the workspace's task as the last argument"),
+                Param("env", "object", "Replaces its environment variables"),
+            ),
+        ) { a ->
+            automation.updatePreset(a.string("preset"), a.stringOrNull("name"), a.stringOrNull("command"), a.bool("takes_task"), a.stringMapOrNull("env"))
+        },
+
+        Tool(
+            "delete_preset",
+            "Delete an agent preset (not Shell). Projects that used it by default start Shell instead.",
+            listOf(Param("preset", "string", "Preset id or name", required = true)),
+        ) { a -> automation.deletePreset(a.string("preset")) },
+
+        Tool(
+            "set_default_preset",
+            "Choose the agent preset a project's new workspaces start when create_workspace gets no preset.",
+            listOf(Param("preset", "string", "Preset id or name", required = true), project),
+        ) { a -> automation.setDefaultPreset(a.string("preset"), a.project) },
 
         // ------------------------------------------------------------- canvas and boards
 
