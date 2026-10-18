@@ -63,6 +63,8 @@ class McpTools(private val automation: TaskerAutomation) {
 
     private val project = Param(Args.PROJECT, "string", "Project id or name (default: the active project, the one on screen)")
     private fun workspace(what: String = "Workspace") = Param("workspace", "string", "$what id or title", required = true)
+    private val note = Param("note", "string", "Note id, or part of its first line", required = true)
+    private val item = Param("item", "string", "Checklist item id, or part of its text", required = true)
 
     val all: List<Tool> = listOf(
         // ------------------------------------------------------------- projects
@@ -143,8 +145,8 @@ class McpTools(private val automation: TaskerAutomation) {
 
         Tool(
             "get_canvas",
-            "List every board (a user-named group, like a column) on a project's canvas with its workspaces: their ids, " +
-                "titles, commands, branches, setup (preparing, ready, failed, missing) and live terminal status " +
+            "List every board (a user-named group, like a column) on a project's canvas with its workspaces, and the " +
+                "canvas's sticky notes with their checklists (linked items show their workspace's status). Workspaces: ids, titles, commands, branches, setup (preparing, ready, failed, missing) and live terminal status " +
                 "(Starting, Working, NeedsInput, Idle, Exited, Error). Call this first to see what exists.",
             listOf(project),
         ) { a -> automation.canvas(a.project) },
@@ -184,6 +186,75 @@ class McpTools(private val automation: TaskerAutomation) {
             "Tidy a board's workspaces into rows. Without auto_arrange it arranges once; with auto_arrange it turns automatic arranging on or off.",
             listOf(Param("board", "string", "Board id or title", required = true), Param("auto_arrange", "boolean", "Turn automatic arranging on/off"), project),
         ) { a -> automation.arrangeBoard(a.string("board"), a.bool("auto_arrange"), a.project) },
+
+        // ------------------------------------------------------------- notes
+
+        Tool(
+            "create_note",
+            "Put a sticky note on the canvas: free text plus an optional checklist. Notes lie freely on the canvas, not " +
+                "inside boards. Placed to the right of everything else unless x/y are given. Returns the note with its item ids.",
+            listOf(
+                Param("text", "string", "The note's text (may have several lines)"),
+                Param("items", "array", "Checklist items, one line each, e.g. [\"Fix login\", \"Add tests\"]", itemType = "string"),
+                Param("x", "number", "Optional canvas x position"),
+                Param("y", "number", "Optional canvas y position"),
+                Param("width", "number", "Width in canvas units (default 280, min 160)"),
+                Param("height", "number", "Height in canvas units (default 220, min 100)"),
+                project,
+            ),
+        ) { a ->
+            automation.createNote(
+                a.stringOrNull("text").orEmpty(), a.strings("items"),
+                a.number("x")?.toFloat(), a.number("y")?.toFloat(), a.number("width")?.toFloat(), a.number("height")?.toFloat(), a.project,
+            )
+        },
+
+        Tool(
+            "update_note",
+            "Change a note's text, position or size; only the given values change. Notes are listed by get_canvas.",
+            listOf(
+                note,
+                Param("text", "string", "Replaces the note's text"),
+                Param("x", "number", "New canvas x position"),
+                Param("y", "number", "New canvas y position"),
+                Param("width", "number", "New width"),
+                Param("height", "number", "New height"),
+                project,
+            ),
+        ) { a ->
+            automation.updateNote(
+                a.string("note"), a.stringOrNull("text"),
+                a.number("x")?.toFloat(), a.number("y")?.toFloat(), a.number("width")?.toFloat(), a.number("height")?.toFloat(), a.project,
+            )
+        },
+
+        Tool(
+            "delete_note", "Delete a note with its checklist. Linked workspaces are not touched.",
+            listOf(note, project),
+        ) { a -> automation.deleteNote(a.string("note"), a.project) },
+
+        Tool(
+            "add_note_item", "Add a line to a note's checklist, at the end or at index (0 = first).",
+            listOf(note, Param("text", "string", "The item's text (one line)", required = true), Param("index", "integer", "Position to insert at"), project),
+        ) { a -> automation.addNoteItem(a.string("note"), a.string("text"), a.number("index")?.toInt(), a.project) },
+
+        Tool(
+            "update_note_item", "Change a checklist item's text, or tick / untick it.",
+            listOf(note, item, Param("text", "string", "New text"), Param("done", "boolean", "Ticked or not"), project),
+        ) { a -> automation.updateNoteItem(a.string("note"), a.string("item"), a.stringOrNull("text"), a.bool("done"), a.project) },
+
+        Tool(
+            "remove_note_item", "Remove a line from a note's checklist. A linked workspace is not touched.",
+            listOf(note, item, project),
+        ) { a -> automation.removeNoteItem(a.string("note"), a.string("item"), a.project) },
+
+        Tool(
+            "link_note_item",
+            "Link a checklist item to a workspace of the same project: the item then shows that workspace's live status " +
+                "(it never ticks itself). Omit workspace to remove the link. Tip: create_workspace with the item's text as " +
+                "task, then link the item to the new workspace.",
+            listOf(note, item, Param("workspace", "string", "Workspace id or title (omit to unlink)"), project),
+        ) { a -> automation.linkNoteItem(a.string("note"), a.string("item"), a.stringOrNull("workspace"), a.project) },
 
         // ------------------------------------------------------------- workspaces
 

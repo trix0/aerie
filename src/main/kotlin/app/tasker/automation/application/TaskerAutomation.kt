@@ -6,16 +6,29 @@ import app.tasker.agents.application.PresetStore
 import app.tasker.agents.application.UpdatePreset
 import app.tasker.agents.domain.AgentPreset
 import app.tasker.agents.domain.TaskInput
+import app.tasker.canvas.application.AddNoteItem
 import app.tasker.canvas.application.ArrangeBoard
 import app.tasker.canvas.application.CanvasStore
 import app.tasker.canvas.application.CreateBoard
+import app.tasker.canvas.application.CreateNote
+import app.tasker.canvas.application.DeleteNote
+import app.tasker.canvas.application.EditNoteItem
+import app.tasker.canvas.application.EditNoteText
+import app.tasker.canvas.application.LinkNoteItem
+import app.tasker.canvas.application.MoveNote
 import app.tasker.canvas.application.MoveWorkspace
+import app.tasker.canvas.application.RemoveNoteItem
 import app.tasker.canvas.application.RenameBoard
 import app.tasker.canvas.application.RenameWorkspace
+import app.tasker.canvas.application.ResizeNote
 import app.tasker.canvas.application.StyleBoardItems
+import app.tasker.canvas.application.ToggleNoteItem
 import app.tasker.canvas.domain.Tint
 import app.tasker.canvas.domain.Board
 import app.tasker.canvas.domain.BoardLayout
+import app.tasker.canvas.domain.Canvas
+import app.tasker.canvas.domain.ChecklistItem
+import app.tasker.canvas.domain.Note
 import app.tasker.canvas.domain.Workspace
 import app.tasker.canvas.domain.WorkspaceSetup
 import app.tasker.git.application.GitException
@@ -32,8 +45,10 @@ import app.tasker.sessions.application.SendInput
 import app.tasker.sessions.application.SessionRegistry
 import app.tasker.sessions.application.StartSession
 import app.tasker.shared.kernel.Clock
+import app.tasker.shared.kernel.NoteId
 import app.tasker.shared.kernel.TerminalId
 import app.tasker.shared.kernel.WorldPoint
+import app.tasker.shared.kernel.WorldSize
 import app.tasker.workspaces.application.CloseWorkspace
 import app.tasker.workspaces.application.CreateWorkspace
 import app.tasker.workspaces.application.DeleteBoard
@@ -65,6 +80,16 @@ class TaskerAutomation(
     private val deleteBoard: DeleteBoard,
     private val arrangeBoard: ArrangeBoard,
     private val styleItems: StyleBoardItems,
+    private val createNote: CreateNote,
+    private val moveNote: MoveNote,
+    private val resizeNote: ResizeNote,
+    private val editNoteText: EditNoteText,
+    private val deleteNote: DeleteNote,
+    private val addNoteItem: AddNoteItem,
+    private val editNoteItem: EditNoteItem,
+    private val toggleNoteItem: ToggleNoteItem,
+    private val removeNoteItem: RemoveNoteItem,
+    private val linkNoteItem: LinkNoteItem,
     private val createWorkspace: CreateWorkspace,
     private val closeWorkspace: CloseWorkspace,
     private val retryWorkspaceSetup: RetryWorkspaceSetup,
@@ -141,9 +166,11 @@ class TaskerAutomation(
 
     fun canvas(projectRef: String?): Map<String, Any?> {
         val project = resolveProject(projectRef)
+        val canvas = store(project).canvas.value
         return mapOf(
             "project" to project.name,
-            "boards" to store(project).canvas.value.boards.map { boardView(it) },
+            "boards" to canvas.boards.map { boardView(it) },
+            "notes" to canvas.notes.map { noteView(canvas, it) },
         )
     }
 
@@ -203,6 +230,75 @@ class TaskerAutomation(
         val (project, board) = resolveBoard(boardRef, projectRef)
         if (autoArrange == null) arrangeBoard.now(board.id, project.id) else arrangeBoard.setAutoArrange(board.id, autoArrange, project.id)
         return boardView(store(project).canvas.value.board(board.id)!!)
+    }
+
+    // ----------------------------------------------------------------- notes
+
+    /** Puts a sticky note on the canvas, at (x, y) or next to everything else, with optional checklist [items]. */
+    fun createNote(text: String, items: List<String>, x: Float?, y: Float?, width: Float?, height: Float?, projectRef: String?): Map<String, Any?> {
+        val project = resolveProject(projectRef)
+        val at = if (x != null && y != null) WorldPoint(x, y) else null
+        val id = createNote.invoke(at, text, project.id) ?: throw AutomationException("Could not create the note.")
+        items.forEach { addNoteItem.invoke(id, it, project = project.id) }
+        if (width != null || height != null) resizeNoteTo(id, width, height, project)
+        return noteView(project, id)
+    }
+
+    /** Changes a note's text, position or size; only the given values change. */
+    fun updateNote(noteRef: String, text: String?, x: Float?, y: Float?, width: Float?, height: Float?, projectRef: String?): Map<String, Any?> {
+        val (project, note) = resolveNote(noteRef, projectRef)
+        if (text != null) editNoteText.invoke(note.id, text, project.id)
+        if (x != null || y != null) moveNote.invoke(note.id, WorldPoint(x ?: note.bounds.x, y ?: note.bounds.y), project.id)
+        if (width != null || height != null) resizeNoteTo(note.id, width, height, project)
+        return noteView(project, note.id)
+    }
+
+    fun deleteNote(noteRef: String, projectRef: String?): Map<String, Any?> {
+        val (project, note) = resolveNote(noteRef, projectRef)
+        deleteNote.invoke(note.id, project.id)
+        return mapOf("deleted" to note.id.value)
+    }
+
+    fun addNoteItem(noteRef: String, text: String, index: Int?, projectRef: String?): Map<String, Any?> {
+        val (project, note) = resolveNote(noteRef, projectRef)
+        addNoteItem.invoke(note.id, text, index, project.id) ?: throw AutomationException("An item needs some text.")
+        return noteView(project, note.id)
+    }
+
+    /** Changes an item's text and/or tick. */
+    fun updateNoteItem(noteRef: String, itemRef: String, text: String?, done: Boolean?, projectRef: String?): Map<String, Any?> {
+        val (project, note) = resolveNote(noteRef, projectRef)
+        val item = resolveItem(note, itemRef)
+        if (text != null) editNoteItem.invoke(note.id, item.id, text, project.id)
+        if (done != null) toggleNoteItem.invoke(note.id, item.id, done, project.id)
+        return noteView(project, note.id)
+    }
+
+    fun removeNoteItem(noteRef: String, itemRef: String, projectRef: String?): Map<String, Any?> {
+        val (project, note) = resolveNote(noteRef, projectRef)
+        removeNoteItem.invoke(note.id, resolveItem(note, itemRef).id, project.id)
+        return noteView(project, note.id)
+    }
+
+    /** Links an item to a workspace of the note's project so it shows that workspace's status; null [workspaceRef] unlinks. */
+    fun linkNoteItem(noteRef: String, itemRef: String, workspaceRef: String?, projectRef: String?): Map<String, Any?> {
+        val (project, note) = resolveNote(noteRef, projectRef)
+        val item = resolveItem(note, itemRef)
+        if (workspaceRef.isNullOrBlank()) {
+            linkNoteItem.unlink(note.id, item.id, project.id)
+        } else {
+            val (workspaceProject, _, workspace) = resolveWorkspace(workspaceRef, project.id.value)
+            if (workspaceProject.id != project.id) {
+                throw AutomationException("'${workspace.title}' is in project '${workspaceProject.name}'; an item can only link to a workspace of its own project.")
+            }
+            linkNoteItem.link(note.id, item.id, workspace.id, project.id)
+        }
+        return noteView(project, note.id)
+    }
+
+    private fun resizeNoteTo(id: NoteId, width: Float?, height: Float?, project: Project) {
+        val bounds = store(project).canvas.value.note(id)?.bounds ?: return
+        resizeNote.invoke(id, WorldSize(width ?: bounds.width, height ?: bounds.height), project.id)
     }
 
     // ----------------------------------------------------------------- workspaces
@@ -425,6 +521,25 @@ class TaskerAutomation(
         return Triple(project, board, workspace)
     }
 
+    /** A note by id, or by (part of) its first line, in [projectRef] (else the active project). */
+    fun resolveNote(ref: String, projectRef: String?): Pair<Project, Note> {
+        val project = resolveProject(projectRef)
+        val notes = store(project).canvas.value.notes
+        val r = ref.trim()
+        notes.firstOrNull { it.id.value == r }?.let { return project to it }
+        val note = pick(notes, r, "note") { it.text.lineSequence().first() }
+            ?: throw AutomationException(noMatch(notes, r, "note", "Notes in '${project.name}'") { "'${it.text.lineSequence().first().take(40)}' (${it.id.value})" })
+        return project to note
+    }
+
+    /** A checklist item by id or by (part of) its text. */
+    private fun resolveItem(note: Note, ref: String): ChecklistItem {
+        val r = ref.trim()
+        note.items.firstOrNull { it.id.value == r }?.let { return it }
+        return pick(note.items, r, "item") { it.text }
+            ?: throw AutomationException(noMatch(note.items, r, "item", "Items") { "'${it.text}' (${it.id.value})" })
+    }
+
     /** The one item named exactly [ref], else the one whose name contains it; null if none. Throws if several match. */
     /** An agent preset by id or name ("Claude Code", "codex"). */
     fun resolvePreset(ref: String): AgentPreset {
@@ -497,6 +612,30 @@ class TaskerAutomation(
             "setup" to setupName(workspace.setup),
         )
     }
+
+    private fun noteView(project: Project, id: NoteId): Map<String, Any?> {
+        val canvas = store(project).canvas.value
+        return noteView(canvas, canvas.note(id) ?: throw AutomationException("The note no longer exists."))
+    }
+
+    private fun noteView(canvas: Canvas, note: Note): Map<String, Any?> = mapOf(
+        "id" to note.id.value,
+        "text" to note.text,
+        "x" to note.bounds.x,
+        "y" to note.bounds.y,
+        "width" to note.bounds.width,
+        "height" to note.bounds.height,
+        "items" to note.items.map { item ->
+            mapOf(
+                "id" to item.id.value,
+                "text" to item.text,
+                "done" to item.done,
+                "workspace" to item.workspace?.let { canvas.findWorkspace(it)?.second }?.let { w ->
+                    mapOf("id" to w.id.value, "title" to w.title, "status" to (statuses.value[w.id]?.status?.name ?: "Starting"))
+                },
+            )
+        },
+    )
 
     private fun setupName(setup: WorkspaceSetup): String = when (setup) {
         WorkspaceSetup.Preparing -> "preparing"

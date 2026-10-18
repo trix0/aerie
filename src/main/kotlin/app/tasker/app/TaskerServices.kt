@@ -150,6 +150,7 @@ class TaskerServices {
     val automation: TaskerAutomation = TaskerAutomation(
         projects, presets, createPreset, updatePreset, deletePreset, updateProjectSettings,
         addProject, switchProject, listBranches, createBoard, renameBoard, deleteBoard, arrangeBoard, styleItems,
+        createNote, moveNote, resizeNote, editNoteText, deleteNote, addNoteItem, editNoteItem, toggleNoteItem, removeNoteItem, linkNoteItem,
         createWorkspace, closeWorkspace, retryWorkspaceSetup, moveWorkspace, renameWorkspace, sessions, startSession, sendInput,
         monitor.statuses, clock,
     )
