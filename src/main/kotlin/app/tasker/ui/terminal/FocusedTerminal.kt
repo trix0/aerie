@@ -12,10 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,13 +31,8 @@ import app.tasker.ui.canvas.PillButton
 import app.tasker.ui.canvas.StatusDot
 import app.tasker.ui.canvas.rememberScreen
 import app.tasker.ui.common.TaskerColors
-import app.tasker.ui.common.isMac
 import app.tasker.ui.common.swallowPointer
 import app.tasker.ui.common.primaryModifierLabel
-import java.awt.KeyEventDispatcher
-import java.awt.KeyboardFocusManager
-import java.awt.Toolkit
-import java.awt.datatransfer.DataFlavor
 import java.awt.event.KeyEvent
 
 /**
@@ -56,22 +49,7 @@ fun FocusedTerminal(
     onClose: () -> Unit,
 ) {
     val snapshot by rememberScreen(handle)
-    val currentSend by rememberUpdatedState(onSend)
-    val currentClose by rememberUpdatedState(onClose)
-
-    DisposableEffect(workspace.id) {
-        val dispatcher = KeyEventDispatcher { e ->
-            val primary = if (isMac) e.isMetaDown else e.isControlDown
-            when {
-                e.id == KeyEvent.KEY_PRESSED && e.keyCode == KeyEvent.VK_ENTER && primary -> currentClose()
-                e.id == KeyEvent.KEY_PRESSED && isPaste(e) -> clipboardText()?.let { currentSend(it) }
-                else -> KeyEncoder.encode(e)?.let { currentSend(it) }
-            }
-            true // the terminal owns the keyboard while focused
-        }
-        KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(dispatcher)
-        onDispose { KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(dispatcher) }
-    }
+    CaptureTerminalKeys(workspace.id, onSend) { e -> isPrimary(e, KeyEvent.VK_ENTER).also { if (it) onClose() } }
 
     Column(Modifier.fillMaxSize().swallowPointer().background(Color(0xF00E1014)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -100,11 +78,3 @@ fun FocusedTerminal(
 
 private val FONT_SIZE = 14.sp
 
-private fun isPaste(e: KeyEvent): Boolean =
-    e.keyCode == KeyEvent.VK_V && if (isMac) e.isMetaDown else (e.isControlDown && e.isShiftDown)
-
-private fun clipboardText(): String? = try {
-    Toolkit.getDefaultToolkit().systemClipboard.getData(DataFlavor.stringFlavor) as? String
-} catch (_: Exception) {
-    null
-}

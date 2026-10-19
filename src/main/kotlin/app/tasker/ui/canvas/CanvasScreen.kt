@@ -91,6 +91,10 @@ fun CanvasScreen(
     onStartNoteItem: (NoteId, ChecklistItem) -> Unit,
     showBoard: ShowBoard?,
     onBoardShown: () -> Unit,
+    /** Whether the master terminal is shown, and its status (null: not started). */
+    masterShown: Boolean,
+    masterStatus: SessionStatus?,
+    onToggleMaster: () -> Unit,
 ) {
     val density = LocalDensity.current.density
     var viewport by remember { mutableStateOf(canvas.viewport) }
@@ -272,12 +276,15 @@ fun CanvasScreen(
             }
         }
 
-        ZoomControls(
-            modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
-            onZoomIn = { viewport = viewport.zoomedAt(screenW / 2f, screenH / 2f, 1.2f) },
-            onZoomOut = { viewport = viewport.zoomedAt(screenW / 2f, screenH / 2f, 1f / 1.2f) },
-            onFit = { fitAll() },
-        )
+        Column(Modifier.align(Alignment.TopStart).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ZoomControls(
+                modifier = Modifier,
+                onZoomIn = { viewport = viewport.zoomedAt(screenW / 2f, screenH / 2f, 1.2f) },
+                onZoomOut = { viewport = viewport.zoomedAt(screenW / 2f, screenH / 2f, 1f / 1.2f) },
+                onFit = { fitAll() },
+            )
+            ToolControls(Modifier, masterShown, masterStatus, onToggleMaster)
+        }
 
         if (canvas.boards.isNotEmpty()) {
             val waitingBoards = canvas.boards.filter { a -> a.workspaces.any { statuses[it.id]?.status == SessionStatus.NeedsInput } }.map { it.id }.toSet()

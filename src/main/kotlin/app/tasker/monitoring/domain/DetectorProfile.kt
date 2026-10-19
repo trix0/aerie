@@ -34,10 +34,13 @@ data class DetectorProfile(
             ),
         )
 
-        /** Claude Code permission dialogs show a numbered menu with a selection arrow near the bottom. */
+        /** Claude Code permission dialogs show a numbered menu with a selection arrow near the bottom, other menus a hint. */
         val ClaudeCode = Generic.copy(
             name = "Claude Code",
-            rules = Generic.rules + rule("numbered choice", """^\s*[│|]?\s*[❯>]\s*1\.\s+\S""", lines = 10),
+            rules = Generic.rules +
+                rule("numbered choice", """^\s*[│|]?\s*[❯>]\s*1\.\s+\S""", lines = 10) +
+                // Menus without numbers (e.g. "Do you trust this folder?") end with this hint.
+                rule("enter to confirm", """\benter to confirm\b""", lines = 2),
         )
 
         fun forCommand(command: String): DetectorProfile =

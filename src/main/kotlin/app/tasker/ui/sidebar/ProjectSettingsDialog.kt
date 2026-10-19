@@ -20,7 +20,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tasker.agents.domain.AgentPreset
+import app.tasker.agents.domain.McpInput
 import app.tasker.agents.domain.PresetLibrary
+import app.tasker.master.domain.MasterTerminal
 import app.tasker.projects.domain.Project
 import app.tasker.ui.common.BranchPicker
 import app.tasker.ui.common.DialogFrame
@@ -31,7 +33,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * A project's name, the branch new workspaces start from and the agent preset they run by default. "Remove from Tasker" forgets
+ * A project's name, the branch new workspaces start from, the agent preset they run by default and the one its master
+ * terminal runs. "Remove from Tasker" forgets
  * the project (after a second click); its repository, worktrees and branches stay on disk.
  */
 @Composable
@@ -40,7 +43,7 @@ fun ProjectSettingsDialog(
     presets: PresetLibrary,
     canRemove: Boolean,
     loadBranches: () -> ListBranches.Result,
-    onSave: (name: String, baseBranch: String?, defaultPreset: AgentPreset) -> Unit,
+    onSave: (name: String, baseBranch: String?, defaultPreset: AgentPreset, masterPreset: AgentPreset) -> Unit,
     onRemove: () -> Unit,
     /** Opens the project's MCP servers (closing this dialog without saving). */
     onOpenMcpServers: () -> Unit,
@@ -49,9 +52,10 @@ fun ProjectSettingsDialog(
     var name by remember { mutableStateOf(project.name) }
     var base by remember { mutableStateOf(project.baseBranch) }
     var preset by remember { mutableStateOf(presets.resolve(project.defaultPresetId)) }
+    var masterPreset by remember { mutableStateOf(MasterTerminal.presetFor(project, presets)) }
     var confirmRemove by remember { mutableStateOf(false) }
     val branches by produceState<ListBranches.Result?>(null) { value = withContext(Dispatchers.IO) { loadBranches() } }
-    val submit = { onSave(name, base, preset) }
+    val submit = { onSave(name, base, preset, masterPreset) }
 
     DialogFrame("Project settings", onCancel, submit, width = 500.dp) {
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
@@ -68,6 +72,10 @@ fun ProjectSettingsDialog(
             }
         }
         Picker("New workspaces run", presets.presets, preset, "Pick a preset", { it.name }) { preset = it }
+        Picker("The master terminal runs", presets.presets, masterPreset, "Pick a preset", { it.name }) { masterPreset = it }
+        if (masterPreset.mcpInput == McpInput.None) {
+            Text("This preset does not take MCP servers, so the master cannot use Tasker's tools.", color = TaskerColors.textMuted, fontSize = 12.sp)
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             val count = project.mcpServers.size + if (project.shareTasker) 1 else 0
             Text(

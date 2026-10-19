@@ -1,12 +1,16 @@
 package app.tasker.ui.canvas
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.TooltipArea
+import androidx.compose.foundation.TooltipPlacement
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -32,15 +36,19 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tasker.canvas.domain.Board
+import app.tasker.monitoring.domain.SessionStatus
 import app.tasker.shared.kernel.WorldPoint
 import app.tasker.shared.kernel.WorldRect
 import app.tasker.ui.common.TaskerColors
 import app.tasker.ui.common.onPrimaryClick
 import app.tasker.ui.common.swallowPointer
+import app.tasker.ui.master.MASTER_SHORTCUT
 
 /** Vertical zoom buttons on the left edge: zoom in, zoom out, fit everything on screen. */
 @Composable
@@ -60,20 +68,64 @@ fun ZoomControls(modifier: Modifier, onZoomIn: () -> Unit, onZoomOut: () -> Unit
     }
 }
 
+/**
+ * Tool buttons under the zoom buttons. For now one: show or hide the master terminal, with its status as a dot
+ * (none until it has started) and highlighted while it is shown.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ToolControls(modifier: Modifier, masterShown: Boolean, masterStatus: SessionStatus?, onToggleMaster: () -> Unit) {
+    Column(
+        modifier
+            .swallowPointer()
+            .clip(RoundedCornerShape(10.dp))
+            .background(TaskerColors.boardHeader)
+            .border(1.dp, TaskerColors.boardBorder, RoundedCornerShape(10.dp))
+            .padding(4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        TooltipArea(
+            tooltip = {
+                BasicText(
+                    (if (masterShown) "Hide" else "Show") + " the master terminal ($MASTER_SHORTCUT)" +
+                        (masterStatus?.let { " · ${it.label}" } ?: ""),
+                    Modifier.clip(RoundedCornerShape(6.dp)).background(TaskerColors.workspace)
+                        .border(1.dp, TaskerColors.boardBorder, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
+                    style = TextStyle(color = TaskerColors.text, fontSize = 12.sp),
+                )
+            },
+            delayMillis = 400,
+            tooltipPlacement = TooltipPlacement.ComponentRect(anchor = Alignment.CenterEnd, alignment = Alignment.CenterEnd, offset = DpOffset(8.dp, 0.dp)),
+        ) {
+            ControlButton(onToggleMaster, selected = masterShown) {
+                BasicText(">_", style = TextStyle(color = TaskerColors.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace))
+                if (masterStatus != null) Box(Modifier.align(Alignment.TopEnd).padding(3.dp)) { StatusDot(masterStatus, 7.dp) }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun ControlButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun ControlButton(onClick: () -> Unit, selected: Boolean = false, content: @Composable BoxScope.() -> Unit) {
     var hovered by remember { mutableStateOf(false) }
     Box(
         Modifier
             .size(34.dp)
             .clip(RoundedCornerShape(7.dp))
-            .background(if (hovered) TaskerColors.accent.copy(alpha = 0.2f) else Color.Transparent)
+            .background(
+                when {
+                    selected -> TaskerColors.accent.copy(alpha = 0.3f)
+                    hovered -> TaskerColors.accent.copy(alpha = 0.2f)
+                    else -> Color.Transparent
+                },
+            )
             .onPointerEvent(PointerEventType.Enter) { hovered = true }
             .onPointerEvent(PointerEventType.Exit) { hovered = false }
             .onPrimaryClick(onClick),
         contentAlignment = Alignment.Center,
-    ) { content() }
+        content = content,
+    )
 }
 
 /** Four corner brackets: "fit to screen". */

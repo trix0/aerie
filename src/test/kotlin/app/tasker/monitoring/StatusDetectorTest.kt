@@ -46,6 +46,12 @@ class StatusDetectorTest {
         assertEquals(SessionStatus.NeedsInput, claude.evaluate(obs(tail = tail)))
     }
 
+    @Test fun `claude menus without numbers need input`() {
+        val tail = listOf("Quick safety check: Is this a project you created or one you trust?", "❯ No, exit", "  Yes, I trust this folder", "Enter to confirm · Esc to cancel")
+        assertEquals(SessionStatus.NeedsInput, claude.evaluate(obs(tail = tail)))
+        assertEquals(SessionStatus.Idle, claude.evaluate(obs(lastOutputAt = 1_000, tail = tail.dropLast(1) + "> ")))
+    }
+
     @Test fun `exit codes`() {
         assertEquals(SessionStatus.Exited, generic.evaluate(obs(exitCode = 0)))
         assertEquals(SessionStatus.Error, generic.evaluate(obs(exitCode = 2)))

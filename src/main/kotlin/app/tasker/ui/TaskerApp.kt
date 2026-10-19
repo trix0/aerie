@@ -24,13 +24,18 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import app.tasker.app.TaskerServices
 import app.tasker.workspaces.application.CloseWorkspace
 import app.tasker.workspaces.application.CreateWorkspace
 import app.tasker.workspaces.application.DeleteBoard
+import app.tasker.master.domain.MasterTerminal
 import app.tasker.monitoring.domain.SessionStatus
 import app.tasker.projects.application.AddProject
 import app.tasker.canvas.domain.Board
@@ -53,6 +58,9 @@ import app.tasker.ui.canvas.ShowBoard
 import app.tasker.ui.common.TaskerColors
 import app.tasker.ui.common.isMac
 import app.tasker.ui.common.pickFolder
+import app.tasker.ui.master.MASTER_DEFAULT_WIDTH
+import app.tasker.ui.master.MASTER_MIN_WIDTH
+import app.tasker.ui.master.MasterPanel
 import app.tasker.ui.sidebar.McpServersDialog
 import app.tasker.ui.sidebar.ProjectSettingsDialog
 import app.tasker.ui.sidebar.Sidebar
@@ -89,6 +97,12 @@ fun TaskerApp(services: TaskerServices) {
     var showBoard by remember { mutableStateOf<ShowBoard?>(null) }
     var projectMenu by remember { mutableStateOf<Offset?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    // The master terminal: shown per project, one width for all; it has the keyboard after a click into it.
+    var masterShown by remember { mutableStateOf(emptySet<ProjectId>()) }
+    var masterKeys by remember { mutableStateOf(false) }
+    var masterWidth by remember { mutableStateOf(MASTER_DEFAULT_WIDTH) }
+    val masterId = MasterTerminal.idOf(projects.activeId)
+    val showMaster = projects.activeId in masterShown
     val scope = rememberCoroutineScope()
 
     val addProject: () -> Unit = {
@@ -105,7 +119,22 @@ fun TaskerApp(services: TaskerServices) {
     fun waitingIn(id: ProjectId): Int =
         services.projects.canvasOf(id)?.canvas?.value?.allWorkspaces?.count { statuses[it.id]?.status == SessionStatus.NeedsInput } ?: 0
 
-    val open: (TerminalId) -> Unit = { focused = it }
+    val toggleMaster: () -> Unit = {
+        val project = projects.activeId
+        if (project in masterShown) {
+            masterShown -= project
+            masterKeys = false
+        } else {
+            scope.launch(Dispatchers.IO) { services.startMaster(project) }
+            masterShown += project
+            masterKeys = true
+        }
+    }
+
+    val open: (TerminalId) -> Unit = {
+        focused = it
+        masterKeys = false
+    }
     val close: () -> Unit = {
         focused = null
         services.focusSession.unfocus()
@@ -115,11 +144,21 @@ fun TaskerApp(services: TaskerServices) {
         Box(
             Modifier.fillMaxSize().onPreviewKeyEvent { e ->
                 val primary = if (isMac) e.isMetaPressed else e.isCtrlPressed
-                if (focused == null && e.type == KeyEventType.KeyDown && primary && e.key == Key.J) {
-                    canvas.allWorkspaces.firstOrNull { statuses[it.id]?.status == SessionStatus.NeedsInput }?.let { open(it.id) }
-                    true
-                } else {
-                    false
+                when {
+                    focused != null || e.type != KeyEventType.KeyDown -> false
+                    primary && e.key == Key.J -> {
+                        canvas.allWorkspaces.firstOrNull { statuses[it.id]?.status == SessionStatus.NeedsInput }?.let { open(it.id) }
+                        true
+                    }
+                    primary && e.isShiftPressed && e.key == Key.M -> { toggleMaster(); true }
+                    else -> false
+                }
+            }.pointerInput(Unit) {
+                // Any press gives the keyboard back; a press into the master terminal takes it again (Main pass, later).
+                awaitPointerEventScope {
+                    while (true) {
+                        if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) masterKeys = false
+                    }
                 }
             },
         ) {
@@ -165,6 +204,31 @@ fun TaskerApp(services: TaskerServices) {
                             },
                             showBoard = showBoard,
                             onBoardShown = { showBoard = null },
+                            masterShown = showMaster,
+                            masterStatus = statuses[masterId]?.status,
+                            onToggleMaster = toggleMaster,
+                        )
+                    }
+                }
+                if (showMaster) {
+                    key(projects.activeId) {
+                        MasterPanel(
+                            projectName = projects.active.name,
+                            presetName = MasterTerminal.presetFor(projects.active, presets).name,
+                            handle = handles[masterId],
+                            status = statuses[masterId],
+                            width = masterWidth,
+                            hasKeyboard = masterKeys && focused == null,
+                            onTakeKeyboard = { masterKeys = true },
+                            onSend = { services.sendInput(masterId, it) },
+                            onResize = { services.focusSession.dock(masterId, it) },
+                            onWidthChange = { masterWidth = it.coerceIn(MASTER_MIN_WIDTH, MASTER_MAX_WIDTH) },
+                            onRestart = {
+                                val project = projects.activeId
+                                scope.launch(Dispatchers.IO) { services.startMaster(project, restart = true) }
+                            },
+                            onHide = toggleMaster,
+                            onUndock = { services.focusSession.undock(masterId) },
                         )
                     }
                 }
@@ -235,12 +299,13 @@ fun TaskerApp(services: TaskerServices) {
                     presets = presets,
                     canRemove = projects.canRemove(project.id),
                     loadBranches = { services.listBranches(project.id) },
-                    onSave = { name, baseBranch, defaultPreset ->
-                        services.updateProjectSettings(project.id, name, baseBranch, defaultPreset.id)
+                    onSave = { name, baseBranch, defaultPreset, masterPreset ->
+                        services.updateProjectSettings(project.id, name, baseBranch, defaultPreset.id, masterPreset = masterPreset.id)
                         settingsFor = null
                     },
                     onRemove = {
                         settingsFor = null
+                        masterShown -= project.id
                         close()
                         showBoard = null
                         services.removeProject(project.id)
@@ -321,6 +386,8 @@ fun TaskerApp(services: TaskerServices) {
  * in. When it was opened from a checklist [item], that item gets linked to the new workspace.
  */
 private data class AddingWorkspace(val board: BoardId, val preset: PresetId?, val task: String = "", val item: NoteItemRef? = null)
+
+private val MASTER_MAX_WIDTH = 1400.dp
 
 private data class NoteItemRef(val note: NoteId, val item: NoteItemId)
 
