@@ -63,6 +63,8 @@ import app.tasker.workspaces.application.CloseWorkspace
 import app.tasker.workspaces.application.CreateWorkspace
 import app.tasker.workspaces.application.DeleteBoard
 import app.tasker.workspaces.application.ListBranches
+import app.tasker.workspaces.application.ListLeftovers
+import app.tasker.workspaces.application.RemoveLeftover
 import app.tasker.workspaces.application.RetryWorkspaceSetup
 import app.tasker.workspaces.application.WorktreeSetup
 import kotlinx.coroutines.CoroutineScope
@@ -144,6 +146,8 @@ class TaskerServices {
     val deleteBoard = DeleteBoard(projects, closeWorkspace)
     val retryWorkspaceSetup = RetryWorkspaceSetup(projects, worktreeSetup)
     val listBranches = ListBranches(projects, git)
+    val listLeftovers = ListLeftovers(projects, git)
+    val removeLeftover = RemoveLeftover(listLeftovers, git)
     private val checkWorkspaces = CheckWorkspacesOnLaunch(projects, worktreeSetup)
 
     // Master terminal (one orchestrating agent per project, docked at the side)
@@ -173,7 +177,7 @@ class TaskerServices {
         addProject, switchProject, listBranches, createBoard, renameBoard, deleteBoard, arrangeBoard, styleItems,
         createNote, moveNote, resizeNote, editNoteText, deleteNote, addNoteItem, toggleNoteItem, removeNoteItem, linkNoteItem,
         createWorkspace, closeWorkspace, retryWorkspaceSetup, moveWorkspace, renameWorkspace, sessions, startSession, sendInput,
-        monitor.statuses, clock,
+        monitor.statuses, listLeftovers, removeLeftover, startMaster, clock,
     )
     val apiServer: McpHttpServer = McpHttpServer(McpTools(automation), apiSettings)
 

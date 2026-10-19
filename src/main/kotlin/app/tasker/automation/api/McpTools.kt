@@ -443,6 +443,42 @@ class McpTools(private val automation: TaskerAutomation) {
                 "Ask the workspace's agent to commit and push or open a pull request first, or pass discard_work: true to delete anyway.",
             listOf(workspace(), Param("discard_work", "boolean", "Delete even if work would be lost (default false)"), project),
         ) { a -> automation.closeWorkspace(a.string("workspace"), a.bool("discard_work") ?: false, a.project) },
+
+        // ------------------------------------------------------------- cleanup
+
+        Tool(
+            "list_leftovers",
+            "List what closed or lost workspaces left behind in a project's repository: local branches named tasker/<name> and folders in " +
+                "its worktrees folder that no workspace uses. Remove them with remove_leftover.",
+            listOf(project),
+        ) { a -> automation.listLeftovers(a.project) },
+
+        Tool(
+            "remove_leftover",
+            "Delete a leftover (see list_leftovers): its worktree folder and its tasker/ branch. Refused when that would lose " +
+                "work (uncommitted files, or commits on no other branch and not pushed); the refusal lists them. Folders that " +
+                "are not git worktrees are never deleted.",
+            listOf(
+                Param("name", "string", "The leftover's name (its branch without tasker/, or its folder)", required = true),
+                Param("discard_work", "boolean", "Delete even if work would be lost (default false); ask the user first"),
+                project,
+            ),
+        ) { a -> automation.removeLeftover(a.string("name"), a.bool("discard_work") ?: false, a.project) },
+
+        // ------------------------------------------------------------- master terminal
+
+        Tool(
+            "restart_master_terminal",
+            "Start a project's master terminal again (the orchestrating agent docked at the side of the window), e.g. after " +
+                "changing its preset. Starts it if it was not running. The user shows and hides it in the app.",
+            listOf(project),
+        ) { a -> automation.restartMasterTerminal(a.project) },
+
+        Tool(
+            "set_master_preset",
+            "Choose the agent preset a project's master terminal runs (default Claude Code). Used from its next start.",
+            listOf(Param("preset", "string", "Preset id or name", required = true), project),
+        ) { a -> automation.setMasterPreset(a.string("preset"), a.project) },
     )
 
     private val byName = all.associateBy { it.name }

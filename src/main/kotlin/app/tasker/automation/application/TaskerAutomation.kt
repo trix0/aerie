@@ -33,6 +33,8 @@ import app.tasker.canvas.domain.Workspace
 import app.tasker.canvas.domain.WorkspaceSetup
 import app.tasker.git.application.GitException
 import app.tasker.git.domain.WorkAtRisk
+import app.tasker.master.application.StartMasterTerminal
+import app.tasker.master.domain.MasterTerminal
 import app.tasker.monitoring.domain.SessionStatus
 import app.tasker.monitoring.domain.StatusInfo
 import app.tasker.monitoring.domain.StatusSummary
@@ -57,6 +59,8 @@ import app.tasker.workspaces.application.CloseWorkspace
 import app.tasker.workspaces.application.CreateWorkspace
 import app.tasker.workspaces.application.DeleteBoard
 import app.tasker.workspaces.application.ListBranches
+import app.tasker.workspaces.application.ListLeftovers
+import app.tasker.workspaces.application.RemoveLeftover
 import app.tasker.workspaces.application.RetryWorkspaceSetup
 import kotlinx.coroutines.flow.StateFlow
 
@@ -105,6 +109,9 @@ class TaskerAutomation(
     private val startSession: StartSession,
     private val sendInput: SendInput,
     private val statuses: StateFlow<Map<TerminalId, StatusInfo>>,
+    private val listLeftovers: ListLeftovers,
+    private val removeLeftover: RemoveLeftover,
+    private val startMaster: StartMasterTerminal,
     private val clock: Clock,
 ) {
     // ----------------------------------------------------------------- projects
@@ -574,6 +581,68 @@ class TaskerAutomation(
         }
     }
 
+    // ----------------------------------------------------------------- cleanup
+
+    /** The branches named tasker/<name> and worktree folders of a project that no workspace uses. */
+    fun listLeftovers(projectRef: String?): Map<String, Any?> {
+        val project = resolveProject(projectRef)
+        return when (val result = listLeftovers.invoke(project.id)) {
+            is ListLeftovers.Result.Found -> mapOf(
+                "project" to project.name,
+                "worktreesFolder" to result.worktreesFolder,
+                "leftovers" to result.leftovers.map { mapOf("name" to it.name, "branch" to it.branch, "folder" to it.folder) },
+            )
+            else -> throw AutomationException(leftoverProblem(project, result))
+        }
+    }
+
+    /** Deletes a leftover's folder and branch; refuses while that would lose work, unless [discardWork]. */
+    fun removeLeftover(name: String, discardWork: Boolean, projectRef: String?): Map<String, Any?> {
+        val project = resolveProject(projectRef)
+        return when (val result = removeLeftover.invoke(project.id, name, discardWork)) {
+            is RemoveLeftover.Result.Removed -> mapOf("removed" to result.leftover.name, "branch" to result.leftover.branch, "folder" to result.leftover.folder)
+            is RemoveLeftover.Result.WouldLoseWork -> throw AutomationException(
+                "Removing '${result.leftover.name}' would delete work that exists nowhere else. Pass discard_work: true to delete it anyway " +
+                    "(ask the user first).\n" + workAtRiskText(result.work, result.leftover.branch ?: "its branch"),
+            )
+            is RemoveLeftover.Result.NotALeftover -> throw AutomationException(
+                "'${result.name}' is not a leftover. Leftovers: " + result.leftovers.joinToString { "'${it.name}'" }.ifEmpty { "none" },
+            )
+            is RemoveLeftover.Result.NotAWorktree -> throw AutomationException("${result.folder} is not a git worktree, so Tasker leaves it alone. Delete it by hand if it is not needed.")
+            is RemoveLeftover.Result.Failed -> throw AutomationException("git failed: ${result.reason}")
+            is RemoveLeftover.Result.NoRepository -> throw AutomationException(leftoverProblem(project, result.listing))
+        }
+    }
+
+    private fun leftoverProblem(project: Project, result: ListLeftovers.Result): String = when (result) {
+        ListLeftovers.Result.PlainProject -> "'${project.name}' has no git repository, so it has no branches or worktrees."
+        ListLeftovers.Result.ProjectNotFound -> "Project '${project.name}' no longer exists."
+        is ListLeftovers.Result.Failed -> "git failed: ${result.reason}"
+        is ListLeftovers.Result.Found -> ""
+    }
+
+    // ----------------------------------------------------------------- master terminal
+
+    /** Starts a project's master terminal again (or for the first time); the user sees it when they show it. */
+    fun restartMasterTerminal(projectRef: String?): Map<String, Any?> {
+        val project = resolveProject(projectRef)
+        val id = startMaster.invoke(project.id, restart = true) ?: throw AutomationException("Project '${project.name}' no longer exists.")
+        return mapOf("project" to project.name, "terminal" to id.value, "preset" to MasterTerminal.presetFor(project, presets.library.value).name)
+    }
+
+    /** Makes [presetRef] the preset a project's master terminal runs (from its next start). */
+    fun setMasterPreset(presetRef: String, projectRef: String?): Map<String, Any?> {
+        val project = resolveProject(projectRef)
+        val preset = resolvePreset(presetRef)
+        updateProjectSettings.invoke(project.id, masterPreset = preset.id)
+        return mapOf(
+            "project" to project.name,
+            "masterPreset" to preset.name,
+            "note" to "Used from the master terminal's next start (restart_master_terminal)." +
+                if (preset.mcpInput == McpInput.None) " This preset does not take MCP servers, so the master will not have Tasker's tools." else "",
+        )
+    }
+
     // ----------------------------------------------------------------- lookup
 
     /** The project named by id or name; null or blank means the active project. */
@@ -666,6 +735,7 @@ class TaskerAutomation(
             "repoPath" to project.repoPath,
             "baseBranch" to project.baseBranch,
             "defaultPreset" to presets.library.value.resolve(project.defaultPresetId).name,
+            "masterPreset" to MasterTerminal.presetFor(project, presets.library.value).name,
             "boards" to store.canvas.value.boards.size,
             "workspaces" to workspaces.size,
             "summary" to StatusSummary.of(workspaces.map { statuses.value[it.id]?.status }).text,

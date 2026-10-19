@@ -42,6 +42,9 @@ import app.tasker.workspaces.application.CloseWorkspace
 import app.tasker.workspaces.application.CreateWorkspace
 import app.tasker.workspaces.application.DeleteBoard
 import app.tasker.workspaces.application.ListBranches
+import app.tasker.workspaces.application.ListLeftovers
+import app.tasker.workspaces.application.RemoveLeftover
+import app.tasker.git.domain.Leftover
 import app.tasker.workspaces.application.RetryWorkspaceSetup
 import app.tasker.workspaces.application.WorktreeSetup
 import kotlinx.coroutines.CoroutineScope
@@ -390,5 +393,30 @@ class WorkspaceUseCasesTest {
         UpdateProjectSettings(store)(shop, baseBranch = "develop")
         assertEquals("develop", assertIs<ListBranches.Result.Branches>(ListBranches(store, git)(shop)).default)
         assertEquals(ListBranches.Result.PlainProject, ListBranches(store, git)(plainProject))
+    }
+
+    @Test fun `leftovers are the unused tasker branches and worktree folders, removed only without losing work`() {
+        created("Refund API")
+        git.addWorktree(repoDir.path, File(worktrees, "old").path, "tasker/old", "trunk")
+        git.branches += "tasker/gone"
+        File(worktrees, "notes").mkdirs()
+        File(worktrees, "notes/todo.txt").writeText("mine")
+        val list = ListLeftovers(store, git)
+        val remove = RemoveLeftover(list, git)
+
+        val found = assertIs<ListLeftovers.Result.Found>(list(shop)).leftovers
+        assertEquals(listOf(Leftover("gone", "tasker/gone", null), Leftover("notes", null, "notes"), Leftover("old", "tasker/old", "old")), found)
+
+        git.risk = WorkAtRisk(uncommittedFiles = listOf(" M a.kt"))
+        assertIs<RemoveLeftover.Result.WouldLoseWork>(remove(shop, "tasker/old", discardWork = false))
+        assertTrue(File(worktrees, "old").isDirectory)
+        assertIs<RemoveLeftover.Result.Removed>(remove(shop, "old", discardWork = true))
+        assertFalse(File(worktrees, "old").exists())
+        assertFalse("tasker/old" in git.branches)
+
+        assertIs<RemoveLeftover.Result.NotAWorktree>(remove(shop, "notes", discardWork = true))
+        assertTrue(File(worktrees, "notes/todo.txt").isFile, "a folder that is not a worktree is left alone")
+        assertIs<RemoveLeftover.Result.NotALeftover>(remove(shop, "refund-api", discardWork = true))
+        assertIs<RemoveLeftover.Result.NoRepository>(remove(plainProject, "x", discardWork = true))
     }
 }
