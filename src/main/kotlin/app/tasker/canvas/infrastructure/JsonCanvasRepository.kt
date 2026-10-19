@@ -4,6 +4,7 @@ import app.tasker.canvas.application.CanvasRepository
 import app.tasker.canvas.domain.Board
 import app.tasker.canvas.domain.BoardLayout
 import app.tasker.canvas.domain.BoardRule
+import app.tasker.canvas.domain.CanvasBackground
 import app.tasker.canvas.domain.Collect
 import app.tasker.canvas.domain.Canvas
 import app.tasker.canvas.domain.ChecklistItem
@@ -81,6 +82,7 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                 },
             )
         },
+        "background" to mapOf("pattern" to canvas.background.pattern.name, "tint" to canvas.background.tint?.name),
         "notes" to canvas.notes.map { n ->
             mapOf(
                 "id" to n.id.value,
@@ -136,6 +138,12 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                     },
                 )
             },
+            background = (m["background"] as? Map<*, *>)?.let { b ->
+                CanvasBackground(
+                    CanvasBackground.Pattern.entries.firstOrNull { it.name == b["pattern"] } ?: CanvasBackground.Pattern.Dots,
+                    Tint.entries.firstOrNull { it.name == b["tint"] },
+                )
+            } ?: CanvasBackground(),
             notes = (m["notes"] as? List<*>).orEmpty().map { it as Map<*, *> }.map { n ->
                 val id = NoteId(n["id"] as String)
                 val bounds = rectOf(n["rect"] as Map<*, *>)

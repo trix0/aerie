@@ -46,6 +46,9 @@ import app.tasker.app.TaskerServices
 import app.tasker.canvas.domain.Board
 import app.tasker.canvas.domain.BoardLayout
 import app.tasker.canvas.domain.BoardRule
+import app.tasker.canvas.domain.CanvasBackground
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import app.tasker.canvas.domain.Collect
 import app.tasker.canvas.domain.Canvas
 import app.tasker.canvas.domain.SnapGuide
@@ -155,9 +158,9 @@ fun CanvasScreen(
         Modifier
             .fillMaxSize()
             .onSizeChanged { canvasSize = it }
-            .background(TaskerColors.canvas)
+            .background(baseColor(canvas.background))
             .clipToBounds()
-            .drawBehind { drawDotGrid(viewport, density) }
+            .drawBehind { drawPattern(canvas.background.pattern, viewport, density) }
             .onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { e -> lastPress = e.changes.first().position }
             .onPointerEvent(PointerEventType.Press) { e ->
                 if (e.buttons.isSecondaryPressed && e.changes.none { it.isConsumed }) {
@@ -373,9 +376,12 @@ private fun menuEntries(
         } + MenuEntry.Divider + MenuEntry.Item("Manage presets…", onClick = onManagePresets)
     }
     if (board == null) {
+        if (m.background) return backgroundEntries(canvas.background, services)
         return listOf(
             MenuEntry.Item("New board here") { onNewBoard(services.createBoard(m.world)) },
             MenuEntry.Item("New note here") { services.createNote(m.world) },
+            MenuEntry.Divider,
+            MenuEntry.Item("Background…") { onOpenMenu(m.copy(background = true)) },
         )
     }
     if (m.rules) return ruleEntries(board, services)
@@ -391,6 +397,12 @@ private fun menuEntries(
         MenuEntry.Item(if (board.workspaces.isEmpty()) "Delete board" else "Delete board…", danger = true) { onDeleteBoard(board.id) },
     )
 }
+
+/** The canvas background: its pattern (ticked) and colour. */
+private fun backgroundEntries(background: CanvasBackground, services: TaskerServices): List<MenuEntry> =
+    CanvasBackground.Pattern.entries.map { p ->
+        MenuEntry.Item((if (background.pattern == p) "✓  " else "     ") + p.label) { services.setCanvasBackground(background.copy(pattern = p)) }
+    } + MenuEntry.Divider + MenuEntry.Colors("Background colour", background.tint) { services.setCanvasBackground(background.copy(tint = it)) }
 
 /** What an automatic board collects, ticked like a radio group, and whether it sends workspaces back. */
 private fun ruleEntries(board: Board, services: TaskerServices): List<MenuEntry> {
@@ -423,6 +435,8 @@ private data class CanvasMenu(
     val agents: Boolean = false,
     /** The board's "Collect automatically" choices instead of its right-click menu. */
     val rules: Boolean = false,
+    /** The canvas background choices instead of the empty canvas's right-click menu. */
+    val background: Boolean = false,
 )
 
 @Composable
@@ -452,9 +466,20 @@ private fun Hud(modifier: Modifier, claudeCommand: String?) {
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDotGrid(viewport: Viewport, density: Float) {
+/** The canvas colour, mixed with a little of the background's tint. */
+private fun baseColor(background: CanvasBackground): Color =
+    background.tint?.let { lerp(TaskerColors.canvas, TaskerColors.tint(it), 0.12f) } ?: TaskerColors.canvas
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPattern(pattern: CanvasBackground.Pattern, viewport: Viewport, density: Float) {
     val step = GRID_STEP * viewport.zoom * density
-    if (step < 12f) return
+    if (pattern == CanvasBackground.Pattern.Plain || step < 12f) return
+    if (pattern == CanvasBackground.Pattern.Grid) {
+        var gx = ((viewport.panX * density) % step + step) % step
+        while (gx < size.width) { drawLine(TaskerColors.gridDot, Offset(gx, 0f), Offset(gx, size.height), strokeWidth = density); gx += step }
+        var gy = ((viewport.panY * density) % step + step) % step
+        while (gy < size.height) { drawLine(TaskerColors.gridDot, Offset(0f, gy), Offset(size.width, gy), strokeWidth = density); gy += step }
+        return
+    }
     val points = ArrayList<Offset>()
     var x = ((viewport.panX * density) % step + step) % step
     while (x < size.width) {

@@ -190,6 +190,7 @@ data class Canvas(
     val viewport: Viewport = Viewport(),
     /** Sticky notes, back to front. */
     val notes: List<Note> = emptyList(),
+    val background: CanvasBackground = CanvasBackground(),
 ) {
 
     fun board(id: BoardId): Board? = boards.firstOrNull { it.id == id }
@@ -317,6 +318,8 @@ data class Canvas(
 
     private fun withCameFrom(id: TerminalId, board: BoardId): Canvas =
         findWorkspace(id)?.let { (b, w) -> replace(b.copy(workspaces = b.workspaces.map { if (it.id == id) w.copy(cameFrom = board) else it })) } ?: this
+
+    fun setBackground(background: CanvasBackground): CanvasChange = CanvasChange(copy(background = background), emptyList())
 
     fun setWorkspaceTint(id: TerminalId, tint: Tint?): CanvasChange = updateWorkspace(id) { it.copy(tint = tint) }
 

@@ -261,6 +261,17 @@ class McpTools(private val automation: TaskerAutomation) {
         ) { a -> automation.arrangeBoard(a.string("board"), a.bool("auto_arrange"), a.project) },
 
         Tool(
+            "set_canvas_background",
+            "Change what is drawn behind a project's boards: the pattern (dots, grid or plain) and a colour tint (or none). " +
+                "Values not given stay as they are.",
+            listOf(
+                Param("pattern", "string", "Background pattern", enum = listOf("dots", "grid", "plain")),
+                Param("color", "string", "Tint colour, or none", enum = Tint.entries.map { it.name.lowercase() } + "none"),
+                project,
+            ),
+        ) { a -> automation.setCanvasBackground(a.stringOrNull("pattern"), a.stringOrNull("color"), a.project) },
+
+        Tool(
             "set_board_rule",
             "Make a board automatic: it collects every workspace that starts needing input (needs_input), finishes its work " +
                 "(finished: working, then idle) or stops (stopped: exited or error), moving it in from its board. With send_back " +

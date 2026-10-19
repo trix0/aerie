@@ -10,6 +10,8 @@ import app.tasker.agents.domain.TaskInput
 import app.tasker.canvas.application.AddNoteItem
 import app.tasker.canvas.application.ArrangeBoard
 import app.tasker.canvas.application.SetBoardRule
+import app.tasker.canvas.application.SetCanvasBackground
+import app.tasker.canvas.domain.CanvasBackground
 import app.tasker.canvas.domain.BoardRule
 import app.tasker.canvas.domain.Collect
 import app.tasker.canvas.application.CanvasStore
@@ -113,6 +115,7 @@ class TaskerAutomation(
     private val sendInput: SendInput,
     private val statuses: StateFlow<Map<TerminalId, StatusInfo>>,
     private val setBoardRule: SetBoardRule,
+    private val setCanvasBackground: SetCanvasBackground,
     private val listLeftovers: ListLeftovers,
     private val removeLeftover: RemoveLeftover,
     private val startMaster: StartMasterTerminal,
@@ -271,6 +274,7 @@ class TaskerAutomation(
             "project" to project.name,
             "boards" to canvas.boards.map { boardView(it) },
             "notes" to canvas.notes.map { noteView(canvas, it) },
+            "background" to backgroundView(canvas.background),
         )
     }
 
@@ -345,6 +349,21 @@ class TaskerAutomation(
         setBoardRule.invoke(board.id, what?.let { BoardRule(it, sendBack) }, project.id)
         return boardView(store(project).canvas.value.board(board.id)!!)
     }
+
+    /** Changes the pattern ([pattern]: dots, grid, plain) and/or colour drawn behind a project's boards; null keeps a value. */
+    fun setCanvasBackground(pattern: String?, color: String?, projectRef: String?): Map<String, Any?> {
+        val project = resolveProject(projectRef)
+        val current = store(project).canvas.value.background
+        val p = pattern?.let { ref ->
+            CanvasBackground.Pattern.entries.firstOrNull { it.name.equals(ref.trim(), ignoreCase = true) }
+                ?: throw AutomationException("Unknown pattern '$ref'. Use dots, grid or plain.")
+        } ?: current.pattern
+        val tint = if (color == null) current.tint else parseTint(color)
+        setCanvasBackground.invoke(CanvasBackground(p, tint), project.id)
+        return mapOf("project" to project.name) + backgroundView(store(project).canvas.value.background)
+    }
+
+    private fun backgroundView(b: CanvasBackground) = mapOf("pattern" to b.pattern.name.lowercase(), "color" to b.tint?.name?.lowercase())
 
     // ----------------------------------------------------------------- notes
 
