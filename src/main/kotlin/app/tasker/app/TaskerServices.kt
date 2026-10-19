@@ -181,7 +181,7 @@ class TaskerServices {
         addProject, switchProject, listBranches, createBoard, renameBoard, deleteBoard, arrangeBoard, styleItems,
         createNote, moveNote, resizeNote, editNoteText, deleteNote, addNoteItem, toggleNoteItem, removeNoteItem, linkNoteItem,
         createWorkspace, closeWorkspace, retryWorkspaceSetup, moveWorkspace, renameWorkspace, sessions, startSession, sendInput,
-        monitor.statuses, listLeftovers, removeLeftover, startMaster, clock,
+        monitor.statuses, setBoardRule, listLeftovers, removeLeftover, startMaster, clock,
     )
     val apiServer: McpHttpServer = McpHttpServer(McpTools(automation), apiSettings)
 

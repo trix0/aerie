@@ -1,15 +1,15 @@
 package app.tasker.canvas.domain
 
 /** Which workspaces a board with a [BoardRule] collects by itself. */
-enum class Collect(val label: String) {
+enum class Collect(val label: String, val short: String) {
     /** Waiting for an answer from the user. */
-    NeedsInput("Workspaces needing input"),
+    NeedsInput("Workspaces needing input", "needs input"),
 
     /** Gone quiet after a stretch of work: the agent is done and waits for review. */
-    Finished("Finished workspaces"),
+    Finished("Finished workspaces", "finished"),
 
     /** Their program exited or failed. */
-    Stopped("Stopped workspaces"),
+    Stopped("Stopped workspaces", "stopped"),
 }
 
 /**

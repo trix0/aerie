@@ -43,7 +43,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import app.tasker.app.TaskerServices
+import app.tasker.canvas.domain.Board
 import app.tasker.canvas.domain.BoardLayout
+import app.tasker.canvas.domain.BoardRule
+import app.tasker.canvas.domain.Collect
 import app.tasker.canvas.domain.Canvas
 import app.tasker.canvas.domain.SnapGuide
 import app.tasker.canvas.domain.Viewport
@@ -319,7 +322,7 @@ fun CanvasScreen(
         }
 
         menu?.let { m ->
-            ContextMenu(m.screen, menuEntries(m, canvas, services, onAddWorkspace, onManagePresets, onCloseWorkspace, onDeleteBoard, onOpenTerminal) { newBoardId = it }) { menu = null }
+            ContextMenu(m.screen, menuEntries(m, canvas, services, onAddWorkspace, onManagePresets, onCloseWorkspace, onDeleteBoard, onOpenTerminal, { menu = it }) { newBoardId = it }) { menu = null }
         }
     }
 }
@@ -333,6 +336,7 @@ private fun menuEntries(
     onCloseWorkspace: (TerminalId) -> Unit,
     onDeleteBoard: (BoardId) -> Unit,
     onOpenTerminal: (TerminalId) -> Unit,
+    onOpenMenu: (CanvasMenu) -> Unit,
     onNewBoard: (BoardId) -> Unit,
 ): List<MenuEntry> {
     m.note?.let { id ->
@@ -374,16 +378,31 @@ private fun menuEntries(
             MenuEntry.Item("New note here") { services.createNote(m.world) },
         )
     }
+    if (m.rules) return ruleEntries(board, services)
     val auto = board.layout == BoardLayout.Grid
     return listOf(
         MenuEntry.Item("Add workspace") { onAddWorkspace(board.id, null) },
         MenuEntry.Item("Arrange terminals now") { services.arrangeBoard.now(board.id) },
         MenuEntry.Item(if (auto) "Turn auto-arrange off" else "Turn auto-arrange on") { services.arrangeBoard.setAutoArrange(board.id, !auto) },
         MenuEntry.Colors("Board colour", board.tint) { services.styleItems.tintBoard(board.id, it) },
+        MenuEntry.Item(board.rule?.let { "Collects ${it.collect.label.lowercase()}…" } ?: "Collect automatically…") { onOpenMenu(m.copy(rules = true)) },
         MenuEntry.Divider,
         MenuEntry.Item("New board here") { onNewBoard(services.createBoard(m.world)) },
         MenuEntry.Item(if (board.workspaces.isEmpty()) "Delete board" else "Delete board…", danger = true) { onDeleteBoard(board.id) },
     )
+}
+
+/** What an automatic board collects, ticked like a radio group, and whether it sends workspaces back. */
+private fun ruleEntries(board: Board, services: TaskerServices): List<MenuEntry> {
+    val rule = board.rule
+    fun mark(on: Boolean) = if (on) "✓  " else "     "
+    val choices = listOf(MenuEntry.Item(mark(rule == null) + "Don't collect") { services.setBoardRule(board.id, null) }) +
+        Collect.entries.map { c ->
+            MenuEntry.Item(mark(rule?.collect == c) + "Collect " + c.label.lowercase()) { services.setBoardRule(board.id, BoardRule(c, rule?.sendBack ?: true)) }
+        }
+    if (rule == null) return choices
+    return choices + MenuEntry.Divider +
+        MenuEntry.Item(mark(rule.sendBack) + "Send them back when that is over") { services.setBoardRule(board.id, rule.copy(sendBack = !rule.sendBack)) }
 }
 
 private fun relaunch(services: TaskerServices, canvas: Canvas, id: TerminalId) {
@@ -402,6 +421,8 @@ private data class CanvasMenu(
     val note: NoteId? = null,
     /** The board header's agent menu instead of the board's right-click menu. */
     val agents: Boolean = false,
+    /** The board's "Collect automatically" choices instead of its right-click menu. */
+    val rules: Boolean = false,
 )
 
 @Composable

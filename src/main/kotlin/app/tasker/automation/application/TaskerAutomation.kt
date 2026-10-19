@@ -9,6 +9,9 @@ import app.tasker.agents.domain.McpInput
 import app.tasker.agents.domain.TaskInput
 import app.tasker.canvas.application.AddNoteItem
 import app.tasker.canvas.application.ArrangeBoard
+import app.tasker.canvas.application.SetBoardRule
+import app.tasker.canvas.domain.BoardRule
+import app.tasker.canvas.domain.Collect
 import app.tasker.canvas.application.CanvasStore
 import app.tasker.canvas.application.CreateBoard
 import app.tasker.canvas.application.CreateNote
@@ -109,6 +112,7 @@ class TaskerAutomation(
     private val startSession: StartSession,
     private val sendInput: SendInput,
     private val statuses: StateFlow<Map<TerminalId, StatusInfo>>,
+    private val setBoardRule: SetBoardRule,
     private val listLeftovers: ListLeftovers,
     private val removeLeftover: RemoveLeftover,
     private val startMaster: StartMasterTerminal,
@@ -325,6 +329,20 @@ class TaskerAutomation(
     fun arrangeBoard(boardRef: String, autoArrange: Boolean?, projectRef: String?): Map<String, Any?> {
         val (project, board) = resolveBoard(boardRef, projectRef)
         if (autoArrange == null) arrangeBoard.now(board.id, project.id) else arrangeBoard.setAutoArrange(board.id, autoArrange, project.id)
+        return boardView(store(project).canvas.value.board(board.id)!!)
+    }
+
+    /** Makes a board collect workspaces by status ([collect]: needs_input, finished, stopped) or ordinary again (none). */
+    fun setBoardRule(boardRef: String, collect: String, sendBack: Boolean, projectRef: String?): Map<String, Any?> {
+        val (project, board) = resolveBoard(boardRef, projectRef)
+        val what = when (collect.trim().lowercase().replace(' ', '_')) {
+            "needs_input" -> Collect.NeedsInput
+            "finished" -> Collect.Finished
+            "stopped" -> Collect.Stopped
+            "none", "" -> null
+            else -> throw AutomationException("Unknown value '$collect' for collect. Use needs_input, finished, stopped or none.")
+        }
+        setBoardRule.invoke(board.id, what?.let { BoardRule(it, sendBack) }, project.id)
         return boardView(store(project).canvas.value.board(board.id)!!)
     }
 
@@ -776,6 +794,13 @@ class TaskerAutomation(
         "title" to board.title,
         "autoArrange" to (board.layout == BoardLayout.Grid),
         "color" to board.tint?.name?.lowercase(),
+        "collects" to when (board.rule?.collect) {
+            Collect.NeedsInput -> "needs_input"
+            Collect.Finished -> "finished"
+            Collect.Stopped -> "stopped"
+            null -> null
+        },
+        "sendBack" to board.rule?.sendBack,
         "workspaces" to board.workspaces.map { workspaceView(it) },
     )
 
