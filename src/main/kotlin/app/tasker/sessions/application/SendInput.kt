@@ -9,6 +9,7 @@ class SendInput(private val registry: SessionRegistry, private val clock: Clock)
         if (text.isEmpty()) return
         val handle = registry[id] ?: return
         handle.lastInputAt.set(clock.nowMillis())
+        if (handle.scrollback.getAndSet(0) != 0) handle.dirty.set(true) // typing returns to the live screen
         handle.terminal?.write(text)
     }
 
@@ -17,6 +18,7 @@ class SendInput(private val registry: SessionRegistry, private val clock: Clock)
         if (text.isEmpty()) return
         val handle = registry[id] ?: return
         handle.lastInputAt.set(clock.nowMillis())
+        if (handle.scrollback.getAndSet(0) != 0) handle.dirty.set(true) // typing returns to the live screen
         handle.terminal?.paste(text)
     }
 }

@@ -41,7 +41,7 @@ internal class PtyTerminal(
 ) : RunningTerminal {
 
     private val styleState = StyleState()
-    private val textBuffer = TerminalTextBuffer(spec.size.columns, spec.size.rows, styleState)
+    private val textBuffer = TerminalTextBuffer(spec.size.columns, spec.size.rows, styleState, HISTORY_LINES)
 
     @Volatile private var cursorVisible = true
     @Volatile private var windowTitle = ""
@@ -140,20 +140,46 @@ internal class PtyTerminal(
         }
     }
 
-    override fun snapshot(): ScreenSnapshot {
+    override fun snapshot(): ScreenSnapshot = history(0)
+
+    override fun history(scrollback: Int): ScreenSnapshot {
         textBuffer.lock()
         try {
             val columns = textBuffer.width
             val rows = textBuffer.height
-            val lines = (0 until rows).map { toScreenLine(textBuffer.getLine(it)) }
+            // The alternate screen (vim, less) has no history; the main screen's stays hidden behind it.
+            val alternate = textBuffer.isUsingAlternateBuffer
+            val history = if (alternate) 0 else textBuffer.historyLinesCount
+            val back = scrollback.coerceIn(0, history)
+            // getLine takes negative indices for history lines: -1 is the newest.
+            val lines = (0 until rows).map { toScreenLine(textBuffer.getLine(it - back)) }
             return ScreenSnapshot(
                 size = TerminalSize(columns.coerceAtLeast(20), rows.coerceAtLeast(5)),
                 lines = lines,
                 cursorColumn = terminal.cursorX - 1,
-                cursorRow = terminal.cursorY - 1,
-                cursorVisible = cursorVisible,
+                cursorRow = terminal.cursorY - 1 + back,
+                cursorVisible = cursorVisible && back == 0,
                 version = version.incrementAndGet(),
+                scrolledBack = back,
+                history = history,
+                alternateScreen = alternate,
             )
+        } finally {
+            textBuffer.unlock()
+        }
+    }
+
+    override fun text(fromLine: Int, fromColumn: Int, toLine: Int, toColumn: Int): String {
+        textBuffer.lock()
+        try {
+            val history = if (textBuffer.isUsingAlternateBuffer) 0 else textBuffer.historyLinesCount
+            val last = history + textBuffer.height - 1
+            return (fromLine.coerceIn(0, last)..toLine.coerceIn(0, last)).joinToString("\n") { line ->
+                val text = toScreenLine(textBuffer.getLine(line - history)).text
+                val start = if (line == fromLine) fromColumn.coerceIn(0, text.length) else 0
+                val end = if (line == toLine) (toColumn + 1).coerceIn(start, text.length) else text.length
+                text.substring(start, end).trimEnd()
+            }
         } finally {
             textBuffer.unlock()
         }
@@ -217,5 +243,8 @@ internal class PtyTerminal(
         const val DOUBLE_WIDTH_FILLER = '\uE000' // JediTerm's marker for the 2nd cell of a wide char
         const val PASTE_START = "\u001b[200~"
         const val PASTE_END = "\u001b[201~"
+
+        /** Lines kept above the screen for scrolling back. */
+        const val HISTORY_LINES = 10_000
     }
 }

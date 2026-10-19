@@ -223,6 +223,8 @@ fun TaskerApp(services: TaskerServices) {
                             onSend = { services.sendInput(masterId, it) },
                             onPaste = { services.sendInput.paste(masterId, it) },
                             onResize = { services.focusSession.dock(masterId, it) },
+                            onScroll = { services.scrollSession.by(masterId, it) },
+                            onLive = { services.scrollSession.toLive(masterId) },
                             onWidthChange = { masterWidth = it.coerceIn(MASTER_MIN_WIDTH, MASTER_MAX_WIDTH) },
                             onRestart = {
                                 val project = projects.activeId
@@ -376,6 +378,8 @@ fun TaskerApp(services: TaskerServices) {
                     onSend = { services.sendInput(workspace.id, it) },
                     onPaste = { services.sendInput.paste(workspace.id, it) },
                     onResize = { services.focusSession.focus(workspace.id, it) },
+                    onScroll = { services.scrollSession.by(workspace.id, it) },
+                    onLive = { services.scrollSession.toLive(workspace.id) },
                     onClose = close,
                 )
             }

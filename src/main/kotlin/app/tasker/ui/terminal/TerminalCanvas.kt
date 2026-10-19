@@ -51,6 +51,8 @@ fun TerminalCanvas(
     fontSize: TextUnit = 13.sp,
     fit: Boolean = true,
     showCursor: Boolean = false,
+    /** Selected cells, by absolute line (see [ScreenSnapshot.firstLine]), start before end. */
+    selection: CellRange? = null,
 ) {
     val measurer = rememberTextMeasurer(cacheSize = 0)
     val style = terminalTextStyle(fontSize)
@@ -64,6 +66,7 @@ fun TerminalCanvas(
         val naturalHeight = snapshot.size.rows * cell.height
         val factor = if (fit) min(size.width / naturalWidth, size.height / naturalHeight) else 1f
         withTransform({ scale(factor, factor, pivot = Offset.Zero) }) {
+            selection?.let { drawSelection(it, snapshot, cell) }
             layouts.forEachIndexed { row, layout ->
                 if (layout != null) drawText(layout, topLeft = Offset(0f, row * cell.height))
             }
@@ -77,6 +80,20 @@ fun TerminalCanvas(
         }
     }
 }
+
+/** A translucent band over each selected row part. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSelection(range: CellRange, snapshot: ScreenSnapshot, cell: Size) {
+    for (row in 0 until snapshot.lines.size) {
+        val line = snapshot.firstLine + row
+        if (line < range.start.line || line > range.end.line) continue
+        val from = if (line == range.start.line) range.start.column else 0
+        val to = if (line == range.end.line) range.end.column else snapshot.size.columns - 1
+        if (to < from) continue
+        drawRect(SELECTION, Offset(from * cell.width, row * cell.height), Size((to - from + 1) * cell.width, cell.height))
+    }
+}
+
+private val SELECTION = Color(0x664C8DF6)
 
 private fun terminalTextStyle(fontSize: TextUnit) =
     TextStyle(fontFamily = FontFamily.Monospace, fontSize = fontSize, color = TaskerColors.terminalForeground)

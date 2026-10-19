@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -41,13 +42,16 @@ import app.tasker.sessions.domain.TerminalSize
 import app.tasker.ui.canvas.Chip
 import app.tasker.ui.canvas.PillButton
 import app.tasker.ui.canvas.StatusDot
-import app.tasker.ui.canvas.rememberScreen
+import app.tasker.ui.canvas.rememberView
 import app.tasker.ui.common.TaskerColors
 import app.tasker.ui.common.primaryModifierLabel
 import app.tasker.ui.common.swallowPointer
 import app.tasker.ui.terminal.CaptureTerminalKeys
+import app.tasker.ui.terminal.InteractiveTerminal
+import app.tasker.ui.terminal.TerminalSelection
+import app.tasker.ui.terminal.isCopy
+import app.tasker.ui.terminal.isModifierKey
 import app.tasker.ui.terminal.isPrimary
-import app.tasker.ui.terminal.TerminalCanvas
 import app.tasker.ui.terminal.rememberCellSize
 import java.awt.Cursor
 import java.awt.event.KeyEvent
@@ -70,16 +74,28 @@ fun MasterPanel(
     onSend: (String) -> Unit,
     onPaste: (String) -> Unit,
     onResize: (TerminalSize) -> Unit,
+    /** Scrolls the history by this many lines (up positive). */
+    onScroll: (Int) -> Unit,
+    onLive: () -> Unit,
     onWidthChange: (Dp) -> Unit,
     onRestart: () -> Unit,
     onHide: () -> Unit,
     onUndock: () -> Unit,
 ) {
-    val snapshot by rememberScreen(handle)
+    val view by rememberView(handle)
+    val selection = remember(handle) { TerminalSelection() }
     val currentUndock by rememberUpdatedState(onUndock)
     val currentTakeKeyboard by rememberUpdatedState(onTakeKeyboard)
     DisposableEffect(Unit) { onDispose { currentUndock() } }
-    if (hasKeyboard) CaptureTerminalKeys(handle ?: Unit, onSend, onPaste) { e -> isMasterShortcut(e).also { if (it) onHide() } }
+    if (hasKeyboard) {
+        CaptureTerminalKeys(handle ?: Unit, onSend, onPaste) { e ->
+            when {
+                isCopy(e, selection.range != null) -> { selection.copy(handle); true }
+                isMasterShortcut(e) -> { onHide(); true }
+                else -> { if (!isModifierKey(e)) selection.clear(); false }
+            }
+        }
+    }
 
     Row(Modifier.width(width).fillMaxHeight().swallowPointer()) {
         ResizeEdge(width, onWidthChange)
@@ -128,7 +144,7 @@ fun MasterPanel(
                 val columns = (constraints.maxWidth / cell.width).toInt().coerceAtLeast(20)
                 val rows = (constraints.maxHeight / cell.height).toInt().coerceAtLeast(5)
                 LaunchedEffect(handle, columns, rows) { onResize(TerminalSize(columns, rows)) }
-                TerminalCanvas(snapshot, Modifier.fillMaxSize(), fontSize = FONT_SIZE, fit = false, showCursor = hasKeyboard)
+                InteractiveTerminal(view, handle, selection, FONT_SIZE, showCursor = hasKeyboard, onScroll, onLive, onPaste, Modifier.fillMaxSize())
             }
         }
     }

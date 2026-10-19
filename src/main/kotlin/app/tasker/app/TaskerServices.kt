@@ -53,6 +53,7 @@ import app.tasker.monitoring.application.MonitorSessions
 import app.tasker.notifications.application.NotifyUser
 import app.tasker.notifications.infrastructure.DesktopNotifier
 import app.tasker.sessions.application.FocusSession
+import app.tasker.sessions.application.ScrollSession
 import app.tasker.sessions.application.SendInput
 import app.tasker.sessions.application.SessionRegistry
 import app.tasker.sessions.application.SessionsReactToCanvas
@@ -140,6 +141,7 @@ class TaskerServices {
     val stopSession = StopSession(sessions)
     val sendInput = SendInput(sessions, clock)
     val focusSession = FocusSession(sessions)
+    val scrollSession = ScrollSession(sessions)
 
     // Workspaces (worktree + branch per workspace in git projects)
     private val shellSyntax = if (ShellResolver.isWindows) ShellSyntax.PowerShell else ShellSyntax.Posix

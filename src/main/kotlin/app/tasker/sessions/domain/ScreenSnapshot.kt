@@ -8,7 +8,16 @@ data class ScreenSnapshot(
     val cursorRow: Int,
     val cursorVisible: Boolean,
     val version: Long,
+    /** How many lines above the live screen this view starts (0: the live screen). */
+    val scrolledBack: Int = 0,
+    /** How many lines of history there are above the live screen. */
+    val history: Int = 0,
+    /** The program uses the alternate screen (vim, less, full-screen TUIs): it has no history of its own. */
+    val alternateScreen: Boolean = false,
 ) {
+    /** Absolute number of the first row shown, counted from the oldest history line; stable while output arrives. */
+    val firstLine: Int get() = history - scrolledBack
+
     /** The last [count] non-blank lines, used by status detection. */
     fun tail(count: Int): List<String> =
         lines.map { it.text.trimEnd() }.dropLastWhile { it.isBlank() }.takeLast(count)

@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,14 +30,14 @@ import app.tasker.sessions.domain.TerminalSize
 import app.tasker.ui.canvas.Chip
 import app.tasker.ui.canvas.PillButton
 import app.tasker.ui.canvas.StatusDot
-import app.tasker.ui.canvas.rememberScreen
+import app.tasker.ui.canvas.rememberView
 import app.tasker.ui.common.TaskerColors
 import app.tasker.ui.common.swallowPointer
 import app.tasker.ui.common.primaryModifierLabel
 import java.awt.event.KeyEvent
 
 /**
- * The maximised terminal. All keystrokes go straight to the session (captured at the AWT level so
+ * The maximised terminal. All keystrokes go straight to the session (copy aside) (captured at the AWT level so
  * TUIs like Claude Code and vim get every key, Esc included). [primaryModifierLabel]Enter returns to the canvas.
  */
 @Composable
@@ -47,10 +48,20 @@ fun FocusedTerminal(
     onSend: (String) -> Unit,
     onPaste: (String) -> Unit,
     onResize: (TerminalSize) -> Unit,
+    /** Scrolls the history by this many lines (up positive). */
+    onScroll: (Int) -> Unit,
+    onLive: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val snapshot by rememberScreen(handle)
-    CaptureTerminalKeys(workspace.id, onSend, onPaste) { e -> isPrimary(e, KeyEvent.VK_ENTER).also { if (it) onClose() } }
+    val view by rememberView(handle)
+    val selection = remember(workspace.id) { TerminalSelection() }
+    CaptureTerminalKeys(workspace.id, onSend, onPaste) { e ->
+        when {
+            isCopy(e, selection.range != null) -> { selection.copy(handle); true }
+            isPrimary(e, KeyEvent.VK_ENTER) -> { onClose(); true }
+            else -> { if (!isModifierKey(e)) selection.clear(); false }
+        }
+    }
 
     Column(Modifier.fillMaxSize().swallowPointer().background(Color(0xF00E1014)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -72,7 +83,7 @@ fun FocusedTerminal(
             val columns = (constraints.maxWidth / cell.width).toInt().coerceAtLeast(20)
             val rows = (constraints.maxHeight / cell.height).toInt().coerceAtLeast(5)
             LaunchedEffect(workspace.id, columns, rows) { onResize(TerminalSize(columns, rows)) }
-            TerminalCanvas(snapshot, Modifier.fillMaxSize(), fontSize = FONT_SIZE, fit = false, showCursor = true)
+            InteractiveTerminal(view, handle, selection, FONT_SIZE, showCursor = true, onScroll, onLive, onPaste, Modifier.fillMaxSize())
         }
     }
 }

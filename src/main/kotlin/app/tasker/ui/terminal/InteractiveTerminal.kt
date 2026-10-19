@@ -1,0 +1,193 @@
+package app.tasker.ui.terminal
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.tasker.sessions.application.SessionHandle
+import app.tasker.sessions.domain.ScreenSnapshot
+import app.tasker.ui.canvas.PillButton
+import app.tasker.ui.common.TaskerColors
+import app.tasker.ui.common.isMac
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
+import java.awt.event.KeyEvent
+import kotlin.math.roundToInt
+
+/** A cell of a terminal's screen or history: [line] is absolute (see [ScreenSnapshot.firstLine]). */
+data class CellPos(val line: Int, val column: Int) : Comparable<CellPos> {
+    override fun compareTo(other: CellPos) = compareValuesBy(this, other, { it.line }, { it.column })
+}
+
+data class CellRange(val start: CellPos, val end: CellPos)
+
+/** The text the user selected in an open terminal, kept by absolute line so it survives scrolling and new output. */
+class TerminalSelection {
+    private var anchor by mutableStateOf<CellPos?>(null)
+    private var head by mutableStateOf<CellPos?>(null)
+
+    /** The selected range, start before end; null when nothing (or a single click) is selected. */
+    val range: CellRange?
+        get() {
+            val a = anchor ?: return null
+            val h = head ?: return null
+            if (a == h) return null
+            return if (a <= h) CellRange(a, h) else CellRange(h, a)
+        }
+
+    internal fun start(at: CellPos) {
+        anchor = at
+        head = at
+    }
+
+    internal fun extend(to: CellPos) {
+        head = to
+    }
+
+    fun clear() {
+        anchor = null
+        head = null
+    }
+
+    /** Copies the selection of [handle]'s terminal to the clipboard and clears it; false when nothing is selected. */
+    fun copy(handle: SessionHandle?): Boolean {
+        val r = range ?: return false
+        val text = handle?.text(r.start.line, r.start.column, r.end.line, r.end.column).orEmpty()
+        if (text.isNotEmpty()) copyToClipboard(text)
+        clear()
+        return true
+    }
+}
+
+/**
+ * Whether [e] is the copy shortcut: Cmd+C on macOS; Ctrl+Shift+C, or Ctrl+C while text is selected, elsewhere (plain
+ * Ctrl+C without a selection still interrupts the program, as in Windows Terminal).
+ */
+fun isCopy(e: KeyEvent, hasSelection: Boolean): Boolean =
+    e.keyCode == KeyEvent.VK_C && if (isMac) e.isMetaDown else e.isControlDown && (e.isShiftDown || hasSelection)
+
+/** Shift, Ctrl, Alt, Cmd or AltGr pressed alone (the start of a shortcut). */
+fun isModifierKey(e: KeyEvent): Boolean =
+    e.keyCode == KeyEvent.VK_SHIFT || e.keyCode == KeyEvent.VK_CONTROL || e.keyCode == KeyEvent.VK_ALT ||
+        e.keyCode == KeyEvent.VK_META || e.keyCode == KeyEvent.VK_ALT_GRAPH
+
+/**
+ * An open terminal the user works in: the mouse wheel scrolls its history ([onScroll], lines up), dragging selects
+ * text ([selection]), a right-click copies the selection or else pastes ([onPaste]). While scrolled up, a bar tells
+ * how far and leads back to the live screen ([onLive]).
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun InteractiveTerminal(
+    view: ScreenSnapshot,
+    handle: SessionHandle?,
+    selection: TerminalSelection,
+    fontSize: TextUnit,
+    showCursor: Boolean,
+    onScroll: (Int) -> Unit,
+    onLive: () -> Unit,
+    onPaste: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cell = rememberCellSize(fontSize)
+    val currentView by rememberUpdatedState(view)
+    val currentHandle by rememberUpdatedState(handle)
+    val currentScroll by rememberUpdatedState(onScroll)
+    val currentPaste by rememberUpdatedState(onPaste)
+    var wheel by remember { mutableStateOf(0f) }
+
+    fun cellAt(p: Offset, view: ScreenSnapshot) = CellPos(
+        line = view.firstLine + (p.y / cell.height).toInt().coerceIn(0, view.size.rows - 1),
+        column = (p.x / cell.width).toInt().coerceIn(0, view.size.columns - 1),
+    )
+
+    Box(modifier) {
+        TerminalCanvas(
+            view,
+            Modifier
+                .fillMaxSize()
+                .onPointerEvent(PointerEventType.Scroll) { e ->
+                    // A wheel notch is 1; touchpads send fractions, so they add up until a whole line.
+                    wheel += -e.changes.first().scrollDelta.y * LINES_PER_NOTCH
+                    val lines = wheel.roundToInt()
+                    if (lines != 0) {
+                        wheel -= lines
+                        currentScroll(lines)
+                    }
+                    e.changes.forEach { it.consume() }
+                }
+                .pointerInput(cell) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val buttons = currentEvent.buttons
+                        if (buttons.isSecondaryPressed) {
+                            if (!selection.copy(currentHandle)) clipboardText()?.let { currentPaste(it) }
+                            return@awaitEachGesture
+                        }
+                        if (!buttons.isPrimaryPressed) return@awaitEachGesture
+                        selection.start(cellAt(down.position, currentView))
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            selection.extend(cellAt(change.position, currentView))
+                        }
+                    }
+                },
+            fontSize = fontSize,
+            fit = false,
+            showCursor = showCursor,
+            selection = selection.range,
+        )
+        if (view.scrolledBack > 0) {
+            Row(
+                Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(RoundedCornerShape(8.dp))
+                    .background(TaskerColors.boardHeader).padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                BasicText(
+                    "↑ ${view.scrolledBack} lines up · scroll down or type to return",
+                    style = TextStyle(color = TaskerColors.textMuted, fontSize = 12.sp),
+                )
+                PillButton("Back to live", onLive)
+            }
+        }
+    }
+}
+
+private const val LINES_PER_NOTCH = 3f
+
+fun copyToClipboard(text: String) {
+    try {
+        Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
+    } catch (_: Exception) {
+        // The clipboard is busy (another app holds it); nothing to do.
+    }
+}

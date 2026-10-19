@@ -65,11 +65,10 @@ import app.tasker.shared.kernel.TerminalId
 import app.tasker.shared.kernel.WorldPoint
 import app.tasker.shared.kernel.WorldRect
 import app.tasker.ui.common.TaskerColors
+import app.tasker.ui.terminal.copyToClipboard
 import app.tasker.ui.common.primaryModifierLabel
 import app.tasker.ui.common.swallowPointer
 import kotlinx.coroutines.delay
-import java.awt.Toolkit
-import java.awt.datatransfer.StringSelection
 
 /** A request (from the sidebar) to bring a board on screen, and optionally start renaming it. */
 data class ShowBoard(val id: BoardId, val rename: Boolean = false)
@@ -498,4 +497,3 @@ private const val SCROLL_SPEED = 40f
 private const val SNAP_PX = 10f
 private const val FIT_MARGIN = 60f
 
-private fun copyToClipboard(text: String) = Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)

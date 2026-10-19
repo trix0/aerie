@@ -43,7 +43,7 @@ fun isPrimary(e: KeyEvent, keyCode: Int): Boolean = e.keyCode == keyCode && if (
 private fun isPaste(e: KeyEvent): Boolean =
     e.keyCode == KeyEvent.VK_V && if (isMac) e.isMetaDown else e.isControlDown
 
-private fun clipboardText(): String? = try {
+internal fun clipboardText(): String? = try {
     Toolkit.getDefaultToolkit().systemClipboard.getData(DataFlavor.stringFlavor) as? String
 } catch (_: Exception) {
     null

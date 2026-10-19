@@ -99,7 +99,15 @@ class SessionRegistry(
             val interval = if (handle.id == focused || handle.id in docked) FRAME_MILLIS else PREVIEW_MILLIS
             if (now - handle.lastSnapshotAt < interval || !handle.dirty.getAndSet(false)) continue
             val terminal = handle.terminal ?: continue
-            handle.screenState.value = terminal.snapshot()
+            val live = terminal.snapshot()
+            handle.screenState.value = live
+            // While scrolled up, stay on the same lines as new output pushes the screen into the history.
+            val grown = if (handle.lastHistory < 0) 0 else live.history - handle.lastHistory
+            handle.lastHistory = live.history
+            val back = handle.scrollback.get().let { if (it > 0 && grown > 0) handle.scrollback.addAndGet(grown) else it }
+            val view = if (back == 0) live else terminal.history(back)
+            if (view.scrolledBack != back) handle.scrollback.set(view.scrolledBack) // the terminal clamps to its history
+            handle.viewState.value = view
             handle.lastSnapshotAt = now
         }
     }
