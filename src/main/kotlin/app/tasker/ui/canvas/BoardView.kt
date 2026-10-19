@@ -171,7 +171,7 @@ fun BoardView(
             }
             if (working > 0) Chip("$working working", TaskerColors.working)
             if (needsInput > 0) Chip("$needsInput needs input", TaskerColors.needsInput)
-            board.rule?.let { Chip("⇄ Collects " + it.collect.short, TaskerColors.accent) }
+            board.rule?.let { Chip("⇅ Auto-sort: " + it.collect.short, TaskerColors.accent) }
             val auto = board.layout == BoardLayout.Grid
             PillButton(if (auto) "Auto-arrange ✓" else "Auto-arrange", { current.onToggleAutoArrange() }, if (auto) TaskerColors.accent else TaskerColors.textMuted)
             PillButton("+ $defaultAgent", { current.onAddWorkspace() })

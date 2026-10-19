@@ -344,7 +344,7 @@ class TaskerAutomation(
             "finished" -> Collect.Finished
             "stopped" -> Collect.Stopped
             "none", "" -> null
-            else -> throw AutomationException("Unknown value '$collect' for collect. Use needs_input, finished, stopped or none.")
+            else -> throw AutomationException("Unknown value '$collect' for sort_in. Use needs_input, finished, stopped or none.")
         }
         setBoardRule.invoke(board.id, what?.let { BoardRule(it, sendBack) }, project.id)
         return boardView(store(project).canvas.value.board(board.id)!!)
@@ -813,7 +813,7 @@ class TaskerAutomation(
         "title" to board.title,
         "autoArrange" to (board.layout == BoardLayout.Grid),
         "color" to board.tint?.name?.lowercase(),
-        "collects" to when (board.rule?.collect) {
+        "autoSort" to when (board.rule?.collect) {
             Collect.NeedsInput -> "needs_input"
             Collect.Finished -> "finished"
             Collect.Stopped -> "stopped"

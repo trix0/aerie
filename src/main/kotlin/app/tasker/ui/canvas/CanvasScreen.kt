@@ -391,7 +391,7 @@ private fun menuEntries(
         MenuEntry.Item("Arrange terminals now") { services.arrangeBoard.now(board.id) },
         MenuEntry.Item(if (auto) "Turn auto-arrange off" else "Turn auto-arrange on") { services.arrangeBoard.setAutoArrange(board.id, !auto) },
         MenuEntry.Colors("Board colour", board.tint) { services.styleItems.tintBoard(board.id, it) },
-        MenuEntry.Item(board.rule?.let { "Collects ${it.collect.label.lowercase()}…" } ?: "Collect automatically…") { onOpenMenu(m.copy(rules = true)) },
+        MenuEntry.Item(board.rule?.let { "Auto-sort: ${it.collect.short}…" } ?: "Auto-sort into this board…") { onOpenMenu(m.copy(rules = true)) },
         MenuEntry.Divider,
         MenuEntry.Item("New board here") { onNewBoard(services.createBoard(m.world)) },
         MenuEntry.Item(if (board.workspaces.isEmpty()) "Delete board" else "Delete board…", danger = true) { onDeleteBoard(board.id) },
@@ -404,17 +404,17 @@ private fun backgroundEntries(background: CanvasBackground, services: TaskerServ
         MenuEntry.Item((if (background.pattern == p) "✓  " else "     ") + p.label, keepOpen = true) { services.setCanvasBackground(background.copy(pattern = p)) }
     } + MenuEntry.Divider + MenuEntry.Colors("Background colour", background.tint, keepOpen = true) { services.setCanvasBackground(background.copy(tint = it)) }
 
-/** What an automatic board collects, ticked like a radio group, and whether it sends workspaces back. */
+/** What the board auto-sorts in, ticked like a radio group, and whether it sends workspaces back. Stays open while choosing. */
 private fun ruleEntries(board: Board, services: TaskerServices): List<MenuEntry> {
     val rule = board.rule
     fun mark(on: Boolean) = if (on) "✓  " else "     "
-    val choices = listOf(MenuEntry.Item(mark(rule == null) + "Don't collect") { services.setBoardRule(board.id, null) }) +
+    val choices = listOf(MenuEntry.Item(mark(rule == null) + "Off", keepOpen = true) { services.setBoardRule(board.id, null) }) +
         Collect.entries.map { c ->
-            MenuEntry.Item(mark(rule?.collect == c) + "Collect " + c.label.lowercase()) { services.setBoardRule(board.id, BoardRule(c, rule?.sendBack ?: true)) }
+            MenuEntry.Item(mark(rule?.collect == c) + c.label, keepOpen = true) { services.setBoardRule(board.id, BoardRule(c, rule?.sendBack ?: true)) }
         }
     if (rule == null) return choices
     return choices + MenuEntry.Divider +
-        MenuEntry.Item(mark(rule.sendBack) + "Send them back when that is over") { services.setBoardRule(board.id, rule.copy(sendBack = !rule.sendBack)) }
+        MenuEntry.Item(mark(rule.sendBack) + "Send them back afterwards", keepOpen = true) { services.setBoardRule(board.id, rule.copy(sendBack = !rule.sendBack)) }
 }
 
 private fun relaunch(services: TaskerServices, canvas: Canvas, id: TerminalId) {
@@ -433,7 +433,7 @@ private data class CanvasMenu(
     val note: NoteId? = null,
     /** The board header's agent menu instead of the board's right-click menu. */
     val agents: Boolean = false,
-    /** The board's "Collect automatically" choices instead of its right-click menu. */
+    /** The board's "Auto-sort" choices instead of its right-click menu. */
     val rules: Boolean = false,
     /** The canvas background choices instead of the empty canvas's right-click menu. */
     val background: Boolean = false,

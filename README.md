@@ -40,8 +40,9 @@ Or open the folder in IntelliJ IDEA and run `app.tasker.app.MainKt`.
    Ask it e.g. "split the payments refactor into three workspaces and keep the note's checklist up to date". Click
    into it to type; click anywhere else to give the keyboard back. Hiding keeps it running; **Restart** starts it
    again. Its preset is chosen in ⚙ Project settings ("The master terminal runs").
-8. Right-click a board → **Collect automatically…** to make it collect workspaces that need input, finished their
-   work or stopped (e.g. a *Questions* or *Review* column). With "Send them back" they return to their board after.
+8. Right-click a board → **Auto-sort into this board…** to have workspaces that need input, finished their work or
+   stopped move into it by themselves (e.g. a *Questions* or *Review* column). With "Send them back afterwards" they
+   return to their own board once that is over.
 
 The board auto-saves to `~/Library/Application Support/Tasker/boards/default.json` (macOS) or
 `%APPDATA%\Tasker\boards\default.json` (Windows). On restart every card's command is launched again.
@@ -65,8 +66,8 @@ Tools:
 - Projects: list_projects, add_project, open_project, list_branches.
 - Agent presets: list_presets, create_preset, update_preset, delete_preset, set_default_preset.
 - Project MCP servers: list_mcp_servers, add_mcp_server, update_mcp_server, remove_mcp_server, share_tasker_tools.
-- Canvas: get_canvas, create_board, rename_board, delete_board, arrange_board, set_board_rule (automatic
-  boards: collect workspaces that need input, finished or stopped, and send them back), set_canvas_background.
+- Canvas: get_canvas, create_board, rename_board, delete_board, arrange_board, set_board_auto_sort
+  (a board pulls in workspaces that need input, finished or stopped, and sends them back afterwards), set_canvas_background.
 - Notes: create_note, update_note, delete_note, add_note_item, update_note_item, remove_note_item, link_note_item.
 - Workspaces: create_workspace (title, preset or command + args, task, base branch, branch name, env vars),
   send_input (text and keys like down/enter/ctrl+c), read_terminal, wait_for_terminal, move_workspace, set_color,

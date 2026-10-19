@@ -272,18 +272,18 @@ class McpTools(private val automation: TaskerAutomation) {
         ) { a -> automation.setCanvasBackground(a.stringOrNull("pattern"), a.stringOrNull("color"), a.project) },
 
         Tool(
-            "set_board_rule",
-            "Make a board automatic: it collects every workspace that starts needing input (needs_input), finishes its work " +
+            "set_board_auto_sort",
+            "Make a board auto-sort: it pulls in every workspace that starts needing input (needs_input), finishes its work " +
                 "(finished: working, then idle) or stops (stopped: exited or error), moving it in from its board. With send_back " +
                 "(default true) the workspace returns to the board it came from once that is over (e.g. after its question was " +
-                "answered). collect none makes it an ordinary board again.",
+                "answered). sort_in none makes it an ordinary board again.",
             listOf(
                 Param("board", "string", "Board id or title", required = true),
-                Param("collect", "string", "What it collects", required = true, enum = listOf("needs_input", "finished", "stopped", "none")),
+                Param("sort_in", "string", "Which workspaces it pulls in", required = true, enum = listOf("needs_input", "finished", "stopped", "none")),
                 Param("send_back", "boolean", "Send workspaces back when that is over (default true)"),
                 project,
             ),
-        ) { a -> automation.setBoardRule(a.string("board"), a.string("collect"), a.bool("send_back") ?: true, a.project) },
+        ) { a -> automation.setBoardRule(a.string("board"), a.string("sort_in"), a.bool("send_back") ?: true, a.project) },
 
         // ------------------------------------------------------------- notes
 
