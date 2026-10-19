@@ -42,7 +42,8 @@ class Args(private val raw: Map<*, *>) {
     fun stringOrNull(name: String): String? = raw[name] as? String
     fun bool(name: String): Boolean? = raw[name] as? Boolean
     fun number(name: String): Double? = (raw[name] as? Number)?.toDouble()
-    fun strings(name: String): List<String> = (raw[name] as? List<*>)?.map { it.toString() } ?: emptyList()
+    fun strings(name: String): List<String> = stringsOrNull(name) ?: emptyList()
+    fun stringsOrNull(name: String): List<String>? = (raw[name] as? List<*>)?.map { it.toString() }
     fun stringMap(name: String): Map<String, String> =
         stringMapOrNull(name) ?: emptyMap()
     fun stringMapOrNull(name: String): Map<String, String>? =
@@ -112,8 +113,13 @@ class McpTools(private val automation: TaskerAutomation) {
                 Param("command", "string", "Command line typed into the shell: program and fixed arguments (empty for a plain shell)"),
                 Param("takes_task", "boolean", "Append the workspace's task, quoted, as the last argument (default false)"),
                 Param("env", "object", "Environment variables for its terminals, e.g. {\"PORT\": \"3001\"}"),
+                Param("passes_mcp", "boolean", "Give it the project's MCP servers as `--mcp-config <file>`, like Claude Code (default false)"),
             ),
-        ) { a -> automation.createPreset(a.string("name"), a.stringOrNull("command").orEmpty(), a.bool("takes_task") ?: false, a.stringMap("env")) },
+        ) { a ->
+            automation.createPreset(
+                a.string("name"), a.stringOrNull("command").orEmpty(), a.bool("takes_task") ?: false, a.stringMap("env"), a.bool("passes_mcp") ?: false,
+            )
+        },
 
         Tool(
             "update_preset",
@@ -124,9 +130,13 @@ class McpTools(private val automation: TaskerAutomation) {
                 Param("command", "string", "New command line (empty for a plain shell)"),
                 Param("takes_task", "boolean", "Append the workspace's task as the last argument"),
                 Param("env", "object", "Replaces its environment variables"),
+                Param("passes_mcp", "boolean", "Give it the project's MCP servers (`--mcp-config <file>`)"),
             ),
         ) { a ->
-            automation.updatePreset(a.string("preset"), a.stringOrNull("name"), a.stringOrNull("command"), a.bool("takes_task"), a.stringMapOrNull("env"))
+            automation.updatePreset(
+                a.string("preset"), a.stringOrNull("name"), a.stringOrNull("command"), a.bool("takes_task"), a.stringMapOrNull("env"),
+                a.bool("passes_mcp"),
+            )
         },
 
         Tool(
@@ -140,6 +150,68 @@ class McpTools(private val automation: TaskerAutomation) {
             "Choose the agent preset a project's new workspaces start when create_workspace gets no preset.",
             listOf(Param("preset", "string", "Preset id or name", required = true), project),
         ) { a -> automation.setDefaultPreset(a.string("preset"), a.project) },
+
+        // ------------------------------------------------------------- project MCP servers
+
+        Tool(
+            "list_mcp_servers",
+            "List the MCP servers every agent started in a project gets (if its preset passes MCP servers, like Claude Code), " +
+                "and whether they also get Tasker's own tools. Values of environment variables and headers are not shown.",
+            listOf(project),
+        ) { a -> automation.listMcpServers(a.project) },
+
+        Tool(
+            "add_mcp_server",
+            "Give every agent started (or restarted) from now on in a project an MCP server: one started by a command " +
+                "(e.g. command 'npx', args ['-y', '@modelcontextprotocol/server-filesystem', '/repo']) or one running at a url. " +
+                "Running agents are not changed.",
+            listOf(
+                Param("name", "string", "Name agents see, letters, digits, - and _ (unique in the project)", required = true),
+                Param("command", "string", "Program that starts the server (for a server started by command)"),
+                Param("args", "array", "Its arguments", itemType = "string"),
+                Param("env", "object", "Its environment variables"),
+                Param("url", "string", "http(s) URL of a running server (instead of command)"),
+                Param("headers", "object", "HTTP headers, e.g. {\"Authorization\": \"Bearer …\"}"),
+                project,
+            ),
+        ) { a ->
+            automation.addMcpServer(
+                a.string("name"), a.stringOrNull("command"), a.strings("args"), a.stringMap("env"),
+                a.stringOrNull("url"), a.stringMap("headers"), a.project,
+            )
+        },
+
+        Tool(
+            "update_mcp_server",
+            "Change a project's MCP server; only the given values change (env and headers are replaced as a whole). Giving a " +
+                "url makes it a server running at that url; giving a command, one started by that command.",
+            listOf(
+                Param("server", "string", "Its current name", required = true),
+                Param("name", "string", "New name"),
+                Param("command", "string", "New command"),
+                Param("args", "array", "New arguments", itemType = "string"),
+                Param("env", "object", "New environment variables"),
+                Param("url", "string", "New url"),
+                Param("headers", "object", "New headers"),
+                project,
+            ),
+        ) { a ->
+            automation.updateMcpServer(
+                a.string("server"), a.stringOrNull("name"), a.stringOrNull("command"), a.stringsOrNull("args"),
+                a.stringMapOrNull("env"), a.stringOrNull("url"), a.stringMapOrNull("headers"), a.project,
+            )
+        },
+
+        Tool(
+            "remove_mcp_server", "Remove an MCP server from a project. Agents already running keep it until restarted.",
+            listOf(Param("server", "string", "Its name", required = true), project),
+        ) { a -> automation.removeMcpServer(a.string("server"), a.project) },
+
+        Tool(
+            "share_tasker_tools",
+            "Give the agents started in a project Tasker's own tools too (these tools: read terminals, edit notes, …), or stop doing so.",
+            listOf(Param("enabled", "boolean", "true to give them, false to stop", required = true), project),
+        ) { a -> automation.shareTaskerTools(a.bool("enabled") ?: true, a.project) },
 
         // ------------------------------------------------------------- canvas and boards
 

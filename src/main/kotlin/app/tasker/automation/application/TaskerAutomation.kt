@@ -5,6 +5,7 @@ import app.tasker.agents.application.DeletePreset
 import app.tasker.agents.application.PresetStore
 import app.tasker.agents.application.UpdatePreset
 import app.tasker.agents.domain.AgentPreset
+import app.tasker.agents.domain.McpInput
 import app.tasker.agents.domain.TaskInput
 import app.tasker.canvas.application.AddNoteItem
 import app.tasker.canvas.application.ArrangeBoard
@@ -35,10 +36,14 @@ import app.tasker.git.domain.WorkAtRisk
 import app.tasker.monitoring.domain.SessionStatus
 import app.tasker.monitoring.domain.StatusInfo
 import app.tasker.monitoring.domain.StatusSummary
+import app.tasker.projects.application.AddMcpServer
 import app.tasker.projects.application.AddProject
+import app.tasker.projects.application.RemoveMcpServer
+import app.tasker.projects.application.UpdateMcpServer
 import app.tasker.projects.application.ProjectStore
 import app.tasker.projects.application.SwitchProject
 import app.tasker.projects.application.UpdateProjectSettings
+import app.tasker.projects.domain.McpServer
 import app.tasker.projects.domain.Project
 import app.tasker.sessions.application.SendInput
 import app.tasker.sessions.application.SessionRegistry
@@ -71,6 +76,9 @@ class TaskerAutomation(
     private val updatePreset: UpdatePreset,
     private val deletePreset: DeletePreset,
     private val updateProjectSettings: UpdateProjectSettings,
+    private val addMcpServer: AddMcpServer,
+    private val updateMcpServer: UpdateMcpServer,
+    private val removeMcpServer: RemoveMcpServer,
     private val addProject: AddProject,
     private val switchProject: SwitchProject,
     private val listBranches: ListBranches,
@@ -134,16 +142,99 @@ class TaskerAutomation(
 
     fun listPresets(): Map<String, Any?> = mapOf("presets" to presets.library.value.presets.map(::presetView))
 
-    fun createPreset(name: String, command: String, takesTask: Boolean, environment: Map<String, String>): Map<String, Any?> =
-        presetView(createPreset.invoke(name, command, environment, if (takesTask) TaskInput.LastArgument else TaskInput.None))
+    fun createPreset(name: String, command: String, takesTask: Boolean, environment: Map<String, String>, passesMcp: Boolean): Map<String, Any?> =
+        presetView(
+            createPreset.invoke(
+                name, command, environment,
+                if (takesTask) TaskInput.LastArgument else TaskInput.None,
+                if (passesMcp) McpInput.ClaudeConfigFile else McpInput.None,
+            ),
+        )
 
     /** Changes the given values of a preset; null leaves a value as is. */
-    fun updatePreset(ref: String, name: String?, command: String?, takesTask: Boolean?, environment: Map<String, String>?): Map<String, Any?> {
+    fun updatePreset(
+        ref: String,
+        name: String?,
+        command: String?,
+        takesTask: Boolean?,
+        environment: Map<String, String>?,
+        passesMcp: Boolean?,
+    ): Map<String, Any?> {
         val preset = resolvePreset(ref)
         val taskInput = takesTask?.let { if (it) TaskInput.LastArgument else TaskInput.None }
-        val updated = updatePreset.invoke(preset.id, name, command, environment, taskInput)
+        val mcpInput = passesMcp?.let { if (it) McpInput.ClaudeConfigFile else McpInput.None }
+        val updated = updatePreset.invoke(preset.id, name, command, environment, taskInput, mcpInput)
             ?: throw AutomationException("Preset '${preset.name}' no longer exists.")
         return presetView(updated)
+    }
+
+    // ----------------------------------------------------------------- project MCP servers
+
+    fun listMcpServers(projectRef: String?): Map<String, Any?> = mcpView(resolveProject(projectRef))
+
+    /** Adds a server started by [command] (with [args] and [environment]) or one running at [url] (with [headers]). */
+    fun addMcpServer(
+        name: String,
+        command: String?,
+        args: List<String>,
+        environment: Map<String, String>,
+        url: String?,
+        headers: Map<String, String>,
+        projectRef: String?,
+    ): Map<String, Any?> {
+        val project = resolveProject(projectRef)
+        val server = when {
+            !url.isNullOrBlank() && !command.isNullOrBlank() -> throw AutomationException("Give either command or url, not both.")
+            !url.isNullOrBlank() -> McpServer.Http(name, url, headers)
+            !command.isNullOrBlank() -> McpServer.Stdio(name, command, args, environment)
+            else -> throw AutomationException("Give the command that starts the server, or the url it runs at.")
+        }
+        addMcpServer.invoke(project.id, server)?.let { throw AutomationException(it) }
+        return mcpView(projects.projects.value.find(project.id)!!)
+    }
+
+    /** Changes the given values of a server; a url makes it an HTTP server, a command one started by command. */
+    fun updateMcpServer(
+        serverRef: String,
+        name: String?,
+        command: String?,
+        args: List<String>?,
+        environment: Map<String, String>?,
+        url: String?,
+        headers: Map<String, String>?,
+        projectRef: String?,
+    ): Map<String, Any?> {
+        val project = resolveProject(projectRef)
+        val old = project.mcpServer(serverRef.trim())
+            ?: throw AutomationException(noMatch(project.mcpServers, serverRef, "MCP server", "Servers of '${project.name}'") { "'${it.name}'" })
+        val oldStdio = old as? McpServer.Stdio
+        val oldHttp = old as? McpServer.Http
+        val server = when {
+            !url.isNullOrBlank() -> McpServer.Http(name ?: old.name, url, headers ?: oldHttp?.headers.orEmpty())
+            !command.isNullOrBlank() || oldStdio != null -> McpServer.Stdio(
+                name ?: old.name,
+                command?.takeIf { it.isNotBlank() } ?: oldStdio?.command.orEmpty(),
+                args ?: oldStdio?.args.orEmpty(),
+                environment ?: oldStdio?.environment.orEmpty(),
+            )
+            else -> oldHttp!!.copy(name = name ?: old.name, headers = headers ?: oldHttp.headers)
+        }
+        updateMcpServer.invoke(project.id, old.name, server)?.let { throw AutomationException(it) }
+        return mcpView(projects.projects.value.find(project.id)!!)
+    }
+
+    fun removeMcpServer(serverRef: String, projectRef: String?): Map<String, Any?> {
+        val project = resolveProject(projectRef)
+        if (!removeMcpServer.invoke(project.id, serverRef.trim())) {
+            throw AutomationException(noMatch(project.mcpServers, serverRef, "MCP server", "Servers of '${project.name}'") { "'${it.name}'" })
+        }
+        return mcpView(projects.projects.value.find(project.id)!!)
+    }
+
+    fun shareTaskerTools(enabled: Boolean, projectRef: String?): Map<String, Any?> {
+        val project = resolveProject(projectRef)
+        updateProjectSettings.invoke(project.id, shareTasker = enabled)
+        return mcpView(projects.projects.value.find(project.id)!!)
     }
 
     fun deletePreset(ref: String): Map<String, Any?> {
@@ -586,6 +677,7 @@ class TaskerAutomation(
         "name" to preset.name,
         "command" to preset.command,
         "takesTask" to (preset.taskInput == TaskInput.LastArgument),
+        "passesMcp" to (preset.mcpInput == McpInput.ClaudeConfigFile),
         "env" to preset.environment,
     )
 
@@ -613,6 +705,19 @@ class TaskerAutomation(
             "setup" to setupName(workspace.setup),
         )
     }
+
+    /** Values of environment variables and headers are left out: they are often secrets. */
+    private fun mcpView(project: Project): Map<String, Any?> = mapOf(
+        "project" to project.name,
+        "shareTaskerTools" to project.shareTasker,
+        "servers" to project.mcpServers.map { s ->
+            when (s) {
+                is McpServer.Stdio -> mapOf("name" to s.name, "command" to s.command, "args" to s.args, "envNames" to s.environment.keys.toList())
+                is McpServer.Http -> mapOf("name" to s.name, "url" to s.url, "headerNames" to s.headers.keys.toList())
+            }
+        },
+        "note" to "Agents started or restarted from now on in this project get these (if their preset passes MCP servers).",
+    )
 
     private fun noteView(project: Project, id: NoteId): Map<String, Any?> {
         val canvas = store(project).canvas.value
