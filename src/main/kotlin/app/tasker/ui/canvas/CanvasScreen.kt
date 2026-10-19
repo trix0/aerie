@@ -401,8 +401,8 @@ private fun menuEntries(
 /** The canvas background: its pattern (ticked) and colour. */
 private fun backgroundEntries(background: CanvasBackground, services: TaskerServices): List<MenuEntry> =
     CanvasBackground.Pattern.entries.map { p ->
-        MenuEntry.Item((if (background.pattern == p) "✓  " else "     ") + p.label) { services.setCanvasBackground(background.copy(pattern = p)) }
-    } + MenuEntry.Divider + MenuEntry.Colors("Background colour", background.tint) { services.setCanvasBackground(background.copy(tint = it)) }
+        MenuEntry.Item((if (background.pattern == p) "✓  " else "     ") + p.label, keepOpen = true) { services.setCanvasBackground(background.copy(pattern = p)) }
+    } + MenuEntry.Divider + MenuEntry.Colors("Background colour", background.tint, keepOpen = true) { services.setCanvasBackground(background.copy(tint = it)) }
 
 /** What an automatic board collects, ticked like a radio group, and whether it sends workspaces back. */
 private fun ruleEntries(board: Board, services: TaskerServices): List<MenuEntry> {

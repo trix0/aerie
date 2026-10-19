@@ -43,9 +43,10 @@ import kotlin.math.roundToInt
 
 /** One line of a right-click menu. */
 sealed interface MenuEntry {
-    class Item(val label: String, val danger: Boolean = false, val onClick: () -> Unit) : MenuEntry
+    /** [keepOpen]: the menu stays open after a click, for settings tried one after another. */
+    class Item(val label: String, val danger: Boolean = false, val keepOpen: Boolean = false, val onClick: () -> Unit) : MenuEntry
     /** A row of colour dots; picking one (or "none") applies it. */
-    class Colors(val label: String, val selected: Tint?, val onPick: (Tint?) -> Unit) : MenuEntry
+    class Colors(val label: String, val selected: Tint?, val keepOpen: Boolean = false, val onPick: (Tint?) -> Unit) : MenuEntry
     data object Divider : MenuEntry
 }
 
@@ -79,8 +80,8 @@ fun ContextMenu(at: Offset, entries: List<MenuEntry>, onDismiss: () -> Unit) {
         ) {
             entries.forEach { entry ->
                 when (entry) {
-                    is MenuEntry.Item -> MenuRow(entry) { dismiss(); entry.onClick() }
-                    is MenuEntry.Colors -> ColorRow(entry) { tint -> dismiss(); entry.onPick(tint) }
+                    is MenuEntry.Item -> MenuRow(entry) { if (!entry.keepOpen) dismiss(); entry.onClick() }
+                    is MenuEntry.Colors -> ColorRow(entry) { tint -> if (!entry.keepOpen) dismiss(); entry.onPick(tint) }
                     MenuEntry.Divider -> Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(TaskerColors.boardBorder))
                 }
             }
