@@ -113,7 +113,7 @@ macOS/Windows notifications and ConPTY. Expect small fixes on first build.
 
 ## Known gaps (on purpose, for the spike)
 
-- No scrollback view or text selection/copy in the focused terminal yet (paste works: ⌘V / Ctrl+Shift+V).
+- No scrollback view or text selection/copy in the focused terminal yet (paste works: ⌘V / Ctrl+V; multi-line pastes are marked as pastes for programs that ask, like Claude Code).
 - Arrow keys use normal-mode sequences (works for shells, Claude Code, vim in practice).
 - No Claude Code hooks / `tasker` CLI yet — status comes from screen rules, bell and output activity.
 - Clicking a notification does not jump to the card yet; use ⌘J / Ctrl+J.

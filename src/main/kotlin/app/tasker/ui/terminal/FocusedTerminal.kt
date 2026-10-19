@@ -45,11 +45,12 @@ fun FocusedTerminal(
     handle: SessionHandle?,
     status: StatusInfo?,
     onSend: (String) -> Unit,
+    onPaste: (String) -> Unit,
     onResize: (TerminalSize) -> Unit,
     onClose: () -> Unit,
 ) {
     val snapshot by rememberScreen(handle)
-    CaptureTerminalKeys(workspace.id, onSend) { e -> isPrimary(e, KeyEvent.VK_ENTER).also { if (it) onClose() } }
+    CaptureTerminalKeys(workspace.id, onSend, onPaste) { e -> isPrimary(e, KeyEvent.VK_ENTER).also { if (it) onClose() } }
 
     Column(Modifier.fillMaxSize().swallowPointer().background(Color(0xF00E1014)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

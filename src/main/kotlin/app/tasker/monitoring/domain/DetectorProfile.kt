@@ -39,8 +39,9 @@ data class DetectorProfile(
             name = "Claude Code",
             rules = Generic.rules +
                 rule("numbered choice", """^\s*[│|]?\s*[❯>]\s*1\.\s+\S""", lines = 10) +
-                // Menus without numbers (e.g. "Do you trust this folder?") end with this hint.
-                rule("enter to confirm", """\benter to confirm\b""", lines = 2),
+                // Its menus end with a key hint: "Enter to confirm · Esc to cancel" (e.g. "Do you trust this folder?") or
+                // "Enter to select · ↑/↓ to navigate · Esc to cancel" (questions, whose options can be far above).
+                rule("menu hint", """\b(enter to (confirm|select)|esc to cancel)\b""", lines = 2),
         )
 
         fun forCommand(command: String): DetectorProfile =

@@ -221,6 +221,7 @@ fun TaskerApp(services: TaskerServices) {
                             hasKeyboard = masterKeys && focused == null,
                             onTakeKeyboard = { masterKeys = true },
                             onSend = { services.sendInput(masterId, it) },
+                            onPaste = { services.sendInput.paste(masterId, it) },
                             onResize = { services.focusSession.dock(masterId, it) },
                             onWidthChange = { masterWidth = it.coerceIn(MASTER_MIN_WIDTH, MASTER_MAX_WIDTH) },
                             onRestart = {
@@ -373,6 +374,7 @@ fun TaskerApp(services: TaskerServices) {
                     handle = handles[workspace.id],
                     status = statuses[workspace.id],
                     onSend = { services.sendInput(workspace.id, it) },
+                    onPaste = { services.sendInput.paste(workspace.id, it) },
                     onResize = { services.focusSession.focus(workspace.id, it) },
                     onClose = close,
                 )

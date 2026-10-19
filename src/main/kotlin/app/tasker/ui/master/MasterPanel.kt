@@ -68,6 +68,7 @@ fun MasterPanel(
     hasKeyboard: Boolean,
     onTakeKeyboard: () -> Unit,
     onSend: (String) -> Unit,
+    onPaste: (String) -> Unit,
     onResize: (TerminalSize) -> Unit,
     onWidthChange: (Dp) -> Unit,
     onRestart: () -> Unit,
@@ -78,7 +79,7 @@ fun MasterPanel(
     val currentUndock by rememberUpdatedState(onUndock)
     val currentTakeKeyboard by rememberUpdatedState(onTakeKeyboard)
     DisposableEffect(Unit) { onDispose { currentUndock() } }
-    if (hasKeyboard) CaptureTerminalKeys(handle ?: Unit, onSend) { e -> isMasterShortcut(e).also { if (it) onHide() } }
+    if (hasKeyboard) CaptureTerminalKeys(handle ?: Unit, onSend, onPaste) { e -> isMasterShortcut(e).also { if (it) onHide() } }
 
     Row(Modifier.width(width).fillMaxHeight().swallowPointer()) {
         ResizeEdge(width, onWidthChange)

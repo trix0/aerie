@@ -11,4 +11,12 @@ class SendInput(private val registry: SessionRegistry, private val clock: Clock)
         handle.lastInputAt.set(clock.nowMillis())
         handle.terminal?.write(text)
     }
+
+    /** Text from the clipboard; see [RunningTerminal.paste]. */
+    fun paste(id: TerminalId, text: String) {
+        if (text.isEmpty()) return
+        val handle = registry[id] ?: return
+        handle.lastInputAt.set(clock.nowMillis())
+        handle.terminal?.paste(text)
+    }
 }

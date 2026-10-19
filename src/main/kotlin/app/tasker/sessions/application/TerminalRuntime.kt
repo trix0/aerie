@@ -14,6 +14,10 @@ interface TerminalRuntime {
 /** A live terminal: a PTY process plus a headless screen model. Thread-safe. */
 interface RunningTerminal {
     fun write(text: String)
+
+    /** Pasted text: marked as a paste when the program asked for that (bracketed paste), so line breaks do not run it. */
+    fun paste(text: String) = write(text)
+
     fun resize(size: TerminalSize)
     fun snapshot(): ScreenSnapshot
     fun stop()

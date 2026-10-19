@@ -45,12 +45,15 @@ internal class PtyTerminal(
 
     @Volatile private var cursorVisible = true
     @Volatile private var windowTitle = ""
+    /** The program asked for pastes to be marked (`ESC[?2004h`), e.g. Claude Code, so it can tell them from typing. */
+    @Volatile private var bracketedPaste = false
     private val version = AtomicLong()
 
     private val display: TerminalDisplay = proxyOf { method, args ->
         when (method) {
             "beep" -> listener.onBell(System.currentTimeMillis())
             "setCursorVisible" -> cursorVisible = args[0] as Boolean
+            "setBracketedPasteMode" -> bracketedPaste = args[0] as Boolean
             "setWindowTitle" -> windowTitle = args[0] as String
             "getWindowTitle" -> windowTitle
             else -> null
@@ -107,6 +110,12 @@ internal class PtyTerminal(
     }
 
     override fun write(text: String) = writeBytes(text.toByteArray(Charsets.UTF_8))
+
+    override fun paste(text: String) {
+        // Line breaks are sent as Enter (CR), as terminals do; a paste-end marker inside the text would end it early.
+        val body = text.replace("\r\n", "\r").replace('\n', '\r')
+        write(if (bracketedPaste) PASTE_START + body.replace(PASTE_END, "") + PASTE_END else body)
+    }
 
     private fun writeBytes(bytes: ByteArray) {
         synchronized(writeLock) {
@@ -206,5 +215,7 @@ internal class PtyTerminal(
 
     private companion object {
         const val DOUBLE_WIDTH_FILLER = '\uE000' // JediTerm's marker for the 2nd cell of a wide char
+        const val PASTE_START = "\u001b[200~"
+        const val PASTE_END = "\u001b[201~"
     }
 }
