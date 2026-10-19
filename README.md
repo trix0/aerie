@@ -35,6 +35,11 @@ Or open the folder in IntelliJ IDEA and run `app.tasker.app.MainKt`.
 5. Drag a card by its title bar into another area — the process keeps running.
 6. Double-click a title to rename. Drag empty canvas or scroll to pan; ⌘/Ctrl + scroll to zoom.
    ⌘J / Ctrl+J opens the next terminal waiting for you.
+7. Click **>_** under the zoom buttons (or ⌘⇧M / Ctrl+Shift+M) to show the project's **master terminal**: a
+   Claude Code docked on the right that has Tasker's tools and is told to run the project's work through workspaces.
+   Ask it e.g. "split the payments refactor into three workspaces and keep the note's checklist up to date". Click
+   into it to type; click anywhere else to give the keyboard back. Hiding keeps it running; **Restart** starts it
+   again. Its preset is chosen in ⚙ Project settings ("The master terminal runs").
 
 The board auto-saves to `~/Library/Application Support/Tasker/boards/default.json` (macOS) or
 `%APPDATA%\Tasker\boards\default.json` (Windows). On restart every card's command is launched again.
@@ -54,30 +59,44 @@ Then, in Claude Code (inside or outside Tasker), just ask, e.g.:
 - "Add a workspace to Running from the release branch that runs `npm run dev -- --port 3001`, with env PORT=3001"
 - "Which workspaces need my input, in any project? Read the one in Review and answer yes"
 
-Tools: list_projects, add_project, open_project, list_branches, get_canvas, create_board, rename_board,
-delete_board, arrange_board, create_workspace (title, command + args, base branch, branch name, env vars),
-send_input (text and keys like down/enter/ctrl+c), read_terminal, wait_for_terminal, move_workspace, set_color,
-collapse_workspace, rename_workspace, restart_terminal, retry_workspace_setup, close_workspace (refuses while work
-would be lost unless `discard_work`). Most take an optional `project` (default: the active one). Projects, boards
-and workspaces can be named by id or title.
+Tools:
+- Projects: list_projects, add_project, open_project, list_branches.
+- Agent presets: list_presets, create_preset, update_preset, delete_preset, set_default_preset.
+- Project MCP servers: list_mcp_servers, add_mcp_server, update_mcp_server, remove_mcp_server, share_tasker_tools.
+- Canvas: get_canvas, create_board, rename_board, delete_board, arrange_board.
+- Notes: create_note, update_note, delete_note, add_note_item, update_note_item, remove_note_item, link_note_item.
+- Workspaces: create_workspace (title, preset or command + args, task, base branch, branch name, env vars),
+  send_input (text and keys like down/enter/ctrl+c), read_terminal, wait_for_terminal, move_workspace, set_color,
+  collapse_workspace, rename_workspace, restart_terminal, retry_workspace_setup, close_workspace (refuses while
+  work would be lost unless `discard_work`).
+- Cleanup: list_leftovers, remove_leftover (unused `tasker/` branches and worktree folders; same refusal).
+- Master terminal: restart_master_terminal, set_master_preset.
+
+Most take an optional `project` (default: the active one). Projects, boards and workspaces can be named by id or
+title.
 The URL and token are also in `api.json` in the Tasker data folder; every Tasker terminal gets `TASKER_API_URL`.
 
 ## Code layout (DDD, use cases, feature folders)
 
 ```
 src/main/kotlin/app/tasker/
-  board/          areas, cards, viewport            domain · application (use cases) · infrastructure (JSON file)
-  sessions/       PTY processes + screen snapshots  domain · application · infrastructure (pty4j + JediTerm)
-  monitoring/     status detection                  domain (pure detector, rules) · application (MonitorSessions)
-  automation/     API for Claude                    application (TaskerAutomation) · api (MCP over HTTP) · infrastructure (token)
-  notifications/  alerts, badge                     domain (AlertPolicy) · application (NotifyUser) · infrastructure
-  shared/         ids, geometry, event bus (small shared kernel)
-  ui/             Compose: board canvas, area, card, terminal renderer, focused terminal
+  projects/       projects (one repo + one canvas each), MCP servers  domain · application · infrastructure (JSON files)
+  canvas/         boards, workspaces, notes, viewport                domain · application (use cases) · infrastructure
+  sessions/       PTY processes + screen snapshots                   domain · application · infrastructure (pty4j + JediTerm)
+  git/            worktrees, branches, leftovers                     domain · application (port) · infrastructure (git CLI)
+  workspaces/     create / close / retry workspaces, cleanup         application
+  agents/         agent presets                                      domain · application · infrastructure
+  master/         the master terminal of each project                domain · application
+  monitoring/     status detection                                   domain (pure detector, rules) · application
+  automation/     API for Claude                                     application (TaskerAutomation) · api (MCP over HTTP) · infrastructure
+  notifications/  alerts, badge                                      domain (AlertPolicy) · application (NotifyUser) · infrastructure
+  shared/         ids, geometry, event bus, JSON (small shared kernel)
+  ui/             Compose: canvas, boards, workspaces, notes, master panel, terminal renderer
   app/            composition root (TaskerServices) and main()
 ```
 
-Features talk through domain events (`TerminalAdded`, `StatusChanged`, …) published on the `EventBus`;
-e.g. Sessions starts a process when it sees `TerminalAdded`. Domain code has no framework imports.
+Features talk through domain events (`WorkspaceAdded`, `StatusChanged`, …) published on the `EventBus`;
+e.g. Sessions starts a process when it sees `WorkspaceAdded`. Domain code has no framework imports.
 
 ## What was verified, and what wasn't
 
