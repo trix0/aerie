@@ -234,6 +234,7 @@ class NoteTest {
         return object : Canvases {
             override val active = store
             override fun of(project: ProjectId?) = if (project == null) store else null
+            override fun holding(id: TerminalId) = store.takeIf { it.canvas.value.findWorkspace(id) != null }
         }
     }
 

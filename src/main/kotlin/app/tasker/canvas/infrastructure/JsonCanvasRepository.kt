@@ -3,6 +3,8 @@ package app.tasker.canvas.infrastructure
 import app.tasker.canvas.application.CanvasRepository
 import app.tasker.canvas.domain.Board
 import app.tasker.canvas.domain.BoardLayout
+import app.tasker.canvas.domain.BoardRule
+import app.tasker.canvas.domain.Collect
 import app.tasker.canvas.domain.Canvas
 import app.tasker.canvas.domain.ChecklistItem
 import app.tasker.canvas.domain.Note
@@ -59,6 +61,7 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                 "defaultCwd" to a.defaultWorkingDirectory,
                 "layout" to a.layout.name,
                 "tint" to a.tint?.name,
+                "rule" to a.rule?.let { mapOf("collect" to it.collect.name, "sendBack" to it.sendBack) },
                 "workspaces" to a.workspaces.map { c ->
                     mapOf(
                         "id" to c.id.value,
@@ -73,6 +76,7 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                         "code" to c.code?.let { code(it) },
                         "setup" to setupName(c.setup),
                         "setupError" to (c.setup as? WorkspaceSetup.Failed)?.reason,
+                        "cameFrom" to c.cameFrom?.value,
                     )
                 },
             )
@@ -107,6 +111,9 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                     defaultWorkingDirectory = a["defaultCwd"] as? String ?: "~",
                     layout = BoardLayout.entries.firstOrNull { it.name == a["layout"] } ?: BoardLayout.Grid,
                     tint = Tint.entries.firstOrNull { it.name == a["tint"] },
+                    rule = (a["rule"] as? Map<*, *>)?.let { r ->
+                        Collect.entries.firstOrNull { it.name == r["collect"] }?.let { BoardRule(it, r["sendBack"] as? Boolean ?: true) }
+                    },
                     workspaces = (a["workspaces"] as List<*>).map { it as Map<*, *> }.map { c ->
                         val r = rectOf(c["rect"] as Map<*, *>)
                         Workspace(
@@ -124,6 +131,7 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                             collapsed = c["collapsed"] as? Boolean ?: false,
                             code = (c["code"] as? Map<*, *>)?.let { codeOf(it) },
                             setup = setupOf(c["setup"] as? String, c["setupError"] as? String),
+                            cameFrom = (c["cameFrom"] as? String)?.let(::BoardId),
                         )
                     },
                 )

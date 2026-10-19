@@ -38,6 +38,8 @@ data class Workspace(
     /** Null for a plain workspace that runs in a folder without its own worktree. */
     val code: WorkspaceCode? = null,
     val setup: WorkspaceSetup = WorkspaceSetup.Ready,
+    /** The board an automatic board ([BoardRule]) took it from; it may be sent back there. Null once the user moves it. */
+    val cameFrom: BoardId? = null,
 ) {
     /** The size the workspace takes on the canvas right now. */
     val displaySize: WorldSize get() = if (collapsed) WorldSize(size.width, COLLAPSED_HEIGHT) else size
@@ -62,6 +64,8 @@ data class Board(
     val defaultWorkingDirectory: String = "~",
     val layout: BoardLayout = BoardLayout.Grid,
     val tint: Tint? = null,
+    /** Null for an ordinary board; else it collects workspaces by itself. */
+    val rule: BoardRule? = null,
 ) {
     /** A workspace's rectangle in canvas coordinates. */
     fun worldRectOf(workspace: Workspace) =
@@ -275,6 +279,45 @@ data class Canvas(
     fun setBoardTint(id: BoardId, tint: Tint?): CanvasChange =
         updateBoard(id) { it.copy(tint = tint) }?.let { CanvasChange(it, emptyList()) } ?: CanvasChange.none(this)
 
+    /** Makes a board automatic ([rule]) or ordinary (null). Workspaces already in it stay where they are. */
+    fun setBoardRule(id: BoardId, rule: BoardRule?): CanvasChange =
+        updateBoard(id) { it.copy(rule = rule) }?.let { CanvasChange(it, emptyList()) } ?: CanvasChange.none(this)
+
+    /** The board that collects [what]: the first such board, if any. */
+    fun collectorOf(what: Collect): Board? = boards.firstOrNull { it.rule?.collect == what }
+
+    /**
+     * An automatic board takes workspace [id], which reached [what]: it moves to the end of the board collecting it and
+     * remembers the board it came from (its user-chosen board, also when it moves on from one automatic board to the
+     * next). Nothing happens without such a board, or when it already is there.
+     */
+    fun collect(id: TerminalId, what: Collect): CanvasChange {
+        val (from, workspace) = findWorkspace(id) ?: return CanvasChange.none(this)
+        val target = collectorOf(what)?.takeIf { it.id != from.id } ?: return CanvasChange.none(this)
+        val origin = if (from.rule == null) from.id else workspace.cameFrom ?: from.id
+        return moveToEnd(id, target).let { it.copy(canvas = it.canvas.withCameFrom(id, origin)) }
+    }
+
+    /**
+     * Sends workspace [id] back to the board an automatic board took it from, when its board's rule says so and that
+     * board still exists.
+     */
+    fun sendBack(id: TerminalId): CanvasChange {
+        val (board, workspace) = findWorkspace(id) ?: return CanvasChange.none(this)
+        if (board.rule?.sendBack != true) return CanvasChange.none(this)
+        val back = workspace.cameFrom?.let(::board) ?: return CanvasChange.none(this)
+        return moveToEnd(id, back)
+    }
+
+    /** Moves a workspace to the end of [target] (below its last workspace), as if dropped there. */
+    private fun moveToEnd(id: TerminalId, target: Board): CanvasChange {
+        val bottom = target.workspaces.maxOfOrNull { it.position.y + it.displaySize.height } ?: Board.CONTENT_TOP
+        return moveWorkspace(id, target.id, WorldPoint(target.bounds.x + Board.PADDING, target.bounds.y + bottom + Board.PADDING))
+    }
+
+    private fun withCameFrom(id: TerminalId, board: BoardId): Canvas =
+        findWorkspace(id)?.let { (b, w) -> replace(b.copy(workspaces = b.workspaces.map { if (it.id == id) w.copy(cameFrom = board) else it })) } ?: this
+
     fun setWorkspaceTint(id: TerminalId, tint: Tint?): CanvasChange = updateWorkspace(id) { it.copy(tint = tint) }
 
     /** Collapses a workspace to its title bar or opens it again; grid boards re-tidy so the space is reclaimed. */
@@ -385,20 +428,22 @@ data class Canvas(
 
     /**
      * Moves a workspace to [toBoard] (which may be its current board) at [worldTopLeft].
-     * Moving never touches the session: only the workspace's place changes.
+     * Moving never touches the session: only the workspace's place changes. A workspace moved to another board
+     * forgets where an automatic board took it from.
      */
     fun moveWorkspace(id: TerminalId, toBoard: BoardId, worldTopLeft: WorldPoint): CanvasChange {
-        val (from, workspace) = findWorkspace(id) ?: return CanvasChange.none(this)
+        val (from, original) = findWorkspace(id) ?: return CanvasChange.none(this)
         val target = board(toBoard) ?: return CanvasChange.none(this)
         val relative = worldTopLeft - target.bounds.origin
         val sameBoard = from.id == target.id
+        val workspace = if (sameBoard) original else original.copy(cameFrom = null)
 
         val canvas = if (target.layout == BoardLayout.Grid) {
             // Insert at the slot under the drop point; the rest of the row shifts along.
             val others = (if (sameBoard) target.readingOrder() else target.workspaces).filter { it.id != id }
             val index = target.gridIndexAt(relative, workspace.displaySize.height, others)
             val order = others.toMutableList().apply { add(index, workspace) }
-            val withoutSource = if (sameBoard) this else replace(from.copy(workspaces = from.workspaces - workspace).tidy())
+            val withoutSource = if (sameBoard) this else replace(from.copy(workspaces = from.workspaces - original).tidy())
             withoutSource.replace(withoutSource.board(toBoard)!!.arranged(order))
         } else {
             val snapped = WorldPoint(Math.round(relative.x / Snapping.GRID) * Snapping.GRID, Math.round(relative.y / Snapping.GRID) * Snapping.GRID)
@@ -406,7 +451,7 @@ data class Canvas(
             if (sameBoard) {
                 replace(from.copy(workspaces = from.workspaces.map { if (it.id == id) moved else it }))
             } else {
-                replace(from.copy(workspaces = from.workspaces - workspace).tidy()).let { b ->
+                replace(from.copy(workspaces = from.workspaces - original).tidy()).let { b ->
                     val t = b.board(toBoard)!!
                     b.replace(t.copy(workspaces = t.workspaces + moved))
                 }

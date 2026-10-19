@@ -12,6 +12,8 @@ import app.tasker.automation.application.TaskerAutomation
 import app.tasker.automation.infrastructure.ApiSettings
 import app.tasker.canvas.application.AddNoteItem
 import app.tasker.canvas.application.ArrangeBoard
+import app.tasker.canvas.application.AutoBoards
+import app.tasker.canvas.application.SetBoardRule
 import app.tasker.canvas.application.ChangeViewport
 import app.tasker.canvas.application.CreateBoard
 import app.tasker.canvas.application.CreateNote
@@ -111,6 +113,7 @@ class TaskerServices {
     val resizeBoard = ResizeBoard(projects)
     val arrangeBoard = ArrangeBoard(projects)
     val styleItems = StyleBoardItems(projects)
+    val setBoardRule = SetBoardRule(projects)
     val moveWorkspace = MoveWorkspace(projects)
     val renameWorkspace = RenameWorkspace(projects)
     val changeViewport = ChangeViewport(projects)
@@ -189,6 +192,7 @@ class TaskerServices {
         SessionsReactToCanvas(events, startSession, stopSession).attach(scope)
         MasterReactsToProjects(events, stopSession).attach(scope)
         monitor.attach(scope)
+        AutoBoards(events, projects).attach(scope)
         notifyUser.attach(scope, monitor.statuses)
         checkWorkspaces(startTerminals = ::restoreSessions)
     }

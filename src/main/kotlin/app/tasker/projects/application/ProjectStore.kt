@@ -38,6 +38,8 @@ class ProjectStore(
 
     override fun of(project: ProjectId?): CanvasStore? = if (project == null) active else canvasOf(project)
 
+    override fun holding(id: TerminalId): CanvasStore? = all().firstOrNull { it.second.canvas.value.findWorkspace(id) != null }?.second
+
     /** Every project with its canvas store, in list order. */
     fun all(): List<Pair<Project, CanvasStore>> = synchronized(lock) { state.value.projects.map { it to stores.getValue(it.id) } }
 
