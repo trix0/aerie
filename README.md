@@ -39,7 +39,8 @@ Or open the folder in IntelliJ IDEA and run `app.tasker.app.MainKt`.
    Claude Code docked on the right that has Tasker's tools and is told to run the project's work through workspaces.
    Ask it e.g. "split the payments refactor into three workspaces and keep the note's checklist up to date". Click
    into it to type; click anywhere else to give the keyboard back. Hiding keeps it running; **Restart** starts it
-. Right-click a board → **Collect automatically…** to make it collect workspaces that need input, finished their
+   again. Its preset is chosen in ⚙ Project settings ("The master terminal runs").
+8. Right-click a board → **Collect automatically…** to make it collect workspaces that need input, finished their
    work or stopped (e.g. a *Questions* or *Review* column). With "Send them back" they return to their board after.
 
 The board auto-saves to `~/Library/Application Support/Tasker/boards/default.json` (macOS) or
