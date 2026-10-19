@@ -271,11 +271,11 @@ class TaskerAutomation(
     }
 
     fun readTerminal(workspaceRef: String, projectRef: String? = null, lines: Int = 40): Map<String, Any?> {
-        val (_, _, workspace) = resolveWorkspace(workspaceRef, projectRef)
+        val workspace = resolveTerminal(workspaceRef, projectRef)
         val screen = sessions[workspace.id]?.screen?.value?.lines?.map { it.text.trimEnd() }.orEmpty()
             .dropLastWhile { it.isBlank() }
             .takeLast(lines.coerceIn(1, 500))
-        return workspaceView(workspace) + ("screen" to screen.joinToString("\n"))
+        return workspace.view() + ("screen" to screen.joinToString("\n"))
     }
 
     // ----------------------------------------------------------------- boards
@@ -491,7 +491,7 @@ class TaskerAutomation(
      * Enter goes in separately after a short pause so TUIs (Claude Code) treat it as a key, not pasted text.
      */
     fun sendInput(workspaceRef: String, text: String, pressEnter: Boolean, keys: List<String>, projectRef: String? = null): Map<String, Any?> {
-        val (_, _, workspace) = resolveWorkspace(workspaceRef, projectRef)
+        val workspace = resolveTerminal(workspaceRef, projectRef)
         requireRunning(workspace)
         if (text.isNotEmpty()) sendInput.invoke(workspace.id, text)
         if (pressEnter) {
@@ -569,7 +569,7 @@ class TaskerAutomation(
         timeoutSeconds: Int,
         projectRef: String? = null,
     ): Map<String, Any?> {
-        val (_, _, workspace) = resolveWorkspace(workspaceRef, projectRef)
+        val workspace = resolveTerminal(workspaceRef, projectRef)
         val deadline = clock.nowMillis() + timeoutSeconds.coerceIn(1, 600) * 1000L
         while (true) {
             val status = statuses.value[workspace.id]?.status
@@ -682,6 +682,26 @@ class TaskerAutomation(
         return Triple(project, board, workspace)
     }
 
+    /** A terminal the terminal tools act on: a workspace's, or a project's master terminal. */
+    private class TerminalTarget(val id: TerminalId, val title: String, val restartTool: String, val view: () -> Map<String, Any?>)
+
+    /**
+     * The terminal [ref] names: "master" (the master terminal of [projectRef], else the active project), a master
+     * terminal's id, or a workspace by id or title.
+     */
+    private fun resolveTerminal(ref: String, projectRef: String?): TerminalTarget {
+        val r = ref.trim()
+        val master = MasterTerminal.projectOf(TerminalId(r))?.let { projects.projects.value.find(it) }
+            ?: if (r.equals(MASTER, ignoreCase = true)) resolveProject(projectRef) else null
+        if (master != null) {
+            val id = MasterTerminal.idOf(master.id)
+            if (sessions[id] == null) throw AutomationException("The master terminal of '${master.name}' is not running. Use restart_master_terminal to start it.")
+            return TerminalTarget(id, "Master (${master.name})", "restart_master_terminal") { masterView(master) }
+        }
+        val (_, _, workspace) = resolveWorkspace(r, projectRef)
+        return TerminalTarget(workspace.id, workspace.title, "restart_terminal") { workspaceView(workspace) }
+    }
+
     /** A note by id, or by (part of) its first line, in [projectRef] (else the active project). */
     fun resolveNote(ref: String, projectRef: String?): Pair<Project, Note> {
         val project = resolveProject(projectRef)
@@ -776,6 +796,19 @@ class TaskerAutomation(
         )
     }
 
+    private fun masterView(project: Project): Map<String, Any?> {
+        val id = MasterTerminal.idOf(project.id)
+        val status = statuses.value[id]
+        return mapOf(
+            "id" to id.value,
+            "title" to "Master",
+            "project" to project.name,
+            "status" to (status?.status?.name ?: "Starting"),
+            "exitCode" to status?.exitCode,
+            "preset" to MasterTerminal.presetFor(project, presets.library.value).name,
+        )
+    }
+
     /** Values of environment variables and headers are left out: they are often secrets. */
     private fun mcpView(project: Project): Map<String, Any?> = mapOf(
         "project" to project.name,
@@ -820,14 +853,17 @@ class TaskerAutomation(
         is WorkspaceSetup.Failed -> "failed (${setup.reason})"
     }
 
-    private fun requireRunning(workspace: Workspace) {
+    private fun requireRunning(workspace: TerminalTarget) {
         val status = statuses.value[workspace.id]?.status
         if (status == SessionStatus.Exited || status == SessionStatus.Error || sessions[workspace.id] == null) {
-            throw AutomationException("'${workspace.title}' is not running (status ${status?.name ?: "unknown"}). Use restart_terminal first.")
+            throw AutomationException("'${workspace.title}' is not running (status ${status?.name ?: "unknown"}). Use ${workspace.restartTool} first.")
         }
     }
 
     companion object {
+        /** What the terminal tools take for a project's master terminal. */
+        const val MASTER = "master"
+
         val KEYS: Map<String, String> = linkedMapOf(
             "enter" to "\r", "escape" to "\u001b", "tab" to "\t", "shift+tab" to "\u001b[Z", "backspace" to "\u007f",
             "up" to "\u001b[A", "down" to "\u001b[B", "right" to "\u001b[C", "left" to "\u001b[D", "space" to " ",

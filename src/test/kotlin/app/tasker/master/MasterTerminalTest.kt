@@ -8,6 +8,7 @@ import app.tasker.agents.domain.PresetLibrary
 import app.tasker.agents.domain.ShellSyntax
 import app.tasker.canvas.application.CanvasRepository
 import app.tasker.canvas.domain.Canvas
+import app.tasker.master.application.MasterBriefs
 import app.tasker.master.application.MasterReactsToProjects
 import app.tasker.master.application.StartMasterTerminal
 import app.tasker.master.domain.MasterTerminal
@@ -52,11 +53,11 @@ class MasterTerminalTest {
         assertNull(MasterTerminal.projectOf(TerminalId("t_1234abcd")))
     }
 
-    @Test fun `a Claude style preset gets the brief and the master's MCP config, quoted for the shell`() {
-        val line = MasterTerminal.commandLine(claude, ShellSyntax.Posix, "/data/master-mcp.json", "It's the\nmaster")
-        assertEquals("claude --append-system-prompt 'It'\\''s the master' --mcp-config '/data/master-mcp.json'", line)
-        val ps = MasterTerminal.commandLine(claude, ShellSyntax.PowerShell, "C:\\data\\master-mcp.json", "It's")
-        assertEquals("claude --append-system-prompt 'It''s' --mcp-config 'C:\\data\\master-mcp.json'", ps)
+    @Test fun `a Claude style preset gets the brief file and the master's MCP config, quoted for the shell`() {
+        val line = MasterTerminal.commandLine(claude, ShellSyntax.Posix, "/data/master-mcp.json", "/data/Bob's/master-brief.md")
+        assertEquals("claude --append-system-prompt-file '/data/Bob'\\''s/master-brief.md' --mcp-config '/data/master-mcp.json'", line)
+        val ps = MasterTerminal.commandLine(claude, ShellSyntax.PowerShell, "C:\\data\\master-mcp.json", "C:\\Bob's\\brief.md")
+        assertEquals("claude --append-system-prompt-file 'C:\\Bob''s\\brief.md' --mcp-config 'C:\\data\\master-mcp.json'", ps)
     }
 
     @Test fun `other presets start as they are`() {
@@ -68,7 +69,6 @@ class MasterTerminalTest {
     @Test fun `the brief names the project, its id and repository`() {
         val brief = MasterTerminal.brief(shop)
         assertTrue("Shop" in brief && "p_shop" in brief && "/code/shop" in brief)
-        assertFalse('"' in brief, "no double quotes: PowerShell would turn them into typographic ones")
     }
 
     @Test fun `the master runs Claude Code unless the project picks another preset, Shell if it is gone`() {
@@ -113,7 +113,13 @@ class MasterTerminalTest {
         override fun load() = PresetLibrary.builtIn()
         override fun save(library: PresetLibrary) = Unit
     })
-    private val start = StartMasterTerminal(store, presets, sessions, StartSession(sessions), ShellSyntax.Posix) { "/data/${it.value}/master-mcp.json" }
+    private val start = StartMasterTerminal(
+        store, presets, sessions, StartSession(sessions), ShellSyntax.Posix,
+        briefs = object : MasterBriefs {
+            override fun write(project: ProjectId, brief: String) = "/data/${project.value}/master-brief.md".also { briefs[project] = brief }
+        },
+    ) { "/data/${it.value}/master-mcp.json" }
+    private val briefs = HashMap<ProjectId, String>()
 
     @AfterTest fun cleanUp() = scope.cancel()
 
@@ -122,7 +128,8 @@ class MasterTerminalTest {
         assertEquals(MasterTerminal.idOf(shop.id), id)
         assertEquals(1, runtime.started.size)
         assertEquals("/code/shop", runtime.started[0].workingDirectory)
-        assertTrue(runtime.started[0].command.startsWith("claude --append-system-prompt "))
+        assertTrue(runtime.started[0].command.startsWith("claude --append-system-prompt-file '/data/p_shop/master-brief.md' "))
+        assertEquals(MasterTerminal.brief(shop), briefs[shop.id])
         assertTrue(runtime.started[0].command.endsWith(" --mcp-config '/data/p_shop/master-mcp.json'"))
 
         start(shop.id)

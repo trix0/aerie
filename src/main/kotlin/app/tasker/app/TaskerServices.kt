@@ -33,6 +33,7 @@ import app.tasker.git.infrastructure.GitCliWorktrees
 import app.tasker.master.application.MasterReactsToProjects
 import app.tasker.master.application.StartMasterTerminal
 import app.tasker.master.domain.MasterTerminal
+import app.tasker.master.infrastructure.FileMasterBriefs
 import app.tasker.projects.application.AddMcpServer
 import app.tasker.projects.application.AddProject
 import app.tasker.projects.application.McpConfigSync
@@ -151,7 +152,7 @@ class TaskerServices {
     private val checkWorkspaces = CheckWorkspacesOnLaunch(projects, worktreeSetup)
 
     // Master terminal (one orchestrating agent per project, docked at the side)
-    val startMaster = StartMasterTerminal(projects, presets, sessions, startSession, shellSyntax, mcpConfigFiles::masterPathOf)
+    val startMaster = StartMasterTerminal(projects, presets, sessions, startSession, shellSyntax, FileMasterBriefs(), mcpConfigFiles::masterPathOf)
 
     // Monitoring
     val monitor = MonitorSessions(sessions, events, clock)

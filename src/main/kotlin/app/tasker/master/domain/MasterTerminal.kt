@@ -45,13 +45,14 @@ object MasterTerminal {
 
     /**
      * The line typed into the shell to start the master with [preset]. A preset that takes MCP servers is Claude Code
-     * style: it gets the [brief] (`--append-system-prompt`) and the master's config file (`--mcp-config`, last, as it
-     * takes several values). Other presets start as they are.
+     * style: it gets the file holding its brief (`--append-system-prompt-file`; the brief itself would fill the screen
+     * as the shell echoes the line) and the master's config file (`--mcp-config`, last, as it takes several values).
+     * Other presets start as they are.
      */
-    fun commandLine(preset: AgentPreset, syntax: ShellSyntax, mcpConfig: String?, brief: String): String {
+    fun commandLine(preset: AgentPreset, syntax: ShellSyntax, mcpConfig: String?, briefFile: String?): String {
         val cmd = preset.command.trim()
         if (preset.mcpInput != McpInput.ClaudeConfigFile || cmd.isEmpty()) return cmd
-        val prompt = " --append-system-prompt " + ShellQuoting.quote(ShellQuoting.oneLine(brief), syntax)
+        val prompt = briefFile?.let { " --append-system-prompt-file " + ShellQuoting.quote(it, syntax) }.orEmpty()
         val config = mcpConfig?.let { " --mcp-config " + ShellQuoting.quote(it, syntax) }.orEmpty()
         return cmd + prompt + config
     }

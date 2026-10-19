@@ -64,6 +64,7 @@ class McpTools(private val automation: TaskerAutomation) {
 
     private val project = Param(Args.PROJECT, "string", "Project id or name (default: the active project, the one on screen)")
     private fun workspace(what: String = "Workspace") = Param("workspace", "string", "$what id or title", required = true)
+    private val terminal = Param("workspace", "string", "Workspace id or title, or 'master' for the project's master terminal", required = true)
     private val note = Param("note", "string", "Note id, or part of its first line", required = true)
     private val item = Param("item", "string", "Checklist item id, or part of its text", required = true)
 
@@ -362,7 +363,7 @@ class McpTools(private val automation: TaskerAutomation) {
             "Type into a workspace's terminal, as if the user typed it. By default presses Enter after the text. " +
                 "Use keys for special keys, e.g. [\"down\", \"enter\"] to pick the second option of a menu, or [\"ctrl+c\"] to interrupt.",
             listOf(
-                workspace(),
+                terminal,
                 Param("text", "string", "Text to type (may be empty when only sending keys)"),
                 Param("press_enter", "boolean", "Press Enter after the text (default true when text is given)"),
                 Param("keys", "array", "Special keys sent after the text: ${TaskerAutomation.KEYS.keys.joinToString()}", itemType = "string"),
@@ -376,7 +377,7 @@ class McpTools(private val automation: TaskerAutomation) {
         Tool(
             "read_terminal",
             "Read what a workspace's terminal currently shows (its visible screen, bottom lines) plus its status.",
-            listOf(workspace(), Param("lines", "integer", "How many bottom lines to return (default 40)"), project),
+            listOf(terminal, Param("lines", "integer", "How many bottom lines to return (default 40)"), project),
         ) { a -> automation.readTerminal(a.string("workspace"), a.project, a.number("lines")?.toInt() ?: 40) },
 
         Tool(
@@ -384,7 +385,7 @@ class McpTools(private val automation: TaskerAutomation) {
             "Wait until a workspace's terminal reaches one of the given statuses (default NeedsInput, Idle, Exited or Error), and optionally " +
                 "until its screen contains some text. Returns the screen. Use after send_input to wait for a command or agent to finish.",
             listOf(
-                workspace(),
+                terminal,
                 Param("until", "array", "Statuses to wait for", itemType = "string"),
                 Param("screen_contains", "string", "Also wait until this text is visible on screen"),
                 Param("timeout_seconds", "integer", "Give up after this many seconds (default 120, max 600)"),
