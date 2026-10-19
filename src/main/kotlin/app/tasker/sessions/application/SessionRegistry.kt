@@ -17,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Owns every live session. The single place that talks to the [TerminalRuntime] port.
- * Also throttles screen snapshots: previews refresh at most 4x/s, the focused terminal ~30x/s.
+ * Also throttles screen snapshots: previews refresh at most 4x/s, the focused and docked terminals ~30x/s.
  */
 class SessionRegistry(
     private val runtime: TerminalRuntime,
@@ -32,6 +32,10 @@ class SessionRegistry(
     val handles: StateFlow<Map<TerminalId, SessionHandle>> = handlesState.asStateFlow()
 
     @Volatile var focused: TerminalId? = null
+        internal set
+
+    /** Terminals docked on screen outside the canvas (the master terminal); they refresh like the focused one. */
+    @Volatile var docked: Set<TerminalId> = emptySet()
         internal set
 
     init {
@@ -92,7 +96,7 @@ class SessionRegistry(
     private fun refreshSnapshots() {
         val now = clock.nowMillis()
         for (handle in sessions.values) {
-            val interval = if (handle.id == focused) FRAME_MILLIS else PREVIEW_MILLIS
+            val interval = if (handle.id == focused || handle.id in docked) FRAME_MILLIS else PREVIEW_MILLIS
             if (now - handle.lastSnapshotAt < interval || !handle.dirty.getAndSet(false)) continue
             val terminal = handle.terminal ?: continue
             handle.screenState.value = terminal.snapshot()

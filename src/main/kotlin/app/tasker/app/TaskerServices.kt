@@ -30,6 +30,9 @@ import app.tasker.canvas.application.ResizeNote
 import app.tasker.canvas.application.StyleBoardItems
 import app.tasker.canvas.application.ToggleNoteItem
 import app.tasker.git.infrastructure.GitCliWorktrees
+import app.tasker.master.application.MasterReactsToProjects
+import app.tasker.master.application.StartMasterTerminal
+import app.tasker.master.domain.MasterTerminal
 import app.tasker.projects.application.AddMcpServer
 import app.tasker.projects.application.AddProject
 import app.tasker.projects.application.McpConfigSync
@@ -131,9 +134,10 @@ class TaskerServices {
     val focusSession = FocusSession(sessions)
 
     // Workspaces (worktree + branch per workspace in git projects)
+    private val shellSyntax = if (ShellResolver.isWindows) ShellSyntax.PowerShell else ShellSyntax.Posix
     private val worktreeSetup = WorktreeSetup(git, scope)
     val createWorkspace = CreateWorkspace(
-        projects, presets, git, worktreeSetup, if (ShellResolver.isWindows) ShellSyntax.PowerShell else ShellSyntax.Posix,
+        projects, presets, git, worktreeSetup, shellSyntax,
         mcpConfigOf = mcpConfigFiles::pathOf,
     )
     val closeWorkspace = CloseWorkspace(projects, git, stopSession)
@@ -141,6 +145,9 @@ class TaskerServices {
     val retryWorkspaceSetup = RetryWorkspaceSetup(projects, worktreeSetup)
     val listBranches = ListBranches(projects, git)
     private val checkWorkspaces = CheckWorkspacesOnLaunch(projects, worktreeSetup)
+
+    // Master terminal (one orchestrating agent per project, docked at the side)
+    val startMaster = StartMasterTerminal(projects, presets, sessions, startSession, shellSyntax, mcpConfigFiles::masterPathOf)
 
     // Monitoring
     val monitor = MonitorSessions(sessions, events, clock)
@@ -152,11 +159,11 @@ class TaskerServices {
         notifier = DesktopNotifier(),
         clock = clock,
         titleOf = { id ->
-            projects.findWorkspace(id)?.let { (project, workspace) ->
-                if (projects.projects.value.projects.size > 1) "${workspace.title} (${project.name})" else workspace.title
-            }
+            val several = projects.projects.value.projects.size > 1
+            projects.findWorkspace(id)?.let { (project, workspace) -> if (several) "${workspace.title} (${project.name})" else workspace.title }
+                ?: MasterTerminal.projectOf(id)?.let { projects.projects.value.find(it) }?.let { if (several) "Master (${it.name})" else "Master" }
         },
-        isWatching = { id -> windowActive && sessions.focused == id },
+        isWatching = { id -> windowActive && (sessions.focused == id || id in sessions.docked) },
     )
 
     // Automation API (MCP) so Claude can drive the canvas
@@ -175,6 +182,7 @@ class TaskerServices {
         mcpConfigSync.writeAll()
         mcpConfigSync.attach(scope)
         SessionsReactToCanvas(events, startSession, stopSession).attach(scope)
+        MasterReactsToProjects(events, stopSession).attach(scope)
         monitor.attach(scope)
         notifyUser.attach(scope, monitor.statuses)
         checkWorkspaces(startTerminals = ::restoreSessions)

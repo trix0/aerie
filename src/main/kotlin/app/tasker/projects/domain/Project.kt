@@ -19,6 +19,8 @@ data class Project(
     val mcpServers: List<McpServer> = emptyList(),
     /** Whether those agents also get Tasker's own MCP server, so they can read terminals, edit notes and so on. */
     val shareTasker: Boolean = false,
+    /** The agent preset the project's master terminal runs; null means the built-in Claude Code. */
+    val masterPresetId: PresetId? = null,
 ) {
     fun mcpServer(name: String): McpServer? = mcpServers.firstOrNull { it.name.equals(name, ignoreCase = true) }
 }
@@ -52,12 +54,14 @@ data class ProjectList(val projects: List<Project>, val activeId: ProjectId) {
         baseBranch: String? = null,
         defaultPresetId: PresetId? = null,
         shareTasker: Boolean? = null,
+        masterPresetId: PresetId? = null,
     ): ProjectList = map(id) { p ->
         p.copy(
             name = name?.trim()?.takeIf { it.isNotEmpty() } ?: p.name,
             baseBranch = if (baseBranch == null) p.baseBranch else baseBranch.trim().takeIf { it.isNotEmpty() },
             defaultPresetId = defaultPresetId ?: p.defaultPresetId,
             shareTasker = shareTasker ?: p.shareTasker,
+            masterPresetId = masterPresetId ?: p.masterPresetId,
         )
     }
 

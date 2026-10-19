@@ -55,6 +55,7 @@ class JsonProjectRepository(private val dir: File = AppData.dir) : ProjectReposi
                 "defaultPreset" to p.defaultPresetId?.value,
                 "mcpServers" to p.mcpServers.map(::serverMap),
                 "shareTasker" to p.shareTasker,
+                "masterPreset" to p.masterPresetId?.value,
             )
         },
     )
@@ -71,6 +72,7 @@ class JsonProjectRepository(private val dir: File = AppData.dir) : ProjectReposi
                 defaultPresetId = (p["defaultPreset"] as? String)?.let(::PresetId),
                 mcpServers = (p["mcpServers"] as? List<*>).orEmpty().map { serverOf(it as Map<*, *>) },
                 shareTasker = p["shareTasker"] as? Boolean ?: false,
+                masterPresetId = (p["masterPreset"] as? String)?.let(::PresetId),
             )
         }
         val active = ProjectId(m["activeProject"] as String).takeIf { id -> projects.any { it.id == id } } ?: projects.first().id

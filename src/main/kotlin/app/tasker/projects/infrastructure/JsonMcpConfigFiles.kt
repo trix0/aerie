@@ -12,20 +12,34 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 /**
- * Adapter: `projects/<id>/mcp.json` in the app-data folder, in Claude Code's `--mcp-config` format
- * (`{"mcpServers": {"<name>": {...}}}`). It holds the servers' secrets, so only the user may read it.
+ * Adapter: `projects/<id>/mcp.json` (for the workspaces' agents) and `projects/<id>/master-mcp.json` (for the master
+ * terminal) in the app-data folder, in Claude Code's `--mcp-config` format (`{"mcpServers": {"<name>": {...}}}`).
+ * They hold the servers' secrets, so only the user may read them.
  */
 class JsonMcpConfigFiles(private val dir: File = AppData.dir) : McpConfigFiles {
     override fun pathOf(project: ProjectId): String = file(project).absolutePath
 
+    override fun masterPathOf(project: ProjectId): String = masterFile(project).absolutePath
+
     override fun write(project: Project, tasker: TaskerServer?) {
-        val file = file(project.id)
-        file.parentFile.mkdirs()
+        // A server of the project named "tasker" wins for its agents; the master always gets Tasker's own.
+        val shared = project.shareTasker && project.mcpServer(TASKER) == null
+        write(file(project.id), servers(project, tasker.takeIf { shared }))
+        write(masterFile(project.id), servers(project, tasker))
+    }
+
+    private fun servers(project: Project, tasker: TaskerServer?): Map<String, Any?> {
         val servers = LinkedHashMap<String, Any?>()
-        if (project.shareTasker && tasker != null && project.mcpServer(TASKER) == null) {
-            servers[TASKER] = mapOf("type" to "http", "url" to tasker.url, "headers" to mapOf("Authorization" to "Bearer ${tasker.token}"))
-        }
         project.mcpServers.forEach { servers[it.name] = entry(it) }
+        if (tasker != null) {
+            servers.keys.firstOrNull { it.equals(TASKER, ignoreCase = true) }?.let(servers::remove)
+            return linkedMapOf<String, Any?>(TASKER to taskerEntry(tasker)) + servers
+        }
+        return servers
+    }
+
+    private fun write(file: File, servers: Map<String, Any?>) {
+        file.parentFile.mkdirs()
         val text = MiniJson.write(mapOf("mcpServers" to servers))
         if (file.isFile && file.readText() == text) return
         val temp = File(file.parentFile, file.name + ".tmp")
@@ -37,7 +51,11 @@ class JsonMcpConfigFiles(private val dir: File = AppData.dir) : McpConfigFiles {
 
     override fun delete(project: ProjectId) {
         file(project).delete()
+        masterFile(project).delete()
     }
+
+    private fun taskerEntry(tasker: TaskerServer): Map<String, Any?> =
+        mapOf("type" to "http", "url" to tasker.url, "headers" to mapOf("Authorization" to "Bearer ${tasker.token}"))
 
     private fun entry(server: McpServer): Map<String, Any?> = when (server) {
         is McpServer.Stdio -> mapOf("type" to "stdio", "command" to server.command, "args" to server.args, "env" to server.environment)
@@ -46,8 +64,10 @@ class JsonMcpConfigFiles(private val dir: File = AppData.dir) : McpConfigFiles {
 
     private fun file(project: ProjectId) = File(dir, "projects/${project.value}/mcp.json")
 
+    private fun masterFile(project: ProjectId) = File(dir, "projects/${project.value}/master-mcp.json")
+
     companion object {
-        /** The name Tasker's own server gets; a server of the project with that name wins. */
+        /** The name Tasker's own server gets; for the workspaces' agents, a server of the project with that name wins. */
         const val TASKER = "tasker"
     }
 }

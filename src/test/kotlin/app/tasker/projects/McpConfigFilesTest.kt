@@ -49,6 +49,16 @@ class McpConfigFilesTest {
         assertFalse("tasker" in servers().keys)
     }
 
+    @Test fun `the master always gets Tasker's own server, in place of a project server with its name`() {
+        files.write(project.copy(mcpServers = project.mcpServers + McpServer.Http("tasker", "https://other.example.com/mcp")), tasker)
+        val master = (MiniJson.parse(File(files.masterPathOf(id)).readText()) as Map<*, *>)["mcpServers"] as Map<*, *>
+        assertEquals(listOf("tasker", "files", "docs"), master.keys.toList())
+        assertEquals("http://127.0.0.1:7357/mcp", (master["tasker"] as Map<*, *>)["url"])
+        assertEquals("https://other.example.com/mcp", (servers()["tasker"] as Map<*, *>)["url"], "the agents keep the project's own")
+        files.delete(id)
+        assertFalse(File(files.masterPathOf(id)).exists())
+    }
+
     @Test fun `a project without servers gets an empty file, and delete removes it`() {
         files.write(Project(id, "A"), tasker)
         assertEquals(emptyMap<Any, Any>(), servers())

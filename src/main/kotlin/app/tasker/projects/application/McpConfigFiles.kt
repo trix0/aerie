@@ -11,7 +11,10 @@ interface McpConfigFiles {
     /** The path of [project]'s file; stable, so saved command lines keep working. */
     fun pathOf(project: ProjectId): String
 
-    /** Writes [project]'s servers, plus Tasker's own ([tasker]) when the project shares it. */
+    /** The path of the file [project]'s master terminal gets: Tasker's own server always, plus the project's. */
+    fun masterPathOf(project: ProjectId): String
+
+    /** Writes both files of [project]: its servers, plus Tasker's own ([tasker]) when the project shares it (always for the master). */
     fun write(project: Project, tasker: TaskerServer?)
 
     fun delete(project: ProjectId)
