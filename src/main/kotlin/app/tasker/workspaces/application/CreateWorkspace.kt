@@ -3,6 +3,7 @@ package app.tasker.workspaces.application
 import app.tasker.agents.application.PresetStore
 import app.tasker.agents.domain.ShellSyntax
 import app.tasker.agents.domain.ShellQuoting
+import app.tasker.agents.domain.Conversations
 import app.tasker.agents.domain.baseCommandLine
 import app.tasker.agents.domain.commandLine
 import app.tasker.canvas.domain.TerminalConfig
@@ -75,8 +76,10 @@ class CreateWorkspace(
         val chosen = presets.library.value.resolve(input.preset ?: project.defaultPresetId)
         val preset = input.command?.let { chosen.copy(command = it.trim()) } ?: chosen
         val mcpConfig = mcpConfigOf(project.id)
-        val command = preset.baseCommandLine(shell, mcpConfig)
-        val firstCommand = preset.commandLine(input.task, shell, mcpConfig)
+        // A Claude Code style agent keeps one conversation: restarts and relaunches of Tasker continue it.
+        val conversation = Conversations.idFor(id.value)
+        val command = preset.baseCommandLine(shell, mcpConfig, conversation)
+        val firstCommand = preset.commandLine(input.task, shell, mcpConfig, conversation)
         val config = TerminalConfig(
             command = command,
             workingDirectory = input.workingDirectory.trim(),

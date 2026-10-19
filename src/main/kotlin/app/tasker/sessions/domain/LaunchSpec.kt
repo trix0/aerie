@@ -7,6 +7,8 @@ data class LaunchSpec(
     val workingDirectory: String,
     val size: TerminalSize = TerminalSize.PREVIEW,
     val environment: Map<String, String> = emptyMap(),
+    /** Output from before a restart, shown (dimmed) above the new session's output. */
+    val restored: String = "",
 )
 
 data class TerminalSize(val columns: Int, val rows: Int) {

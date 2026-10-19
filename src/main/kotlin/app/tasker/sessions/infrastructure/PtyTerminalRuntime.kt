@@ -25,6 +25,7 @@ import com.pty4j.PtyProcessBuilder
 import com.pty4j.WinSize
 import java.io.IOException
 import java.io.InputStreamReader
+import java.io.StringReader
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
@@ -65,6 +66,7 @@ internal class PtyTerminal(
     private val writeLock = Any()
 
     fun start() {
+        if (spec.restored.isNotBlank()) showRestored(spec.restored)
         val environment = HashMap(System.getenv()).apply {
             put("TERM", "xterm-256color")
             put("COLORTERM", "truecolor")
@@ -95,6 +97,35 @@ internal class PtyTerminal(
         }
 
         if (spec.command.isNotBlank()) write(spec.command + "\r")
+    }
+
+    /**
+     * Writes output from before a restart into the screen (dimmed, it ends up in the history), with a line saying so,
+     * before the shell starts. It is plain text: control characters are dropped, so it cannot change any terminal mode.
+     */
+    private fun showRestored(text: String) {
+        val clean = text.lines().joinToString("\r\n") { line -> line.filter { it >= ' ' || it == '\t' } }
+        val marker = "\r\n$DIM── Output before the restart ──$RESET\r\n"
+        val stream = ReaderDataStream(StringReader(DIM + clean + RESET + marker)) {}
+        val emulator = JediEmulator(stream, terminal)
+        try {
+            while (emulator.hasNext()) emulator.next()
+        } catch (_: Exception) {
+            // End of the text.
+        }
+    }
+
+    override fun transcript(maxLines: Int): String {
+        textBuffer.lock()
+        try {
+            val history = if (textBuffer.isUsingAlternateBuffer) 0 else textBuffer.historyLinesCount
+            return (-history until textBuffer.height).map { toScreenLine(textBuffer.getLine(it)).text.trimEnd() }
+                .dropLastWhile { it.isBlank() }
+                .takeLast(maxLines)
+                .joinToString("\n")
+        } finally {
+            textBuffer.unlock()
+        }
     }
 
     private fun readLoop() {
@@ -243,6 +274,9 @@ internal class PtyTerminal(
         const val DOUBLE_WIDTH_FILLER = '\uE000' // JediTerm's marker for the 2nd cell of a wide char
         const val PASTE_START = "\u001b[200~"
         const val PASTE_END = "\u001b[201~"
+
+        const val DIM = "\u001b[2m"
+        const val RESET = "\u001b[0m"
 
         /** Lines kept above the screen for scrolling back. */
         const val HISTORY_LINES = 10_000

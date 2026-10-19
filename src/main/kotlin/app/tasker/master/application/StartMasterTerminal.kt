@@ -29,7 +29,7 @@ class StartMasterTerminal(
         val id = MasterTerminal.idOf(project)
         if (!restart && sessions[id] != null) return id
         val preset = MasterTerminal.presetFor(p, presets.library.value)
-        val command = MasterTerminal.commandLine(preset, shell, mcpConfigOf(project), briefs.write(project, MasterTerminal.brief(p)))
+        val command = MasterTerminal.commandLine(preset, shell, mcpConfigOf(project), briefs.write(project, MasterTerminal.brief(p)), MasterTerminal.conversationOf(project))
         startSession(id, command, MasterTerminal.workingDirectory(p), preset.environment)
         return id
     }

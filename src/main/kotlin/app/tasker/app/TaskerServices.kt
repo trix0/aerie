@@ -53,12 +53,14 @@ import app.tasker.monitoring.application.MonitorSessions
 import app.tasker.notifications.application.NotifyUser
 import app.tasker.notifications.infrastructure.DesktopNotifier
 import app.tasker.sessions.application.FocusSession
+import app.tasker.sessions.application.SaveTranscripts
 import app.tasker.sessions.application.ScrollSession
 import app.tasker.sessions.application.SendInput
 import app.tasker.sessions.application.SessionRegistry
 import app.tasker.sessions.application.SessionsReactToCanvas
 import app.tasker.sessions.application.StartSession
 import app.tasker.sessions.application.StopSession
+import app.tasker.sessions.infrastructure.FileTranscripts
 import app.tasker.sessions.infrastructure.PtyTerminalRuntime
 import app.tasker.sessions.infrastructure.ShellResolver
 import app.tasker.shared.events.EventBus
@@ -135,10 +137,10 @@ class TaskerServices {
 
     // Sessions
     val sessions = SessionRegistry(PtyTerminalRuntime(), events, clock, scope)
-    val startSession: StartSession = StartSession(sessions) {
-        apiServer.url?.let { mapOf("TASKER_API_URL" to it) } ?: emptyMap()
-    }
-    val stopSession = StopSession(sessions)
+    private val transcripts = FileTranscripts()
+    private val saveTranscripts = SaveTranscripts(sessions, transcripts)
+    val startSession: StartSession = StartSession(sessions, { apiServer.url?.let { mapOf("TASKER_API_URL" to it) } ?: emptyMap() }, transcripts)
+    val stopSession = StopSession(sessions, transcripts)
     val sendInput = SendInput(sessions, clock)
     val focusSession = FocusSession(sessions)
     val scrollSession = ScrollSession(sessions)
@@ -199,16 +201,22 @@ class TaskerServices {
         AutoBoards(events, projects).attach(scope)
         notifyUser.attach(scope, monitor.statuses)
         checkWorkspaces(startTerminals = ::restoreSessions)
+        saveTranscripts.attach(scope)
     }
 
-    /** On launch, every saved workspace (in every project) whose code is in place gets its session (and command) started again. */
+    /**
+     * On launch, every saved workspace (in every project) whose code is in place gets its session (and command) started
+     * again, and so does every master terminal that was running when Tasker quit (it left its output behind).
+     */
     private fun restoreSessions() {
         projects.all().flatMap { it.second.canvas.value.allWorkspaces }.filter { it.canRun }.forEach { startSession(it.id, it.config.command, it.config.workingDirectory, it.config.environment) }
+        projects.projects.value.projects.filter { transcripts.load(MasterTerminal.idOf(it.id)) != null }.forEach { startMaster(it.id) }
     }
 
     fun shutdown() {
         apiServer.stop()
         projects.flush()
+        saveTranscripts()
         stopSession.all()
         scope.cancel()
     }

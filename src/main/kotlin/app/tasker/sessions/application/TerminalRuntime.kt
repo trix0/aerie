@@ -24,6 +24,9 @@ interface RunningTerminal {
     /** The screen as seen [scrollback] lines up in the history (clamped); the live screen for 0. */
     fun history(scrollback: Int): ScreenSnapshot = snapshot()
 
+    /** Its history and screen as plain text, at most the last [maxLines] lines, trailing blank lines left out. */
+    fun transcript(maxLines: Int): String = ""
+
     /** The text between two cells, by absolute line (see [ScreenSnapshot.firstLine]) and column, end included. */
     fun text(fromLine: Int, fromColumn: Int, toLine: Int, toColumn: Int): String = ""
     fun stop()

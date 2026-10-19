@@ -50,7 +50,10 @@ class SessionRegistry(
     operator fun get(id: TerminalId): SessionHandle? = sessions[id]
     fun all(): Collection<SessionHandle> = sessions.values
 
-    internal fun launch(id: TerminalId, spec: LaunchSpec): SessionHandle {
+    /** Starts a session; a restart keeps the old session's output above the new one's (unless [spec] brings its own). */
+    internal fun launch(id: TerminalId, launch: LaunchSpec): SessionHandle {
+        val previous = sessions[id]?.terminal?.transcript(RESTORED_LINES).orEmpty()
+        val spec = if (launch.restored.isBlank() && previous.isNotBlank()) launch.copy(restored = previous) else launch
         terminate(id)
         val handle = SessionHandle(id, spec)
         sessions[id] = handle
@@ -115,5 +118,6 @@ class SessionRegistry(
     private companion object {
         const val FRAME_MILLIS = 33L
         const val PREVIEW_MILLIS = 250L
+        const val RESTORED_LINES = 3_000
     }
 }

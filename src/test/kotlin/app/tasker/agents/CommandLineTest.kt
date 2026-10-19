@@ -1,6 +1,7 @@
 package app.tasker.agents
 
 import app.tasker.agents.domain.AgentPreset
+import app.tasker.agents.domain.Conversations
 import app.tasker.agents.domain.McpInput
 import app.tasker.agents.domain.ShellQuoting
 import app.tasker.agents.domain.ShellSyntax
@@ -68,5 +69,25 @@ class CommandLineTest {
         assertEquals("claude --model opus 'fix it'", withMcp.commandLine("fix it", ShellSyntax.Posix, null))
         assertEquals("claude --model opus 'fix it'", claude.commandLine("fix it", ShellSyntax.Posix, "/x/mcp.json"))
         assertEquals("", shell.copy(mcpInput = McpInput.ClaudeConfigFile).baseCommandLine(ShellSyntax.Posix, "/x/mcp.json"))
+    }
+
+    @Test fun `a Claude agent starts its conversation under its id, then continues it, or starts it if it is missing`() {
+        val agent = claude.copy(mcpInput = McpInput.ClaudeConfigFile)
+        val id = Conversations.idFor("t_1")
+        assertEquals(
+            "claude --model opus --session-id $id --mcp-config '/x/mcp.json' -- 'fix it'",
+            agent.commandLine("fix it", ShellSyntax.Posix, "/x/mcp.json", id),
+        )
+        assertEquals("claude --model opus --session-id $id", agent.commandLine("", ShellSyntax.Posix, null, id))
+        assertEquals(
+            "claude --model opus --resume $id || claude --model opus --session-id $id",
+            agent.baseCommandLine(ShellSyntax.Posix, null, id),
+        )
+        assertEquals(
+            "claude --model opus --resume $id --mcp-config 'C:/m.json'; if (\$LASTEXITCODE) { claude --model opus --session-id $id --mcp-config 'C:/m.json' }",
+            agent.baseCommandLine(ShellSyntax.PowerShell, "C:/m.json", id),
+        )
+        assertEquals("claude --model opus 'fix it'", claude.commandLine("fix it", ShellSyntax.Posix, null, id), "not Claude style: no session")
+        assertEquals(id, Conversations.idFor("t_1"))
     }
 }

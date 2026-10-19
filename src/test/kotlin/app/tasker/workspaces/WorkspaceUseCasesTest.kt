@@ -3,6 +3,7 @@ package app.tasker.workspaces
 import app.tasker.agents.application.PresetRepository
 import app.tasker.agents.application.PresetStore
 import app.tasker.agents.domain.AgentPreset
+import app.tasker.agents.domain.Conversations
 import app.tasker.agents.domain.PresetLibrary
 import app.tasker.agents.domain.ShellSyntax
 import app.tasker.canvas.application.CanvasRepository
@@ -257,12 +258,12 @@ class WorkspaceUseCasesTest {
         assertEquals(CreateWorkspace.Result.ProjectNotFound, create(CreateWorkspace.Input(board, "x", project = ProjectId("p_nope"))))
     }
 
-    @Test fun `the preset's command runs, with the task on the first start only`() {
+    @Test fun `the preset's command runs, with the task on the first start only, and later starts continue the conversation`() {
         val id = created("Fix login") { it.copy(task = "fix the login, don't break it") }
         val config = workspace(id).config
-        assertEquals("claude", config.command)
-        assertEquals("claude 'fix the login, don'\\''t break it'", config.firstCommand)
-        assertEquals("claude", config.commandFor(firstStart = false))
+        val conversation = Conversations.idFor(id.value)
+        assertEquals("claude --session-id $conversation -- 'fix the login, don'\\''t break it'", config.firstCommand)
+        assertEquals("claude --resume $conversation || claude --session-id $conversation", config.commandFor(firstStart = false))
     }
 
     @Test fun `without a preset the project's default runs, Shell when it has none`() {

@@ -1,6 +1,8 @@
 package app.tasker.master.domain
 
 import app.tasker.agents.domain.AgentPreset
+import app.tasker.agents.domain.Conversations
+import app.tasker.agents.domain.baseCommandLine
 import app.tasker.agents.domain.McpInput
 import app.tasker.agents.domain.PresetLibrary
 import app.tasker.agents.domain.ShellQuoting
@@ -47,13 +49,15 @@ object MasterTerminal {
      * The line typed into the shell to start the master with [preset]. A preset that takes MCP servers is Claude Code
      * style: it gets the file holding its brief (`--append-system-prompt-file`; the brief itself would fill the screen
      * as the shell echoes the line) and the master's config file (`--mcp-config`, last, as it takes several values).
-     * Other presets start as they are.
+     * It also keeps one [conversation], continued on every start (see [baseCommandLine]). Other presets start as they are.
      */
-    fun commandLine(preset: AgentPreset, syntax: ShellSyntax, mcpConfig: String?, briefFile: String?): String {
+    fun commandLine(preset: AgentPreset, syntax: ShellSyntax, mcpConfig: String?, briefFile: String?, conversation: String? = null): String {
         val cmd = preset.command.trim()
         if (preset.mcpInput != McpInput.ClaudeConfigFile || cmd.isEmpty()) return cmd
         val prompt = briefFile?.let { " --append-system-prompt-file " + ShellQuoting.quote(it, syntax) }.orEmpty()
-        val config = mcpConfig?.let { " --mcp-config " + ShellQuoting.quote(it, syntax) }.orEmpty()
-        return cmd + prompt + config
+        return preset.copy(command = cmd + prompt).baseCommandLine(syntax, mcpConfig, conversation)
     }
+
+    /** The id of the master's conversation in [project]. */
+    fun conversationOf(project: ProjectId): String = Conversations.idFor("master:" + project.value)
 }

@@ -116,6 +116,8 @@ macOS/Windows notifications and ConPTY. Expect small fixes on first build.
 - Open terminals (maximised, master): the mouse wheel scrolls back (10,000 lines; on vim/less it sends arrow keys),
   drag selects, Ctrl+C copies a selection (Ctrl+Shift+C always; Cmd+C on macOS), right-click copies or pastes, Ctrl+V
   pastes (multi-line pastes are marked as pastes for programs that ask, like Claude Code). Shift+Enter is a new line.
+- After Restart or relaunching Tasker, Claude workspaces (created from now on) and the master continue their
+  conversation; every terminal shows its earlier output, dimmed, above the new session.
 - Arrow keys use normal-mode sequences (works for shells, Claude Code, vim in practice).
 - No Claude Code hooks / `tasker` CLI yet — status comes from screen rules, bell and output activity.
 - Clicking a notification does not jump to the card yet; use ⌘J / Ctrl+J.
