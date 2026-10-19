@@ -209,7 +209,7 @@ class TaskerServices {
      * again, and so does every master terminal that was running when Tasker quit (it left its output behind).
      */
     private fun restoreSessions() {
-        projects.all().flatMap { it.second.canvas.value.allWorkspaces }.filter { it.canRun }.forEach { startSession(it.id, it.config.command, it.config.workingDirectory, it.config.environment) }
+        projects.all().flatMap { it.second.canvas.value.allWorkspaces }.filter { it.canRun }.forEach { startSession(it.id, it.config.command, it.config.workingDirectory, it.config.environment, !it.config.resumesConversation) }
         projects.projects.value.projects.filter { transcripts.load(MasterTerminal.idOf(it.id)) != null }.forEach { startMaster(it.id) }
     }
 

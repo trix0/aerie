@@ -18,6 +18,8 @@ class StartSession(
         command: String,
         workingDirectory: String,
         environment: Map<String, String> = emptyMap(),
+        /** False for agents that resume their own conversation (they show it again themselves). */
+        keepOutput: Boolean = true,
     ): SessionHandle =
         registry.launch(
             id,
@@ -25,7 +27,8 @@ class StartSession(
                 command = command,
                 workingDirectory = workingDirectory,
                 environment = baseEnvironment() + environment + ("TASKER_TERMINAL_ID" to id.value),
-                restored = if (registry[id] == null) transcripts?.load(id).orEmpty() else "",
+                restored = if (keepOutput && registry[id] == null) transcripts?.load(id).orEmpty() else "",
+                keepOutput = keepOutput,
             ),
         )
 }

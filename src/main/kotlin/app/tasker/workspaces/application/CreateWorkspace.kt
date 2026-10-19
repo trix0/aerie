@@ -5,6 +5,7 @@ import app.tasker.agents.domain.ShellSyntax
 import app.tasker.agents.domain.ShellQuoting
 import app.tasker.agents.domain.Conversations
 import app.tasker.agents.domain.baseCommandLine
+import app.tasker.agents.domain.claudeStyle
 import app.tasker.agents.domain.commandLine
 import app.tasker.canvas.domain.TerminalConfig
 import app.tasker.canvas.domain.WorkspaceCode
@@ -85,6 +86,7 @@ class CreateWorkspace(
             workingDirectory = input.workingDirectory.trim(),
             environment = preset.environment + input.environment,
             firstCommand = firstCommand.takeIf { it != command },
+            resumesConversation = preset.claudeStyle,
         )
         val title = input.title.trim().ifEmpty { titleFrom(input.task) ?: preset.name }
         val repo = project.repoPath

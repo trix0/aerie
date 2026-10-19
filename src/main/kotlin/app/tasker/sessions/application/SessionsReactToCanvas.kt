@@ -31,5 +31,5 @@ class SessionsReactToCanvas(
     }
 
     private fun startTerminal(workspace: Workspace, firstStart: Boolean) =
-        workspace.config.let { start(workspace.id, it.commandFor(firstStart), it.workingDirectory, it.environment) }
+        workspace.config.let { start(workspace.id, it.commandFor(firstStart), it.workingDirectory, it.environment, !it.resumesConversation) }
 }

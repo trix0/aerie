@@ -417,7 +417,7 @@ private fun ruleEntries(board: Board, services: TaskerServices): List<MenuEntry>
 }
 
 private fun relaunch(services: TaskerServices, canvas: Canvas, id: TerminalId) {
-    canvas.findWorkspace(id)?.second?.takeIf { it.canRun }?.config?.let { services.startSession(id, it.command, it.workingDirectory, it.environment) }
+    canvas.findWorkspace(id)?.second?.takeIf { it.canRun }?.config?.let { services.startSession(id, it.command, it.workingDirectory, it.environment, !it.resumesConversation) }
 }
 
 private fun menuAt(screen: Offset, viewport: Viewport, density: Float, board: BoardId? = null, terminal: TerminalId? = null, note: NoteId? = null) =

@@ -18,6 +18,8 @@ data class TerminalConfig(
      * task. Restarts and relaunches run [command], so an agent does not start its task over.
      */
     val firstCommand: String? = null,
+    /** The agent continues its own conversation on restarts (Claude Code `--resume`) and shows it again itself. */
+    val resumesConversation: Boolean = false,
 ) {
     fun commandFor(firstStart: Boolean): String = if (firstStart) firstCommand ?: command else command
 }

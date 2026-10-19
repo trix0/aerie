@@ -53,7 +53,7 @@ class SessionRegistry(
     /** Starts a session; a restart keeps the old session's output above the new one's (unless [spec] brings its own). */
     internal fun launch(id: TerminalId, launch: LaunchSpec): SessionHandle {
         val previous = sessions[id]?.terminal?.transcript(RESTORED_LINES).orEmpty()
-        val spec = if (launch.restored.isBlank() && previous.isNotBlank()) launch.copy(restored = previous) else launch
+        val spec = if (launch.keepOutput && launch.restored.isBlank() && previous.isNotBlank()) launch.copy(restored = previous) else launch
         terminate(id)
         val handle = SessionHandle(id, spec)
         sessions[id] = handle

@@ -2,6 +2,7 @@ package app.tasker.master.application
 
 import app.tasker.agents.application.PresetStore
 import app.tasker.agents.domain.ShellSyntax
+import app.tasker.agents.domain.claudeStyle
 import app.tasker.master.domain.MasterTerminal
 import app.tasker.projects.application.ProjectStore
 import app.tasker.sessions.application.SessionRegistry
@@ -30,7 +31,7 @@ class StartMasterTerminal(
         if (!restart && sessions[id] != null) return id
         val preset = MasterTerminal.presetFor(p, presets.library.value)
         val command = MasterTerminal.commandLine(preset, shell, mcpConfigOf(project), briefs.write(project, MasterTerminal.brief(p)), MasterTerminal.conversationOf(project))
-        startSession(id, command, MasterTerminal.workingDirectory(p), preset.environment)
+        startSession(id, command, MasterTerminal.workingDirectory(p), preset.environment, keepOutput = !preset.claudeStyle)
         return id
     }
 

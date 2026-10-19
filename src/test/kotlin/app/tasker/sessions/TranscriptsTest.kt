@@ -73,4 +73,11 @@ class TranscriptsTest {
         StopSession(sessions, transcripts)(id)
         assertNull(transcripts.files[id])
     }
+
+    @Test fun `an agent that resumes its own conversation gets no saved output, as it shows the conversation again itself`() {
+        transcripts.files[id] = "before quitting"
+        start(id, "claude", "~", keepOutput = false)
+        start(id, "claude", "~", keepOutput = false)
+        assertEquals(listOf("", ""), runtime.specs.map { it.restored })
+    }
 }

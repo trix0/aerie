@@ -9,6 +9,8 @@ data class LaunchSpec(
     val environment: Map<String, String> = emptyMap(),
     /** Output from before a restart, shown (dimmed) above the new session's output. */
     val restored: String = "",
+    /** False for agents that show their earlier conversation again themselves: no [restored] output for them. */
+    val keepOutput: Boolean = true,
 )
 
 data class TerminalSize(val columns: Int, val rows: Int) {

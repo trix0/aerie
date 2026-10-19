@@ -591,7 +591,7 @@ class TaskerAutomation(
     fun restartTerminal(workspaceRef: String, projectRef: String?): Map<String, Any?> {
         val (_, _, workspace) = resolveWorkspace(workspaceRef, projectRef)
         if (!workspace.canRun) throw AutomationException("'${workspace.title}' cannot start yet: its worktree is ${setupName(workspace.setup)}.")
-        startSession(workspace.id, workspace.config.command, workspace.config.workingDirectory, workspace.config.environment)
+        startSession(workspace.id, workspace.config.command, workspace.config.workingDirectory, workspace.config.environment, !workspace.config.resumesConversation)
         return workspaceView(workspace)
     }
 
