@@ -67,7 +67,9 @@ import app.tasker.workspaces.application.ListBranches
 import app.tasker.workspaces.application.ListLeftovers
 import app.tasker.workspaces.application.RemoveLeftover
 import app.tasker.workspaces.application.RetryWorkspaceSetup
+import app.tasker.windows.application.CanvasWindows
 import app.tasker.windows.application.CloseTerminalWindow
+import app.tasker.windows.application.OpenCanvasWindow
 import app.tasker.windows.application.OpenTerminalWindow
 import app.tasker.windows.application.TerminalWindows
 import kotlinx.coroutines.flow.StateFlow
@@ -125,6 +127,8 @@ class TaskerAutomation(
     private val windows: TerminalWindows,
     private val openTerminalWindow: OpenTerminalWindow,
     private val closeTerminalWindow: CloseTerminalWindow,
+    private val canvasWindows: CanvasWindows,
+    private val openCanvasWindow: OpenCanvasWindow,
     private val clock: Clock,
 ) {
     // ----------------------------------------------------------------- projects
@@ -156,6 +160,28 @@ class TaskerAutomation(
             ListBranches.Result.ProjectNotFound -> throw AutomationException("Project '${project.name}' no longer exists.")
             is ListBranches.Result.Failed -> throw AutomationException("git failed: ${result.reason}")
         }
+    }
+
+    // ----------------------------------------------------------------- windows
+
+    /** Opens another canvas window showing a project, e.g. to put two projects on two monitors. */
+    fun openWindow(projectRef: String?): Map<String, Any?> {
+        val project = resolveProject(projectRef)
+        openCanvasWindow.invoke(project.id) ?: throw AutomationException("Project '${project.name}' no longer exists.")
+        return listWindows()
+    }
+
+    /** The canvas windows (which project each shows, which one the user works in) and the terminals in their own windows. */
+    fun listWindows(): Map<String, Any?> {
+        val list = projects.projects.value
+        return mapOf(
+            "windows" to canvasWindows.open.value.map { w ->
+                mapOf("id" to w.id, "project" to list.find(w.project)?.name, "focused" to (w.id == canvasWindows.focused))
+            },
+            "terminalWindows" to windows.open.value.mapNotNull { w ->
+                projects.findWorkspace(w.terminal)?.let { (project, workspace) -> mapOf("workspace" to workspace.title, "id" to w.terminal.value, "project" to project.name) }
+            },
+        )
     }
 
     // ----------------------------------------------------------------- agent presets

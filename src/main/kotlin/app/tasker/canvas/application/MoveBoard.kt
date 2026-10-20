@@ -3,6 +3,7 @@ package app.tasker.canvas.application
 import app.tasker.canvas.domain.SnapGuide
 import app.tasker.canvas.domain.Snapping
 import app.tasker.shared.kernel.BoardId
+import app.tasker.shared.kernel.ProjectId
 import app.tasker.shared.kernel.WorldPoint
 
 /** Use case: the user drags a board by its header. Its workspaces move with it; edges snap to nearby boards. */
@@ -12,9 +13,9 @@ class MoveBoard(private val canvases: Canvases) {
      * Moves the board so its unsnapped top-left would be [rawOrigin] (drag start + total pointer movement),
      * snapping within [threshold] canvas units. Returns the guide lines to draw.
      */
-    fun dragTo(id: BoardId, rawOrigin: WorldPoint, threshold: Float): List<SnapGuide> {
+    fun dragTo(id: BoardId, rawOrigin: WorldPoint, threshold: Float, project: ProjectId? = null): List<SnapGuide> {
         var guides = emptyList<SnapGuide>()
-        canvases.active.change { canvas ->
+        canvases.of(project)?.change { canvas ->
             val board = canvas.board(id) ?: return@change app.tasker.canvas.domain.CanvasChange.none(canvas)
             val others = canvas.boards.filter { it.id != id }.map { it.bounds }
             val snap = Snapping.move(board.bounds.movedTo(rawOrigin), others, threshold)
@@ -29,5 +30,5 @@ class MoveBoard(private val canvases: Canvases) {
         canvases.active.change { it.moveBoardBy(id, dx, dy) }
     }
 
-    fun bringToFront(id: BoardId) = canvases.active.update { it.bringToFront(id) }
+    fun bringToFront(id: BoardId, project: ProjectId? = null) = canvases.of(project)?.update { it.bringToFront(id) }
 }

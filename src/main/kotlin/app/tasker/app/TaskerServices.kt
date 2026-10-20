@@ -74,7 +74,10 @@ import app.tasker.workspaces.application.ListLeftovers
 import app.tasker.workspaces.application.RemoveLeftover
 import app.tasker.workspaces.application.RetryWorkspaceSetup
 import app.tasker.workspaces.application.WorktreeSetup
+import app.tasker.windows.application.CanvasWindows
+import app.tasker.windows.application.CloseCanvasWindow
 import app.tasker.windows.application.CloseTerminalWindow
+import app.tasker.windows.application.OpenCanvasWindow
 import app.tasker.windows.application.OpenTerminalWindow
 import app.tasker.windows.application.TerminalWindows
 import kotlinx.coroutines.CoroutineScope
@@ -166,10 +169,13 @@ class TaskerServices {
     // Master terminal (one orchestrating agent per project, docked at the side)
     val startMaster = StartMasterTerminal(projects, presets, sessions, startSession, shellSyntax, FileMasterBriefs(), mcpConfigFiles::masterPathOf)
 
-    // Windows (terminals popped out of the canvas into their own windows)
+    // Windows (canvas windows, and terminals popped out of the canvas into their own windows)
     val terminalWindows = TerminalWindows()
     val openTerminalWindow = OpenTerminalWindow(projects, terminalWindows)
     val closeTerminalWindow = CloseTerminalWindow(terminalWindows)
+    val canvasWindows = CanvasWindows(projects, switchProject)
+    val openCanvasWindow = OpenCanvasWindow(projects, canvasWindows)
+    val closeCanvasWindow = CloseCanvasWindow(canvasWindows)
 
     // Monitoring
     val monitor = MonitorSessions(sessions, events, clock)
@@ -196,7 +202,7 @@ class TaskerServices {
         createNote, moveNote, resizeNote, editNoteText, deleteNote, addNoteItem, toggleNoteItem, removeNoteItem, linkNoteItem,
         createWorkspace, closeWorkspace, retryWorkspaceSetup, moveWorkspace, renameWorkspace, sessions, startSession, sendInput,
         monitor.statuses, setBoardRule, setCanvasBackground, listLeftovers, removeLeftover, startMaster,
-        terminalWindows, openTerminalWindow, closeTerminalWindow, clock,
+        terminalWindows, openTerminalWindow, closeTerminalWindow, canvasWindows, openCanvasWindow, clock,
     )
     val apiServer: McpHttpServer = McpHttpServer(McpTools(automation), apiSettings)
 
@@ -208,6 +214,7 @@ class TaskerServices {
         MasterReactsToProjects(events, stopSession).attach(scope)
         monitor.attach(scope)
         AutoBoards(events, projects).attach(scope)
+        canvasWindows.attach(scope)
         notifyUser.attach(scope, monitor.statuses)
         checkWorkspaces(startTerminals = ::restoreSessions)
         saveTranscripts.attach(scope)

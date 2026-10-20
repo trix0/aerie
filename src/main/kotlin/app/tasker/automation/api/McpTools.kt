@@ -87,9 +87,24 @@ class McpTools(private val automation: TaskerAutomation) {
 
         Tool(
             "open_project",
-            "Bring a project on screen (make it the active one). The other projects' terminals keep running.",
+            "Bring a project on screen (make it the active one) in the window the user last worked in. The other projects' " +
+                "terminals keep running.",
             listOf(Param(Args.PROJECT, "string", "Project id or name", required = true)),
         ) { a -> automation.openProject(a.string(Args.PROJECT)) },
+
+        Tool(
+            "open_window",
+            "Open another Tasker window (own sidebar, canvas and master panel) showing a project, e.g. to put two projects " +
+                "on two monitors. The active project is the one in the window the user last worked in.",
+            listOf(project),
+        ) { a -> automation.openWindow(a.project) },
+
+        Tool(
+            "list_windows",
+            "List Tasker's windows: the canvas windows with the project each shows (focused: the one the user last worked " +
+                "in), and the workspaces whose terminal is in its own window.",
+            emptyList(),
+        ) { automation.listWindows() },
 
         Tool(
             "list_branches",

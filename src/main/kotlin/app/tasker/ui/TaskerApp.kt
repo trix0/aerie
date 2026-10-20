@@ -57,6 +57,7 @@ import app.tasker.ui.canvas.NewWorkspaceDialog
 import app.tasker.ui.canvas.ShowBoard
 import app.tasker.ui.common.TaskerColors
 import app.tasker.ui.common.isMac
+import app.tasker.ui.common.primaryModifierLabel
 import app.tasker.ui.common.pickFolder
 import app.tasker.ui.master.MASTER_DEFAULT_WIDTH
 import app.tasker.ui.master.MASTER_MIN_WIDTH
@@ -74,10 +75,14 @@ import java.io.File
 
 /** Root of the UI: the sidebar and the canvas, plus menus, the maximised terminal and the new-terminal dialog on top. */
 @Composable
-fun TaskerApp(services: TaskerServices) {
+fun TaskerApp(services: TaskerServices, windowId: Int) {
     val projects by services.projects.projects.collectAsState()
-    val canvasStore = remember(projects.activeId) { services.projects.canvasOf(projects.activeId) ?: services.projects.active }
-    val canvas by key(projects.activeId) { canvasStore.canvas.collectAsState() }
+    val canvasWindows by services.canvasWindows.open.collectAsState()
+    // This window's project; the active one is the project of the window the user last worked in.
+    val shown = canvasWindows.find { it.id == windowId }?.project?.let { projects.find(it) } ?: projects.active
+    val shownId = shown.id
+    val canvasStore = remember(shownId) { services.projects.canvasOf(shownId) ?: services.projects.active }
+    val canvas by key(shownId) { canvasStore.canvas.collectAsState() }
     val statuses by services.monitor.statuses.collectAsState()
     val handles by services.sessions.handles.collectAsState()
     val presets by services.presets.library.collectAsState()
@@ -102,8 +107,8 @@ fun TaskerApp(services: TaskerServices) {
     var masterShown by remember { mutableStateOf(emptySet<ProjectId>()) }
     var masterKeys by remember { mutableStateOf(false) }
     var masterWidth by remember { mutableStateOf(MASTER_DEFAULT_WIDTH) }
-    val masterId = MasterTerminal.idOf(projects.activeId)
-    val showMaster = projects.activeId in masterShown
+    val masterId = MasterTerminal.idOf(shownId)
+    val showMaster = shownId in masterShown
     val scope = rememberCoroutineScope()
     val windows = LocalTaskerWindows.current
 
@@ -122,7 +127,7 @@ fun TaskerApp(services: TaskerServices) {
         services.projects.canvasOf(id)?.canvas?.value?.allWorkspaces?.count { statuses[it.id]?.status == SessionStatus.NeedsInput } ?: 0
 
     val toggleMaster: () -> Unit = {
-        val project = projects.activeId
+        val project = shownId
         if (project in masterShown) {
             masterShown -= project
             masterKeys = false
@@ -161,6 +166,7 @@ fun TaskerApp(services: TaskerServices) {
                         true
                     }
                     primary && e.isShiftPressed && e.key == Key.M -> { toggleMaster(); true }
+                    primary && e.isShiftPressed && e.key == Key.N -> { services.openCanvasWindow(shownId); true }
                     else -> false
                 }
             }.pointerInput(Unit) {
@@ -174,35 +180,36 @@ fun TaskerApp(services: TaskerServices) {
         ) {
             Row(Modifier.fillMaxSize()) {
                 Sidebar(
-                    project = projects.active,
+                    project = shown,
                     canvas = canvas,
                     statuses = statuses,
                     collapsed = sidebarCollapsed,
                     notice = notice,
                     onToggle = { sidebarCollapsed = !sidebarCollapsed },
                     onOpenProjectMenu = { projectMenu = it },
-                    onOpenSettings = { settingsFor = projects.activeId },
+                    onOpenSettings = { settingsFor = shownId },
                     onShowBoard = { showBoard = ShowBoard(it) },
-                    onNewBoard = { showBoard = ShowBoard(services.createBoard.atFreeSpot(), rename = true) },
+                    onNewBoard = { showBoard = ShowBoard(services.createBoard.atFreeSpot(project = shownId), rename = true) },
                 )
                 Box(Modifier.width(1.dp).fillMaxHeight().background(TaskerColors.boardBorder))
                 // Keyed by project so the screen (viewport, menus, drags) starts fresh on a switch.
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                    key(projects.activeId) {
+                    key(shownId) {
                         CanvasScreen(
                             services = services,
                             canvas = canvas,
+                            project = shownId,
                             statuses = statuses,
                             handles = handles,
                             now = now,
-                            defaultAgent = presets.resolve(projects.active.defaultPresetId).name,
+                            defaultAgent = presets.resolve(shown.defaultPresetId).name,
                             onOpenTerminal = open,
                             onPopOutTerminal = popOut,
                             onAddWorkspace = { board, preset -> addingTo = AddingWorkspace(board, preset) },
                             onManagePresets = { managingPresets = true },
                             onCloseWorkspace = { closing = it },
                             onDeleteBoard = { id ->
-                                if (canvas.board(id)?.workspaces?.isEmpty() == true) services.deleteBoard(id) else deletingBoard = id
+                                if (canvas.board(id)?.workspaces?.isEmpty() == true) services.deleteBoard(id, shownId) else deletingBoard = id
                             },
                             onStartNoteItem = { noteId, item ->
                                 val note = canvas.note(noteId)
@@ -222,10 +229,10 @@ fun TaskerApp(services: TaskerServices) {
                     }
                 }
                 if (showMaster) {
-                    key(projects.activeId) {
+                    key(shownId) {
                         MasterPanel(
-                            projectName = projects.active.name,
-                            presetName = MasterTerminal.presetFor(projects.active, presets).name,
+                            projectName = shown.name,
+                            presetName = MasterTerminal.presetFor(shown, presets).name,
                             handle = handles[masterId],
                             status = statuses[masterId],
                             width = masterWidth,
@@ -238,7 +245,7 @@ fun TaskerApp(services: TaskerServices) {
                             onLive = { services.scrollSession.toLive(masterId) },
                             onWidthChange = { masterWidth = it.coerceIn(MASTER_MIN_WIDTH, MASTER_MAX_WIDTH) },
                             onRestart = {
-                                val project = projects.activeId
+                                val project = shownId
                                 scope.launch(Dispatchers.IO) { services.startMaster(project, restart = true) }
                             },
                             onHide = toggleMaster,
@@ -251,15 +258,17 @@ fun TaskerApp(services: TaskerServices) {
             projectMenu?.let { at ->
                 val entries = projects.projects.map { p ->
                     val waiting = waitingIn(p.id)
-                    val label = (if (p.id == projects.activeId) "✓  " else "     ") + p.name + (if (waiting > 0) "  ·  $waiting need input" else "")
+                    val label = (if (p.id == shownId) "✓  " else "     ") + p.name + (if (waiting > 0) "  ·  $waiting need input" else "")
                     MenuEntry.Item(label) {
                         notice = null
                         showBoard = null
+                        services.canvasWindows.focus(windowId)
                         services.switchProject(p.id)
                     }
-                } + MenuEntry.Divider + MenuEntry.Item("Add project…", onClick = addProject) +
-                    MenuEntry.Item("Settings for “${projects.active.name}”…") { settingsFor = projects.activeId } +
-                    MenuEntry.Item("MCP servers for “${projects.active.name}”…") { mcpServersFor = projects.activeId } +
+                } + MenuEntry.Divider + MenuEntry.Item("Open “${shown.name}” in a new window   ${primaryModifierLabel}Shift+N") { services.openCanvasWindow(shownId) } +
+                    MenuEntry.Divider + MenuEntry.Item("Add project…", onClick = addProject) +
+                    MenuEntry.Item("Settings for “${shown.name}”…") { settingsFor = shownId } +
+                    MenuEntry.Item("MCP servers for “${shown.name}”…") { mcpServersFor = shownId } +
                     MenuEntry.Item("Agent presets…") { managingPresets = true }
                 ContextMenu(at, entries) { projectMenu = null }
             }
@@ -267,17 +276,17 @@ fun TaskerApp(services: TaskerServices) {
             addingTo?.let { adding -> canvas.board(adding.board)?.let { it to adding } }?.let { (board, adding) ->
                 NewWorkspaceDialog(
                     board = board,
-                    project = projects.active,
+                    project = shown,
                     presets = presets,
-                    preset = presets.resolve(adding.preset ?: projects.active.defaultPresetId),
-                    loadBranches = { services.listBranches(projects.activeId) },
+                    preset = presets.resolve(adding.preset ?: shown.defaultPresetId),
+                    loadBranches = { services.listBranches(shownId) },
                     task = adding.task,
                     boards = if (adding.item != null) canvas.boards else listOf(board),
                     onCreate = { input ->
                         addingTo = null
-                        val project = projects.activeId
+                        val project = shownId
                         scope.launch {
-                            notice = when (val result = withContext(Dispatchers.IO) { services.createWorkspace(input) }) {
+                            notice = when (val result = withContext(Dispatchers.IO) { services.createWorkspace(input.copy(project = project)) }) {
                                 is CreateWorkspace.Result.Created -> {
                                     // Started from a checklist item: the item now shows the workspace's status.
                                     adding.item?.let { services.linkNoteItem.link(it.note, it.item, result.id, project) }
@@ -363,11 +372,11 @@ fun TaskerApp(services: TaskerServices) {
             deletingBoard?.let { canvas.board(it) }?.let { board ->
                 DeleteBoardDialog(
                     board = board,
-                    loadWorkAtRisk = { services.deleteBoard.workAtRisk(board.id, projects.activeId) },
+                    loadWorkAtRisk = { services.deleteBoard.workAtRisk(board.id, shownId) },
                     onDelete = {
                         deletingBoard = null
                         if (board.workspaces.any { it.id == focused }) close()
-                        val project = projects.activeId
+                        val project = shownId
                         scope.launch {
                             notice = when (val result = withContext(Dispatchers.IO) { services.deleteBoard(board.id, project) }) {
                                 is DeleteBoard.Result.Deleted -> result.warnings.joinToString("\n").ifEmpty { null }

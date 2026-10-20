@@ -14,9 +14,9 @@ class MoveNote(private val canvases: Canvases) {
      * Moves the note so its unsnapped top-left would be [rawOrigin] (drag start + total pointer movement),
      * snapping within [threshold] canvas units. Returns the guide lines to draw.
      */
-    fun dragTo(id: NoteId, rawOrigin: WorldPoint, threshold: Float): List<SnapGuide> {
+    fun dragTo(id: NoteId, rawOrigin: WorldPoint, threshold: Float, project: ProjectId? = null): List<SnapGuide> {
         var guides = emptyList<SnapGuide>()
-        canvases.active.change { canvas ->
+        canvases.of(project)?.change { canvas ->
             val note = canvas.note(id) ?: return@change CanvasChange.none(canvas)
             val others = canvas.boards.map { it.bounds } + canvas.notes.filter { it.id != id }.map { it.bounds }
             val snap = Snapping.move(note.bounds.movedTo(rawOrigin), others, threshold)
@@ -31,5 +31,5 @@ class MoveNote(private val canvases: Canvases) {
         canvases.of(project)?.change { it.moveNote(id, to) }
     }
 
-    fun bringToFront(id: NoteId) = canvases.active.update { it.bringNoteToFront(id) }
+    fun bringToFront(id: NoteId, project: ProjectId? = null) = canvases.of(project)?.update { it.bringNoteToFront(id) }
 }

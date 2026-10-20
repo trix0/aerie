@@ -17,9 +17,9 @@ class ResizeNote(private val canvases: Canvases) {
      * [start] is the note's rectangle when the drag began, (dx, dy) the total pointer movement in canvas units.
      * Returns the guide lines to draw.
      */
-    fun drag(id: NoteId, start: WorldRect, edges: Edges, dx: Float, dy: Float, threshold: Float): List<SnapGuide> {
+    fun drag(id: NoteId, start: WorldRect, edges: Edges, dx: Float, dy: Float, threshold: Float, project: ProjectId? = null): List<SnapGuide> {
         var guides = emptyList<SnapGuide>()
-        canvases.active.change { canvas ->
+        canvases.of(project)?.change { canvas ->
             if (canvas.note(id) == null) return@change CanvasChange.none(canvas)
             val min = Note.MIN_SIZE
             val raw = edges.resize(start, dx, dy, min.width, min.height)

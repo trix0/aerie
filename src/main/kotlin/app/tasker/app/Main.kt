@@ -33,32 +33,45 @@ fun main() {
     // Focus moves between Tasker's windows as "lost" in one, then "gained" in the other: any of them having it counts.
     val onWindowFocus: (Boolean) -> Unit = { services.windowActive = it }
     application {
-        val state = rememberWindowState(width = 1440.dp, height = 900.dp)
-        Window(
-            onCloseRequest = {
-                services.shutdown()
-                instance.release()
-                exitApplication()
-            },
-            state = state,
-            title = "Tasker",
-        ) {
-            DisposableEffect(window) {
-                val listener = object : WindowAdapter() {
-                    override fun windowGainedFocus(e: WindowEvent) = onWindowFocus(true)
-                    override fun windowLostFocus(e: WindowEvent) = onWindowFocus(false)
+        val canvasWindows by services.canvasWindows.open.collectAsState()
+        val projects by services.projects.projects.collectAsState()
+        for (canvasWindow in canvasWindows) {
+            key(canvasWindow.id) {
+                val state = rememberWindowState(width = 1440.dp, height = 900.dp)
+                val several = canvasWindows.size > 1
+                Window(
+                    onCloseRequest = {
+                        // Closing the last canvas window quits Tasker.
+                        if (!services.closeCanvasWindow(canvasWindow.id)) {
+                            services.shutdown()
+                            instance.release()
+                            exitApplication()
+                        }
+                    },
+                    state = state,
+                    title = if (several) "${projects.find(canvasWindow.project)?.name ?: ""} — Tasker" else "Tasker",
+                ) {
+                    DisposableEffect(window) {
+                        val listener = object : WindowAdapter() {
+                            override fun windowGainedFocus(e: WindowEvent) {
+                                onWindowFocus(true)
+                                services.canvasWindows.focus(canvasWindow.id)
+                            }
+                            override fun windowLostFocus(e: WindowEvent) = onWindowFocus(false)
+                        }
+                        window.addWindowFocusListener(listener)
+                        onDispose { window.removeWindowFocusListener(listener) }
+                    }
+                    LaunchedEffect(wakeUps) {
+                        if (wakeUps == 0 || services.canvasWindows.focused != canvasWindow.id) return@LaunchedEffect
+                        state.isMinimized = false
+                        window.toFront()
+                        window.requestFocus()
+                    }
+                    CompositionLocalProvider(LocalTaskerWindows provides windows, LocalAwtWindow provides window) {
+                        TaskerApp(services, canvasWindow.id)
+                    }
                 }
-                window.addWindowFocusListener(listener)
-                onDispose { window.removeWindowFocusListener(listener) }
-            }
-            LaunchedEffect(wakeUps) {
-                if (wakeUps == 0) return@LaunchedEffect
-                state.isMinimized = false
-                window.toFront()
-                window.requestFocus()
-            }
-            CompositionLocalProvider(LocalTaskerWindows provides windows, LocalAwtWindow provides window) {
-                TaskerApp(services)
             }
         }
         val popped by windows.open.collectAsState()

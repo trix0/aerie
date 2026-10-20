@@ -61,6 +61,7 @@ import app.tasker.canvas.domain.ChecklistItem
 import app.tasker.shared.kernel.BoardId
 import app.tasker.shared.kernel.NoteId
 import app.tasker.shared.kernel.PresetId
+import app.tasker.shared.kernel.ProjectId
 import app.tasker.shared.kernel.TerminalId
 import app.tasker.shared.kernel.WorldPoint
 import app.tasker.shared.kernel.WorldRect
@@ -82,6 +83,8 @@ data class ShowBoard(val id: BoardId, val rename: Boolean = false)
 fun CanvasScreen(
     services: TaskerServices,
     canvas: Canvas,
+    /** The project this window shows; every change goes to its canvas. */
+    project: ProjectId,
     statuses: Map<TerminalId, StatusInfo>,
     handles: Map<TerminalId, SessionHandle>,
     now: Long,
@@ -151,7 +154,7 @@ fun CanvasScreen(
 
     LaunchedEffect(viewport) {
         delay(400)
-        services.changeViewport(viewport)
+        services.changeViewport(viewport, project = project)
     }
 
     Box(
@@ -198,25 +201,25 @@ fun CanvasScreen(
                         startEditing = board.id == newBoardId,
                         defaultAgent = defaultAgent,
                         actions = BoardActions(
-                            onDragTo = { origin -> guides = services.moveBoard.dragTo(board.id, origin, snapThreshold) },
-                            onResize = { start, edges, dx, dy -> guides = services.resizeBoard.drag(board.id, start, edges, dx, dy, snapThreshold) },
+                            onDragTo = { origin -> guides = services.moveBoard.dragTo(board.id, origin, snapThreshold, project = project) },
+                            onResize = { start, edges, dx, dy -> guides = services.resizeBoard.drag(board.id, start, edges, dx, dy, snapThreshold, project = project) },
                             onGestureEnd = { guides = emptyList() },
-                            onFront = { services.moveBoard.bringToFront(board.id) },
-                            onRename = { services.renameBoard(board.id, it); newBoardId = null },
+                            onFront = { services.moveBoard.bringToFront(board.id, project = project) },
+                            onRename = { services.renameBoard(board.id, it, project = project); newBoardId = null },
                             onDelete = { onDeleteBoard(board.id) },
                             onAddWorkspace = { onAddWorkspace(board.id, null) },
                             onAgentMenu = { menu = menuAt(lastPress, viewport, density, board = board.id).copy(agents = true) },
-                            onToggleAutoArrange = { services.arrangeBoard.setAutoArrange(board.id, board.layout != BoardLayout.Grid) },
+                            onToggleAutoArrange = { services.arrangeBoard.setAutoArrange(board.id, board.layout != BoardLayout.Grid, project = project) },
                             onContextMenu = { menu = menuAt(lastPress, viewport, density, board = board.id) },
                             onOpenTerminal = onOpenTerminal,
                             onWorkspaceDragging = { draggingWorkspace = it },
-                            onDropWorkspace = { id, at -> canvas.findWorkspace(id)?.second?.let { services.moveWorkspace(id, at, it.displaySize) } },
-                            onRenameWorkspace = { id, title -> services.renameWorkspace(id, title) },
+                            onDropWorkspace = { id, at -> canvas.findWorkspace(id)?.second?.let { services.moveWorkspace(id, at, it.displaySize, project = project) } },
+                            onRenameWorkspace = { id, title -> services.renameWorkspace(id, title, project = project) },
                             onCloseWorkspace = onCloseWorkspace,
                             onRelaunchTerminal = { id -> relaunch(services, canvas, id) },
                             onRetrySetup = { services.retryWorkspaceSetup(it) },
                             onToggleCollapse = { id ->
-                                canvas.findWorkspace(id)?.second?.let { services.styleItems.setCollapsed(id, !it.collapsed) }
+                                canvas.findWorkspace(id)?.second?.let { services.styleItems.setCollapsed(id, !it.collapsed, project = project) }
                             },
                             onWorkspaceContextMenu = { id -> menu = menuAt(lastPress, viewport, density, terminal = id) },
                         ),
@@ -235,20 +238,20 @@ fun CanvasScreen(
                         workspaces = workspacesById,
                         statuses = statuses,
                         actions = NoteActions(
-                            onDragTo = { origin -> guides = services.moveNote.dragTo(note.id, origin, snapThreshold) },
-                            onResize = { start, edges, dx, dy -> guides = services.resizeNote.drag(note.id, start, edges, dx, dy, snapThreshold) },
+                            onDragTo = { origin -> guides = services.moveNote.dragTo(note.id, origin, snapThreshold, project = project) },
+                            onResize = { start, edges, dx, dy -> guides = services.resizeNote.drag(note.id, start, edges, dx, dy, snapThreshold, project = project) },
                             onGestureEnd = { guides = emptyList() },
-                            onFront = { if (canvas.notes.lastOrNull()?.id != note.id) services.moveNote.bringToFront(note.id) },
-                            onEditBlock = { block, text -> services.editNoteText(note.id, block, text) },
-                            onLineToItem = { block, text, line -> services.convertNoteLine.toItem(note.id, block, text, line) },
-                            onItemToText = { services.convertNoteLine.toText(note.id, it) },
-                            onNewItemAfter = { services.addNoteItem.after(note.id, it) },
-                            onToggleItem = { item, done -> services.toggleNoteItem(note.id, item, done) },
-                            onRemoveItem = { services.removeNoteItem(note.id, it) },
+                            onFront = { if (canvas.notes.lastOrNull()?.id != note.id) services.moveNote.bringToFront(note.id, project = project) },
+                            onEditBlock = { block, text -> services.editNoteText(note.id, block, text, project = project) },
+                            onLineToItem = { block, text, line -> services.convertNoteLine.toItem(note.id, block, text, line, project = project) },
+                            onItemToText = { services.convertNoteLine.toText(note.id, it, project = project) },
+                            onNewItemAfter = { services.addNoteItem.after(note.id, it, project = project) },
+                            onToggleItem = { item, done -> services.toggleNoteItem(note.id, item, done, project = project) },
+                            onRemoveItem = { services.removeNoteItem(note.id, it, project = project) },
                             onStartItem = { onStartNoteItem(note.id, it) },
-                            onUnlinkItem = { services.linkNoteItem.unlink(note.id, it) },
+                            onUnlinkItem = { services.linkNoteItem.unlink(note.id, it, project = project) },
                             onShowWorkspace = { showWorkspace(it) },
-                            onDelete = { services.deleteNote(note.id) },
+                            onDelete = { services.deleteNote(note.id, project = project) },
                             onContextMenu = { menu = menuAt(lastPress, viewport, density, note = note.id) },
                         ),
                     )
@@ -325,7 +328,7 @@ fun CanvasScreen(
         }
 
         menu?.let { m ->
-            ContextMenu(m.screen, menuEntries(m, canvas, services, onAddWorkspace, onManagePresets, onCloseWorkspace, onDeleteBoard, onOpenTerminal, onPopOutTerminal, { menu = it }) { newBoardId = it }) { menu = null }
+            ContextMenu(m.screen, menuEntries(m, canvas, services, project, onAddWorkspace, onManagePresets, onCloseWorkspace, onDeleteBoard, onOpenTerminal, onPopOutTerminal, { menu = it }) { newBoardId = it }) { menu = null }
         }
     }
 }
@@ -334,6 +337,7 @@ private fun menuEntries(
     m: CanvasMenu,
     canvas: Canvas,
     services: TaskerServices,
+    project: ProjectId,
     onAddWorkspace: (BoardId, PresetId?) -> Unit,
     onManagePresets: () -> Unit,
     onCloseWorkspace: (TerminalId) -> Unit,
@@ -346,9 +350,9 @@ private fun menuEntries(
     m.note?.let { id ->
         if (canvas.note(id) == null) return emptyList()
         return listOf(
-            MenuEntry.Item("New note here") { services.createNote(m.world) },
+            MenuEntry.Item("New note here") { services.createNote(m.world, project = project) },
             MenuEntry.Divider,
-            MenuEntry.Item("Delete note", danger = true) { services.deleteNote(id) },
+            MenuEntry.Item("Delete note", danger = true) { services.deleteNote(id, project = project) },
         )
     }
     m.terminal?.let { id ->
@@ -357,8 +361,8 @@ private fun menuEntries(
         return listOfNotNull(
             MenuEntry.Item("Open") { onOpenTerminal(id) }.takeIf { workspace.canRun },
             MenuEntry.Item("Open in new window") { onPopOutTerminal(id) }.takeIf { workspace.canRun },
-            MenuEntry.Item(if (workspace.collapsed) "Expand" else "Collapse") { services.styleItems.setCollapsed(id, !workspace.collapsed) },
-            MenuEntry.Colors("Colour", workspace.tint) { services.styleItems.tintWorkspace(id, it) },
+            MenuEntry.Item(if (workspace.collapsed) "Expand" else "Collapse") { services.styleItems.setCollapsed(id, !workspace.collapsed, project = project) },
+            MenuEntry.Colors("Colour", workspace.tint) { services.styleItems.tintWorkspace(id, it, project = project) },
             MenuEntry.Item("Copy branch name") { copyToClipboard(workspace.code!!.branch) }.takeIf { workspace.code != null },
             MenuEntry.Divider,
             when {
@@ -372,51 +376,51 @@ private fun menuEntries(
     }
     val board = m.board?.let { canvas.board(it) }
     if (board != null && m.agents) {
-        val default = services.presets.library.value.resolve(services.projects.projects.value.active.defaultPresetId)
+        val default = services.presets.library.value.resolve((services.projects.projects.value.find(project) ?: services.projects.projects.value.active).defaultPresetId)
         return services.presets.library.value.presets.map { preset ->
             MenuEntry.Item((if (preset.id == default.id) "✓  " else "     ") + preset.name) { onAddWorkspace(board.id, preset.id) }
         } + MenuEntry.Divider + MenuEntry.Item("Manage presets…", onClick = onManagePresets)
     }
     if (board == null) {
-        if (m.background) return backgroundEntries(canvas.background, services)
+        if (m.background) return backgroundEntries(canvas.background, services, project)
         return listOf(
-            MenuEntry.Item("New board here") { onNewBoard(services.createBoard(m.world)) },
-            MenuEntry.Item("New note here") { services.createNote(m.world) },
+            MenuEntry.Item("New board here") { onNewBoard(services.createBoard(m.world, project = project)) },
+            MenuEntry.Item("New note here") { services.createNote(m.world, project = project) },
             MenuEntry.Divider,
             MenuEntry.Item("Background…") { onOpenMenu(m.copy(background = true)) },
         )
     }
-    if (m.rules) return ruleEntries(board, services)
+    if (m.rules) return ruleEntries(board, services, project)
     val auto = board.layout == BoardLayout.Grid
     return listOf(
         MenuEntry.Item("Add workspace") { onAddWorkspace(board.id, null) },
-        MenuEntry.Item("Arrange terminals now") { services.arrangeBoard.now(board.id) },
-        MenuEntry.Item(if (auto) "Turn auto-arrange off" else "Turn auto-arrange on") { services.arrangeBoard.setAutoArrange(board.id, !auto) },
-        MenuEntry.Colors("Board colour", board.tint) { services.styleItems.tintBoard(board.id, it) },
+        MenuEntry.Item("Arrange terminals now") { services.arrangeBoard.now(board.id, project = project) },
+        MenuEntry.Item(if (auto) "Turn auto-arrange off" else "Turn auto-arrange on") { services.arrangeBoard.setAutoArrange(board.id, !auto, project = project) },
+        MenuEntry.Colors("Board colour", board.tint) { services.styleItems.tintBoard(board.id, it, project = project) },
         MenuEntry.Item(board.rule?.let { "Auto-sort: ${it.collect.short}…" } ?: "Auto-sort into this board…") { onOpenMenu(m.copy(rules = true)) },
         MenuEntry.Divider,
-        MenuEntry.Item("New board here") { onNewBoard(services.createBoard(m.world)) },
+        MenuEntry.Item("New board here") { onNewBoard(services.createBoard(m.world, project = project)) },
         MenuEntry.Item(if (board.workspaces.isEmpty()) "Delete board" else "Delete board…", danger = true) { onDeleteBoard(board.id) },
     )
 }
 
 /** The canvas background: its pattern (ticked) and colour. */
-private fun backgroundEntries(background: CanvasBackground, services: TaskerServices): List<MenuEntry> =
+private fun backgroundEntries(background: CanvasBackground, services: TaskerServices, project: ProjectId): List<MenuEntry> =
     CanvasBackground.Pattern.entries.map { p ->
-        MenuEntry.Item((if (background.pattern == p) "✓  " else "     ") + p.label, keepOpen = true) { services.setCanvasBackground(background.copy(pattern = p)) }
-    } + MenuEntry.Divider + MenuEntry.Colors("Background colour", background.tint, keepOpen = true) { services.setCanvasBackground(background.copy(tint = it)) }
+        MenuEntry.Item((if (background.pattern == p) "✓  " else "     ") + p.label, keepOpen = true) { services.setCanvasBackground(background.copy(pattern = p), project = project) }
+    } + MenuEntry.Divider + MenuEntry.Colors("Background colour", background.tint, keepOpen = true) { services.setCanvasBackground(background.copy(tint = it), project = project) }
 
 /** What the board auto-sorts in, ticked like a radio group, and whether it sends workspaces back. Stays open while choosing. */
-private fun ruleEntries(board: Board, services: TaskerServices): List<MenuEntry> {
+private fun ruleEntries(board: Board, services: TaskerServices, project: ProjectId): List<MenuEntry> {
     val rule = board.rule
     fun mark(on: Boolean) = if (on) "✓  " else "     "
-    val choices = listOf(MenuEntry.Item(mark(rule == null) + "Off", keepOpen = true) { services.setBoardRule(board.id, null) }) +
+    val choices = listOf(MenuEntry.Item(mark(rule == null) + "Off", keepOpen = true) { services.setBoardRule(board.id, null, project = project) }) +
         Collect.entries.map { c ->
-            MenuEntry.Item(mark(rule?.collect == c) + c.label, keepOpen = true) { services.setBoardRule(board.id, BoardRule(c, rule?.sendBack ?: true)) }
+            MenuEntry.Item(mark(rule?.collect == c) + c.label, keepOpen = true) { services.setBoardRule(board.id, BoardRule(c, rule?.sendBack ?: true), project = project) }
         }
     if (rule == null) return choices
     return choices + MenuEntry.Divider +
-        MenuEntry.Item(mark(rule.sendBack) + "Send them back afterwards", keepOpen = true) { services.setBoardRule(board.id, rule.copy(sendBack = !rule.sendBack)) }
+        MenuEntry.Item(mark(rule.sendBack) + "Send them back afterwards", keepOpen = true) { services.setBoardRule(board.id, rule.copy(sendBack = !rule.sendBack), project = project) }
 }
 
 private fun relaunch(services: TaskerServices, canvas: Canvas, id: TerminalId) {
