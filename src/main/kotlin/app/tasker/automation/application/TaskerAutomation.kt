@@ -11,6 +11,7 @@ import app.tasker.canvas.application.AddNoteItem
 import app.tasker.canvas.application.ArrangeBoard
 import app.tasker.canvas.application.SetBoardRule
 import app.tasker.canvas.application.SetCanvasBackground
+import app.tasker.canvas.application.SetCanvasPicture
 import app.tasker.canvas.domain.CanvasBackground
 import app.tasker.canvas.domain.BoardRule
 import app.tasker.canvas.domain.Collect
@@ -121,6 +122,7 @@ class TaskerAutomation(
     private val statuses: StateFlow<Map<TerminalId, StatusInfo>>,
     private val setBoardRule: SetBoardRule,
     private val setCanvasBackground: SetCanvasBackground,
+    private val setCanvasPicture: SetCanvasPicture,
     private val listLeftovers: ListLeftovers,
     private val removeLeftover: RemoveLeftover,
     private val startMaster: StartMasterTerminal,
@@ -395,7 +397,7 @@ class TaskerAutomation(
     }
 
     /** Changes the pattern ([pattern]: dots, grid, plain) and/or colour drawn behind a project's boards; null keeps a value. */
-    fun setCanvasBackground(pattern: String?, color: String?, projectRef: String?): Map<String, Any?> {
+    fun setCanvasBackground(pattern: String?, color: String?, picture: String?, projectRef: String?): Map<String, Any?> {
         val project = resolveProject(projectRef)
         val current = store(project).canvas.value.background
         val p = pattern?.let { ref ->
@@ -403,11 +405,20 @@ class TaskerAutomation(
                 ?: throw AutomationException("Unknown pattern '$ref'. Use dots, grid or plain.")
         } ?: current.pattern
         val tint = if (color == null) current.tint else parseTint(color)
-        setCanvasBackground.invoke(CanvasBackground(p, tint), project.id)
+        setCanvasBackground.invoke(current.copy(pattern = p, tint = tint), project.id)
+        if (picture != null) {
+            val path = picture.takeUnless { it.trim().equals("none", ignoreCase = true) }
+            when (setCanvasPicture.invoke(path, project.id)) {
+                SetCanvasPicture.Result.Set -> Unit
+                SetCanvasPicture.Result.NotAPicture -> throw AutomationException("'$picture' is not a picture Tasker can show (PNG, JPEG, GIF or BMP file).")
+                SetCanvasPicture.Result.ProjectNotFound -> throw AutomationException("Project '${project.name}' no longer exists.")
+            }
+        }
         return mapOf("project" to project.name) + backgroundView(store(project).canvas.value.background)
     }
 
-    private fun backgroundView(b: CanvasBackground) = mapOf("pattern" to b.pattern.name.lowercase(), "color" to b.tint?.name?.lowercase())
+    private fun backgroundView(b: CanvasBackground) =
+        mapOf("pattern" to b.pattern.name.lowercase(), "color" to b.tint?.name?.lowercase(), "picture" to (b.picture != null))
 
     // ----------------------------------------------------------------- notes
 

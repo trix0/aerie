@@ -33,7 +33,7 @@ class JsonCanvasRepositoryTest {
             .addWorkspace(running, term, "Refund API", TerminalConfig("claude", "~/repo")).canvas
             .setBoardRule(questions, BoardRule(Collect.NeedsInput, sendBack = false)).canvas
             .collect(term, Collect.NeedsInput).canvas
-            .setBackground(CanvasBackground(CanvasBackground.Pattern.Grid, Tint.Teal)).canvas
+            .setBackground(CanvasBackground(CanvasBackground.Pattern.Grid, Tint.Teal, "bg_0123abcd.png")).canvas
 
         val file = File(dir, "canvas.json")
         JsonCanvasRepository(file).save(canvas)
@@ -41,6 +41,6 @@ class JsonCanvasRepositoryTest {
 
         assertEquals(BoardRule(Collect.NeedsInput, sendBack = false), loaded.board(questions)!!.rule)
         assertEquals(running, loaded.findWorkspace(term)!!.second.cameFrom)
-        assertEquals(CanvasBackground(CanvasBackground.Pattern.Grid, Tint.Teal), loaded.background)
+        assertEquals(CanvasBackground(CanvasBackground.Pattern.Grid, Tint.Teal, "bg_0123abcd.png"), loaded.background)
     }
 }

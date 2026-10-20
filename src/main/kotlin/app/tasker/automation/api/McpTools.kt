@@ -285,14 +285,15 @@ class McpTools(private val automation: TaskerAutomation) {
 
         Tool(
             "set_canvas_background",
-            "Change what is drawn behind a project's boards: the pattern (dots, grid or plain) and a colour tint (or none). " +
-                "Values not given stay as they are.",
+            "Change what is drawn behind a project's boards: the pattern (dots, grid or plain), a colour tint (or none) and a " +
+                "picture (a PNG, JPEG, GIF or BMP file; Tasker keeps a copy) or none. Values not given stay as they are.",
             listOf(
                 Param("pattern", "string", "Background pattern", enum = listOf("dots", "grid", "plain")),
                 Param("color", "string", "Tint colour, or none", enum = Tint.entries.map { it.name.lowercase() } + "none"),
+                Param("picture", "string", "Path of a picture file, or none to remove the picture"),
                 project,
             ),
-        ) { a -> automation.setCanvasBackground(a.stringOrNull("pattern"), a.stringOrNull("color"), a.project) },
+        ) { a -> automation.setCanvasBackground(a.stringOrNull("pattern"), a.stringOrNull("color"), a.stringOrNull("picture"), a.project) },
 
         Tool(
             "set_board_auto_sort",

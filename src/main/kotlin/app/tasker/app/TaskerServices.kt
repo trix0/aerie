@@ -15,6 +15,8 @@ import app.tasker.canvas.application.ArrangeBoard
 import app.tasker.canvas.application.AutoBoards
 import app.tasker.canvas.application.SetBoardRule
 import app.tasker.canvas.application.SetCanvasBackground
+import app.tasker.canvas.application.SetCanvasPicture
+import app.tasker.canvas.infrastructure.FileBackgroundPictures
 import app.tasker.canvas.application.ChangeViewport
 import app.tasker.canvas.application.CreateBoard
 import app.tasker.canvas.application.CreateNote
@@ -128,6 +130,8 @@ class TaskerServices {
     val styleItems = StyleBoardItems(projects)
     val setBoardRule = SetBoardRule(projects)
     val setCanvasBackground = SetCanvasBackground(projects)
+    val backgroundPictures = FileBackgroundPictures()
+    val setCanvasPicture = SetCanvasPicture(projects, backgroundPictures)
     val moveWorkspace = MoveWorkspace(projects)
     val renameWorkspace = RenameWorkspace(projects)
     val changeViewport = ChangeViewport(projects)
@@ -208,7 +212,7 @@ class TaskerServices {
         addProject, switchProject, listBranches, createBoard, renameBoard, deleteBoard, arrangeBoard, styleItems,
         createNote, moveNote, resizeNote, editNoteText, deleteNote, addNoteItem, toggleNoteItem, removeNoteItem, linkNoteItem,
         createWorkspace, closeWorkspace, retryWorkspaceSetup, moveWorkspace, renameWorkspace, sessions, startSession, sendInput,
-        monitor.statuses, setBoardRule, setCanvasBackground, listLeftovers, removeLeftover, startMaster,
+        monitor.statuses, setBoardRule, setCanvasBackground, setCanvasPicture, listLeftovers, removeLeftover, startMaster,
         terminalWindows, openTerminalWindow, closeTerminalWindow, canvasWindows, openCanvasWindow, clock,
     )
     val apiServer: McpHttpServer = McpHttpServer(McpTools(automation), apiSettings)

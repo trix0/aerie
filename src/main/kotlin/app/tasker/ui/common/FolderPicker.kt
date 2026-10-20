@@ -5,6 +5,7 @@ import java.awt.Frame
 import java.io.File
 import javax.swing.JFileChooser
 import javax.swing.UIManager
+import javax.swing.filechooser.FileNameExtensionFilter
 
 /**
  * Shows the system's folder picker and returns the chosen folder, or null if cancelled. Blocks until the user
@@ -28,6 +29,24 @@ fun pickFolder(title: String): String? {
         dialogTitle = title
         fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
         isAcceptAllFileFilterUsed = false
+    }
+    return if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) chooser.selectedFile?.absolutePath else null
+}
+
+/** Shows the system's file picker for a picture (PNG, JPEG, GIF, BMP); returns its path, or null if cancelled. */
+fun pickPicture(title: String): String? {
+    val extensions = listOf("png", "jpg", "jpeg", "gif", "bmp")
+    if (isMac) {
+        val dialog = FileDialog(null as Frame?, title, FileDialog.LOAD)
+        dialog.setFilenameFilter { _, name -> name.substringAfterLast('.').lowercase() in extensions }
+        dialog.isVisible = true
+        val name = dialog.file ?: return null
+        return File(dialog.directory, name).absolutePath
+    }
+    runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
+    val chooser = JFileChooser().apply {
+        dialogTitle = title
+        fileFilter = FileNameExtensionFilter("Pictures (PNG, JPEG, GIF, BMP)", *extensions.toTypedArray())
     }
     return if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) chooser.selectedFile?.absolutePath else null
 }

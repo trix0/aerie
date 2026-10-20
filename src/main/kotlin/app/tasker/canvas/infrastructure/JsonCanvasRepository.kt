@@ -83,7 +83,11 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                 },
             )
         },
-        "background" to mapOf("pattern" to canvas.background.pattern.name, "tint" to canvas.background.tint?.name),
+        "background" to mapOf(
+            "pattern" to canvas.background.pattern.name,
+            "tint" to canvas.background.tint?.name,
+            "picture" to canvas.background.picture,
+        ),
         "notes" to canvas.notes.map { n ->
             mapOf(
                 "id" to n.id.value,
@@ -144,6 +148,7 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                 CanvasBackground(
                     CanvasBackground.Pattern.entries.firstOrNull { it.name == b["pattern"] } ?: CanvasBackground.Pattern.Dots,
                     Tint.entries.firstOrNull { it.name == b["tint"] },
+                    b["picture"] as? String,
                 )
             } ?: CanvasBackground(),
             notes = (m["notes"] as? List<*>).orEmpty().map { it as Map<*, *> }.map { n ->

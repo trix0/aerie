@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -38,6 +39,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,6 +50,8 @@ import app.tasker.canvas.domain.BoardLayout
 import app.tasker.canvas.domain.BoardRule
 import app.tasker.canvas.domain.CanvasBackground
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.lerp
 import app.tasker.canvas.domain.Collect
 import app.tasker.canvas.domain.Canvas
@@ -66,10 +70,14 @@ import app.tasker.shared.kernel.TerminalId
 import app.tasker.shared.kernel.WorldPoint
 import app.tasker.shared.kernel.WorldRect
 import app.tasker.ui.common.TaskerColors
+import app.tasker.ui.common.pickPicture
 import app.tasker.ui.terminal.copyToClipboard
 import app.tasker.ui.common.primaryModifierLabel
 import app.tasker.ui.common.swallowPointer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.jetbrains.skia.Image
 
 /** A request (from the sidebar) to bring a board on screen, and optionally start renaming it. */
 data class ShowBoard(val id: BoardId, val rename: Boolean = false)
@@ -152,6 +160,12 @@ fun CanvasScreen(
         viewport = viewport.copy(panX = screenW / 2f - p.x * viewport.zoom, panY = screenH / 2f - p.y * viewport.zoom)
     }
 
+    // The background picture, read off the UI thread; it stays put while the canvas pans and zooms.
+    val pictureName = canvas.background.picture
+    val picture by produceState<ImageBitmap?>(null, pictureName) {
+        value = pictureName?.let { name -> withContext(Dispatchers.IO) { loadPicture(services, name) } }
+    }
+
     LaunchedEffect(viewport) {
         delay(400)
         services.changeViewport(viewport, project = project)
@@ -163,7 +177,10 @@ fun CanvasScreen(
             .onSizeChanged { canvasSize = it }
             .background(baseColor(canvas.background))
             .clipToBounds()
-            .drawBehind { drawPattern(canvas.background.pattern, viewport, density) }
+            .drawBehind {
+                picture?.let { drawPicture(it, baseColor(canvas.background)) }
+                drawPattern(canvas.background.pattern, viewport, density)
+            }
             .onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { e -> lastPress = e.changes.first().position }
             .onPointerEvent(PointerEventType.Press) { e ->
                 if (e.buttons.isSecondaryPressed && e.changes.none { it.isConsumed }) {
@@ -404,11 +421,41 @@ private fun menuEntries(
     )
 }
 
-/** The canvas background: its pattern (ticked) and colour. */
+/** The canvas background: its pattern (ticked), colour and picture. */
 private fun backgroundEntries(background: CanvasBackground, services: TaskerServices, project: ProjectId): List<MenuEntry> =
     CanvasBackground.Pattern.entries.map { p ->
         MenuEntry.Item((if (background.pattern == p) "✓  " else "     ") + p.label, keepOpen = true) { services.setCanvasBackground(background.copy(pattern = p), project = project) }
-    } + MenuEntry.Divider + MenuEntry.Colors("Background colour", background.tint, keepOpen = true) { services.setCanvasBackground(background.copy(tint = it), project = project) }
+    } + MenuEntry.Divider + MenuEntry.Colors("Background colour", background.tint, keepOpen = true) { services.setCanvasBackground(background.copy(tint = it), project = project) } +
+        MenuEntry.Divider +
+        listOfNotNull(
+            MenuEntry.Item(if (background.picture == null) "Picture…" else "Another picture…") {
+                pickPicture("Background picture")?.let { services.setCanvasPicture(it, project) }
+            },
+            MenuEntry.Item("Remove picture") { services.setCanvasPicture(null, project) }.takeIf { background.picture != null },
+        )
+
+/** The picture [name] as an image, or null when its file is gone or unreadable. */
+private fun loadPicture(services: TaskerServices, name: String): ImageBitmap? = try {
+    services.backgroundPictures.file(name)?.let { Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap() }
+} catch (_: Exception) {
+    null
+}
+
+/** [image] covering the whole canvas (cropped, not stretched), darkened with the [base] colour so boards stay readable. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPicture(image: ImageBitmap, base: Color) {
+    val scale = maxOf(size.width / image.width, size.height / image.height)
+    val w = (size.width / scale).toInt().coerceIn(1, image.width)
+    val h = (size.height / scale).toInt().coerceIn(1, image.height)
+    drawImage(
+        image,
+        srcOffset = IntOffset((image.width - w) / 2, (image.height - h) / 2),
+        srcSize = IntSize(w, h),
+        dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+    )
+    drawRect(base.copy(alpha = PICTURE_SHADE))
+}
+
+private const val PICTURE_SHADE = 0.6f
 
 /** What the board auto-sorts in, ticked like a radio group, and whether it sends workspaces back. Stays open while choosing. */
 private fun ruleEntries(board: Board, services: TaskerServices, project: ProjectId): List<MenuEntry> {
