@@ -10,6 +10,7 @@ import app.tasker.sessions.domain.MouseInput
 import app.tasker.sessions.domain.ScreenLine
 import app.tasker.sessions.domain.ScreenSnapshot
 import app.tasker.sessions.domain.StyledRun
+import app.tasker.sessions.domain.StyledText
 import app.tasker.sessions.domain.TerminalSize
 import app.tasker.shared.kernel.TerminalId
 import com.jediterm.core.input.MouseEvent
@@ -112,10 +113,13 @@ internal class PtyTerminal(
 
     /**
      * Writes output from before a restart into the screen (dimmed, it ends up in the history), with a line saying so,
-     * before the shell starts. It is plain text: control characters are dropped, so it cannot change any terminal mode.
+     * before the shell starts. Only its colours survive ([StyledText.sanitize]): no other escape sequence or control
+     * character gets through, so it cannot move the cursor or change any terminal mode.
      */
     private fun showRestored(text: String) {
-        val clean = text.lines().joinToString("\r\n") { line -> line.filter { it >= ' ' || it == '\t' } }
+        // Every colour code starts with a reset, which would end the dimming: it is dimmed again after each.
+        val clean = StyledText.sanitize(text).replace("\u001b[0;", "\u001b[0;2;").replace(RESET, "\u001b[0;2m")
+            .lines().joinToString("\r\n")
         val marker = "\r\n$DIM── Output before the restart ──$RESET\r\n"
         val stream = ReaderDataStream(StringReader(DIM + clean + RESET + marker)) {}
         val emulator = JediEmulator(stream, terminal)
@@ -130,10 +134,10 @@ internal class PtyTerminal(
         textBuffer.lock()
         try {
             val history = if (textBuffer.isUsingAlternateBuffer) 0 else textBuffer.historyLinesCount
-            return (-history until textBuffer.height).map { toScreenLine(textBuffer.getLine(it)).text.trimEnd() }
-                .dropLastWhile { it.isBlank() }
+            val lines = (-history until textBuffer.height).map { toScreenLine(textBuffer.getLine(it)) }
+                .dropLastWhile { it.text.isBlank() }
                 .takeLast(maxLines)
-                .joinToString("\n")
+            return StyledText.encode(lines, XtermPalette.DEFAULT_FOREGROUND, XtermPalette.DEFAULT_BACKGROUND)
         } finally {
             textBuffer.unlock()
         }
