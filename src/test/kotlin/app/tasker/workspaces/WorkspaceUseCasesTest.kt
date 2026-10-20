@@ -312,6 +312,27 @@ class WorkspaceUseCasesTest {
         assertFalse(File(worktrees, "refund-api").exists())
     }
 
+    @Test fun `untracked files the same as the repository's own copy are not work at risk`() {
+        File(repoDir, ".env").writeText("SECRET=1")
+        File(repoDir, "notes.txt").writeText("repo")
+        val id = created("Env")
+        val worktree = File(workspace(id).code!!.worktreePath)
+        File(worktree, ".env").writeText("SECRET=1")
+        File(worktree, "notes.txt").writeText("changed")
+        git.risk = WorkAtRisk(listOf("?? .env", "?? notes.txt", " M README.md"))
+        assertEquals(listOf("?? notes.txt", " M README.md"), close.workAtRisk(id).uncommittedFiles)
+    }
+
+    @Test fun `a new worktree gets the project's files to copy`() {
+        File(repoDir, ".env").writeText("SECRET=1")
+        UpdateProjectSettings(store)(shop, copyIntoWorktrees = listOf(".env"))
+        val copying = WorktreeSetup(git, scope, Dispatchers.Unconfined) { repo -> store.projects.value.projects.first { it.repoPath == repo }.copyIntoWorktrees }
+        val id = assertIs<CreateWorkspace.Result.Created>(
+            CreateWorkspace(store, presets, git, copying, ShellSyntax.Posix)(CreateWorkspace.Input(board, "Copies", PresetLibrary.SHELL)),
+        ).id
+        assertEquals("SECRET=1", File(workspace(id).code!!.worktreePath, ".env").readText())
+    }
+
     @Test fun `closing keeps the workspace when the worktree cannot be removed`() {
         val id = created("Refund API")
         git.failRemove = "Permission denied"

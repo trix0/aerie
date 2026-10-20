@@ -38,6 +38,7 @@ import app.tasker.workspaces.application.DeleteBoard
 import app.tasker.master.domain.MasterTerminal
 import app.tasker.monitoring.domain.SessionStatus
 import app.tasker.projects.application.AddProject
+import app.tasker.projects.application.UpdateProjectSettings
 import app.tasker.canvas.domain.Board
 import app.tasker.canvas.domain.Canvas
 import app.tasker.shared.kernel.BoardId
@@ -335,9 +336,17 @@ fun TaskerApp(services: TaskerServices, windowId: Int, onQuit: () -> Unit) {
                     presets = presets,
                     canRemove = projects.canRemove(project.id),
                     loadBranches = { services.listBranches(project.id) },
-                    onSave = { name, baseBranch, defaultPreset, masterPreset ->
-                        services.updateProjectSettings(project.id, name, baseBranch, defaultPreset.id, masterPreset = masterPreset.id)
-                        settingsFor = null
+                    onSave = { name, baseBranch, defaultPreset, masterPreset, copies ->
+                        val result = services.updateProjectSettings(
+                            project.id, name, baseBranch, defaultPreset.id, masterPreset = masterPreset.id,
+                            copyIntoWorktrees = copies.takeIf { project.repoPath != null },
+                        )
+                        if (result is UpdateProjectSettings.Result.Refused) {
+                            result.reason
+                        } else {
+                            settingsFor = null
+                            null
+                        }
                     },
                     onRemove = {
                         settingsFor = null

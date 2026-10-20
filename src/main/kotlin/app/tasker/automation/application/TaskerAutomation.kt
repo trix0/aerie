@@ -297,6 +297,18 @@ class TaskerAutomation(
         return projectView(projects.projects.value.find(project.id)!!, store(project))
     }
 
+    /** Sets the untracked files (e.g. `.env`) copied from the repository into every new workspace's worktree. */
+    fun setWorktreeCopies(entries: List<String>, projectRef: String?): Map<String, Any?> {
+        val project = resolveProject(projectRef)
+        if (project.repoPath == null) throw AutomationException("'${project.name}' has no git repository, so its workspaces have no worktrees.")
+        when (val result = updateProjectSettings.invoke(project.id, copyIntoWorktrees = entries)) {
+            is UpdateProjectSettings.Result.Refused -> throw AutomationException(result.reason)
+            UpdateProjectSettings.Result.NotFound -> throw AutomationException("Project '${project.name}' no longer exists.")
+            UpdateProjectSettings.Result.Updated -> Unit
+        }
+        return projectView(projects.projects.value.find(project.id)!!, store(project))
+    }
+
     // ----------------------------------------------------------------- queries
 
     fun canvas(projectRef: String?): Map<String, Any?> {
@@ -843,6 +855,7 @@ class TaskerAutomation(
             "baseBranch" to project.baseBranch,
             "defaultPreset" to presets.library.value.resolve(project.defaultPresetId).name,
             "masterPreset" to MasterTerminal.presetFor(project, presets.library.value).name,
+            "copyIntoWorktrees" to project.copyIntoWorktrees,
             "boards" to store.canvas.value.boards.size,
             "workspaces" to workspaces.size,
             "summary" to StatusSummary.of(workspaces.map { statuses.value[it.id]?.status }).text,

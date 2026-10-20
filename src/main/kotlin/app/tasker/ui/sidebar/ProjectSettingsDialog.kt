@@ -33,9 +33,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * A project's name, the branch new workspaces start from, the agent preset they run by default and the one its master
- * terminal runs. "Remove from Tasker" forgets
- * the project (after a second click); its repository, worktrees and branches stay on disk.
+ * A project's name, the branch new workspaces start from, the files copied into their worktrees (e.g. `.env`), the agent
+ * preset they run by default and the one its master terminal runs. "Remove from Tasker" forgets the project (after a second click); its repository, worktrees and branches stay on disk.
  */
 @Composable
 fun ProjectSettingsDialog(
@@ -43,7 +42,8 @@ fun ProjectSettingsDialog(
     presets: PresetLibrary,
     canRemove: Boolean,
     loadBranches: () -> ListBranches.Result,
-    onSave: (name: String, baseBranch: String?, defaultPreset: AgentPreset, masterPreset: AgentPreset) -> Unit,
+    /** Saves; returns why it could not (e.g. a file to copy outside the repository), or null when saved. */
+    onSave: (name: String, baseBranch: String?, defaultPreset: AgentPreset, masterPreset: AgentPreset, copies: List<String>) -> String?,
     onRemove: () -> Unit,
     /** Opens the project's MCP servers (closing this dialog without saving). */
     onOpenMcpServers: () -> Unit,
@@ -53,9 +53,11 @@ fun ProjectSettingsDialog(
     var base by remember { mutableStateOf(project.baseBranch) }
     var preset by remember { mutableStateOf(presets.resolve(project.defaultPresetId)) }
     var masterPreset by remember { mutableStateOf(MasterTerminal.presetFor(project, presets)) }
+    var copies by remember { mutableStateOf(project.copyIntoWorktrees.joinToString(", ")) }
+    var error by remember { mutableStateOf<String?>(null) }
     var confirmRemove by remember { mutableStateOf(false) }
     val branches by produceState<ListBranches.Result?>(null) { value = withContext(Dispatchers.IO) { loadBranches() } }
-    val submit = { onSave(name, base, preset, masterPreset) }
+    val submit = { error = onSave(name, base, preset, masterPreset, copies.split(',').map { it.trim() }.filter { it.isNotEmpty() }) }
 
     DialogFrame("Project settings", onCancel, submit, width = 500.dp) {
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
@@ -70,6 +72,14 @@ fun ProjectSettingsDialog(
                 is ListBranches.Result.Failed -> Text("Could not read branches: ${result.reason}", color = TaskerColors.error, fontSize = 12.sp)
                 else -> {}
             }
+            OutlinedTextField(
+                copies, { copies = it; error = null }, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("Copy into new worktrees") },
+                placeholder = { Text(".env, .env.local") },
+                supportingText = { Text("Files git does not track that workspaces need, relative to the repository; comma-separated, * allowed in the name.") },
+                isError = error != null,
+            )
+            error?.let { Text(it, color = TaskerColors.error, fontSize = 12.sp) }
         }
         Picker("New workspaces run", presets.presets, preset, "Pick a preset", { it.name }) { preset = it }
         Picker("The master terminal runs", presets.presets, masterPreset, "Pick a preset", { it.name }) { masterPreset = it }

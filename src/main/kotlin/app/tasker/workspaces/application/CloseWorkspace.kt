@@ -7,6 +7,7 @@ import app.tasker.git.domain.WorkAtRisk
 import app.tasker.projects.application.ProjectStore
 import app.tasker.sessions.application.StopSession
 import app.tasker.shared.kernel.TerminalId
+import java.io.File
 
 /**
  * Use case: close a workspace (in any project). The UI first shows [workAtRisk] and asks; on confirm the terminal
@@ -29,7 +30,24 @@ class CloseWorkspace(
     /** What closing would delete. Empty for plain workspaces. Throws [GitException]. */
     fun workAtRisk(id: TerminalId): WorkAtRisk {
         val code = projects.findWorkspace(id)?.second?.code ?: return WorkAtRisk()
-        return git.workAtRisk(code.repoPath, code.worktreePath, code.branch)
+        val work = git.workAtRisk(code.repoPath, code.worktreePath, code.branch)
+        return work.copy(uncommittedFiles = work.uncommittedFiles.filterNot { isCopyOfRepo(it, code.repoPath, code.worktreePath) })
+    }
+
+    /**
+     * Whether a `git status` line is an untracked file that is the same as the repository's own copy, e.g. a `.env`
+     * Tasker copied into the worktree (project setting "Copy into new worktrees"): deleting it loses nothing.
+     */
+    private fun isCopyOfRepo(statusLine: String, repo: String, worktree: String): Boolean {
+        if (!statusLine.startsWith("?? ") || statusLine.endsWith("\"")) return false // quoted: unusual name, keep it
+        val path = statusLine.removePrefix("?? ")
+        val copy = File(worktree, path)
+        val original = File(repo, path)
+        return try {
+            copy.isFile && original.isFile && copy.length() == original.length() && copy.readBytes().contentEquals(original.readBytes())
+        } catch (_: Exception) {
+            false
+        }
     }
 
     operator fun invoke(id: TerminalId): Result {

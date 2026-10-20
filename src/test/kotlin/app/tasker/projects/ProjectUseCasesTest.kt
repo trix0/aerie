@@ -128,10 +128,20 @@ class ProjectUseCasesTest {
 
     @Test fun `settings are saved`() {
         val id = store.projects.value.activeId
-        assertTrue(UpdateProjectSettings(store)(id, name = "Scratch", defaultPreset = PresetId("ps_codex")))
+        assertEquals(UpdateProjectSettings.Result.Updated, UpdateProjectSettings(store)(id, name = "Scratch", defaultPreset = PresetId("ps_codex")))
         assertEquals("Scratch", repository.saved!!.active.name)
         assertEquals(PresetId("ps_codex"), repository.saved!!.active.defaultPresetId)
-        assertFalse(UpdateProjectSettings(store)(ProjectId("p_nope"), name = "x"))
+        assertEquals(UpdateProjectSettings.Result.NotFound, UpdateProjectSettings(store)(ProjectId("p_nope"), name = "x"))
+    }
+
+    @Test fun `files to copy into worktrees are saved, or refused without changing anything`() {
+        val id = store.projects.value.activeId
+        UpdateProjectSettings(store)(id, copyIntoWorktrees = listOf(".env", " .env.local "))
+        assertEquals(listOf(".env", ".env.local"), repository.saved!!.active.copyIntoWorktrees)
+        val refused = UpdateProjectSettings(store)(id, name = "Other", copyIntoWorktrees = listOf("../x"))
+        assertIs<UpdateProjectSettings.Result.Refused>(refused)
+        assertEquals(listOf(".env", ".env.local"), repository.saved!!.active.copyIntoWorktrees)
+        assertEquals(false, repository.saved!!.active.name == "Other")
     }
 
     @Test fun `removing a project stops its terminals and forgets its canvas`() {

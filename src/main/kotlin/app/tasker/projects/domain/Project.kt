@@ -21,6 +21,8 @@ data class Project(
     val shareTasker: Boolean = false,
     /** The agent preset the project's master terminal runs; null means the built-in Claude Code. */
     val masterPresetId: PresetId? = null,
+    /** Untracked files copied into every new worktree, e.g. `.env` (see [WorktreeCopies]). */
+    val copyIntoWorktrees: List<String> = emptyList(),
 ) {
     fun mcpServer(name: String): McpServer? = mcpServers.firstOrNull { it.name.equals(name, ignoreCase = true) }
 }
@@ -55,6 +57,7 @@ data class ProjectList(val projects: List<Project>, val activeId: ProjectId) {
         defaultPresetId: PresetId? = null,
         shareTasker: Boolean? = null,
         masterPresetId: PresetId? = null,
+        copyIntoWorktrees: List<String>? = null,
     ): ProjectList = map(id) { p ->
         p.copy(
             name = name?.trim()?.takeIf { it.isNotEmpty() } ?: p.name,
@@ -62,6 +65,7 @@ data class ProjectList(val projects: List<Project>, val activeId: ProjectId) {
             defaultPresetId = defaultPresetId ?: p.defaultPresetId,
             shareTasker = shareTasker ?: p.shareTasker,
             masterPresetId = masterPresetId ?: p.masterPresetId,
+            copyIntoWorktrees = copyIntoWorktrees ?: p.copyIntoWorktrees,
         )
     }
 

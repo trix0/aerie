@@ -157,7 +157,9 @@ class TaskerServices {
 
     // Workspaces (worktree + branch per workspace in git projects)
     private val shellSyntax = if (ShellResolver.isWindows) ShellSyntax.PowerShell else ShellSyntax.Posix
-    private val worktreeSetup = WorktreeSetup(git, scope)
+    private val worktreeSetup = WorktreeSetup(git, scope) { repo ->
+        projects.projects.value.projects.firstOrNull { it.repoPath == repo }?.copyIntoWorktrees ?: emptyList()
+    }
     val createWorkspace = CreateWorkspace(
         projects, presets, git, worktreeSetup, shellSyntax,
         mcpConfigOf = mcpConfigFiles::pathOf,

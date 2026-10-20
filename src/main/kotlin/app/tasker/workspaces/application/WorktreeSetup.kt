@@ -15,12 +15,15 @@ import kotlin.coroutines.CoroutineContext
 
 /**
  * Puts a Preparing workspace's worktree in place, in the background, then marks the workspace Ready (its terminal
- * starts) or Failed with git's reason. Shared by creating, retrying, recreating and the check on launch.
+ * starts) or Failed with git's reason. A new worktree also gets the project's untracked files (e.g. `.env`). Shared by
+ * creating, retrying, recreating and the check on launch.
  */
 class WorktreeSetup(
     private val git: GitWorktrees,
     private val scope: CoroutineScope,
     private val io: CoroutineContext = Dispatchers.IO,
+    /** The untracked files a repository's new worktrees get (its project's `copyIntoWorktrees`). */
+    private val copiesFor: (repoPath: String) -> List<String> = { emptyList() },
 ) {
     fun prepareInBackground(store: CanvasStore, id: TerminalId): Job = scope.launch(io) { prepare(store, id) }
 
@@ -50,5 +53,7 @@ class WorktreeSetup(
         } else {
             git.addWorktree(code.repoPath, code.worktreePath, code.branch, code.baseBranch)
         }
+        val problems = CopyIntoWorktree.run(File(code.repoPath), folder, copiesFor(code.repoPath))
+        if (problems.isNotEmpty()) System.err.println("Tasker: could not copy into ${folder.path}: ${problems.joinToString("; ")}")
     }
 }

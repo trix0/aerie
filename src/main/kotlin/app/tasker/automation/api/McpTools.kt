@@ -167,6 +167,14 @@ class McpTools(private val automation: TaskerAutomation) {
             listOf(Param("preset", "string", "Preset id or name", required = true), project),
         ) { a -> automation.setDefaultPreset(a.string("preset"), a.project) },
 
+        Tool(
+            "set_worktree_copies",
+            "Set the files git does not track that every new workspace's worktree needs anyway, e.g. .env: paths relative " +
+                "to the repository's folder, copied from it when a worktree is made (files already there are kept). * and ? " +
+                "work in the last part (config/*.local.json); a folder is copied with its contents. An empty list turns it off.",
+            listOf(Param("files", "array", "Paths relative to the repository, e.g. [\".env\", \".env.local\"]", required = true, itemType = "string"), project),
+        ) { a -> automation.setWorktreeCopies(a.strings("files"), a.project) },
+
         // ------------------------------------------------------------- project MCP servers
 
         Tool(
