@@ -33,6 +33,7 @@ import app.tasker.ui.canvas.PillButton
 import app.tasker.ui.canvas.StatusDot
 import app.tasker.ui.canvas.rememberView
 import app.tasker.ui.common.TaskerColors
+import app.tasker.ui.settings.LocalTerminalFont
 import app.tasker.ui.common.swallowPointer
 import app.tasker.ui.common.primaryModifierLabel
 import java.awt.event.KeyEvent
@@ -69,7 +70,7 @@ fun FocusedTerminal(
         }
     }
 
-    Column(Modifier.fillMaxSize().swallowPointer().background(Color(0xF00E1014)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().swallowPointer().background(TaskerColors.canvas.copy(alpha = 0.94f)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatusDot(status?.status, 12.dp)
             BasicText(workspace.title, style = TextStyle(color = TaskerColors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold))
@@ -86,14 +87,13 @@ fun FocusedTerminal(
         BoxWithConstraints(
             Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(TaskerColors.terminalBackground).padding(10.dp),
         ) {
-            val cell = rememberCellSize(FONT_SIZE)
+            val fontSize = LocalTerminalFont.current.size
+            val cell = rememberCellSize(fontSize)
             val columns = (constraints.maxWidth / cell.width).toInt().coerceAtLeast(20)
             val rows = (constraints.maxHeight / cell.height).toInt().coerceAtLeast(5)
             LaunchedEffect(workspace.id, columns, rows) { onResize(TerminalSize(columns, rows)) }
-            InteractiveTerminal(view, handle, selection, FONT_SIZE, showCursor = true, onScroll, onLive, onPaste, Modifier.fillMaxSize(), onMouse = onMouse)
+            InteractiveTerminal(view, handle, selection, fontSize, showCursor = true, onScroll, onLive, onPaste, Modifier.fillMaxSize(), onMouse = onMouse)
         }
     }
 }
-
-private val FONT_SIZE = 14.sp
 

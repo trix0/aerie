@@ -27,6 +27,7 @@ import app.tasker.sessions.domain.ScreenLine
 import app.tasker.sessions.domain.ScreenSnapshot
 import app.tasker.sessions.domain.StyledRun
 import app.tasker.ui.common.TaskerColors
+import app.tasker.ui.settings.LocalTerminalFont
 import kotlin.math.min
 
 /** Size of one character cell for a font size, in px. */
@@ -77,7 +78,7 @@ fun TerminalCanvas(
             }
             if (showCursor && snapshot.cursorVisible) {
                 drawRect(
-                    color = Color(0xB3E7EAF0),
+                    color = TaskerColors.terminalForeground.copy(alpha = 0.7f),
                     topLeft = Offset(snapshot.cursorColumn * cell.width, snapshot.cursorRow * cell.height),
                     size = cell,
                 )
@@ -100,8 +101,10 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSelection(range
 
 private val SELECTION = Color(0x664C8DF6)
 
+/** The terminal font chosen in the settings ([LocalTerminalFont]), at [fontSize]. */
+@Composable
 private fun terminalTextStyle(fontSize: TextUnit) =
-    TextStyle(fontFamily = FontFamily.Monospace, fontSize = fontSize, color = TaskerColors.terminalForeground)
+    TextStyle(fontFamily = LocalTerminalFont.current.family, fontSize = fontSize, color = TaskerColors.terminalForeground)
 
 /** Part of a line laid out on its own, starting at [column]; a [wide] piece is one character taking two cells. */
 private class Piece(val column: Int, val layout: TextLayoutResult, val wide: Boolean = false)
@@ -187,7 +190,6 @@ private class LineLayoutCache(private val measurer: TextMeasurer, private val st
         }
     }.toAnnotatedString()
 
-    private companion object {
-        val DEFAULT_BG = TaskerColors.terminalBackground.toArgb()
-    }
+    /** The terminal scheme's own background: runs with it need no background drawn. */
+    private val DEFAULT_BG get() = TaskerColors.terminal.background
 }

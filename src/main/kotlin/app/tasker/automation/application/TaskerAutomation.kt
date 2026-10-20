@@ -73,6 +73,9 @@ import app.tasker.windows.application.CloseTerminalWindow
 import app.tasker.windows.application.OpenCanvasWindow
 import app.tasker.windows.application.OpenTerminalWindow
 import app.tasker.windows.application.TerminalWindows
+import app.tasker.settings.application.SettingsStore
+import app.tasker.settings.application.UpdateSettings
+import app.tasker.settings.domain.AppSettings
 import kotlinx.coroutines.flow.StateFlow
 
 /** A request the automation API cannot carry out; the message is shown to the caller (e.g. Claude). */
@@ -131,6 +134,8 @@ class TaskerAutomation(
     private val closeTerminalWindow: CloseTerminalWindow,
     private val canvasWindows: CanvasWindows,
     private val openCanvasWindow: OpenCanvasWindow,
+    private val settings: SettingsStore,
+    private val updateSettings: UpdateSettings,
     private val clock: Clock,
 ) {
     // ----------------------------------------------------------------- projects
@@ -163,6 +168,42 @@ class TaskerAutomation(
             is ListBranches.Result.Failed -> throw AutomationException("git failed: ${result.reason}")
         }
     }
+
+    // ----------------------------------------------------------------- settings
+
+    fun settings(): Map<String, Any?> = settingsView(settings.settings.value)
+
+    /** Changes the given settings; null leaves one as is. A blank [terminalFont] means the default monospaced font. */
+    fun updateSettings(theme: String?, terminalColors: String?, terminalFont: String?, terminalFontSize: Int?, interfaceSize: String?): Map<String, Any?> {
+        fun <E : Enum<E>> pick(value: String?, entries: List<E>, what: String): E? = value?.let { v ->
+            entries.firstOrNull { it.name.equals(v.replace("_", ""), ignoreCase = true) }
+                ?: throw AutomationException("Unknown $what '$v'. Use one of: ${entries.joinToString { snake(it) }}.")
+        }
+        val t = pick(theme, AppSettings.Theme.entries, "theme")
+        val c = pick(terminalColors, AppSettings.TerminalColors.entries, "terminal colours")
+        val s = pick(interfaceSize, AppSettings.InterfaceSize.entries, "interface size")
+        val updated = updateSettings.invoke { current ->
+            current.copy(
+                theme = t ?: current.theme,
+                terminalColors = c ?: current.terminalColors,
+                terminalFont = if (terminalFont == null) current.terminalFont else terminalFont,
+                terminalFontSize = terminalFontSize ?: current.terminalFontSize,
+                interfaceSize = s ?: current.interfaceSize,
+            )
+        }
+        return settingsView(updated)
+    }
+
+    private fun settingsView(s: AppSettings) = mapOf(
+        "theme" to snake(s.theme),
+        "terminalColors" to snake(s.terminalColors),
+        "terminalFont" to s.terminalFont,
+        "terminalFontSize" to s.terminalFontSize,
+        "interfaceSize" to snake(s.interfaceSize),
+    )
+
+    /** FollowTheme as follow_theme, the way the tools spell their choices. */
+    private fun snake(value: Enum<*>) = value.name.replace(Regex("(?<=[a-z])(?=[A-Z])"), "_").lowercase()
 
     // ----------------------------------------------------------------- windows
 

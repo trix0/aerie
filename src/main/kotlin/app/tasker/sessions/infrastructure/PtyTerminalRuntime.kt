@@ -12,6 +12,7 @@ import app.tasker.sessions.domain.ScreenSnapshot
 import app.tasker.sessions.domain.StyledRun
 import app.tasker.sessions.domain.StyledText
 import app.tasker.sessions.domain.TerminalSize
+import app.tasker.sessions.domain.TerminalPalette
 import app.tasker.shared.kernel.TerminalId
 import com.jediterm.core.input.MouseEvent
 import com.jediterm.core.input.MouseWheelEvent
@@ -39,15 +40,17 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 /** Adapter: real PTYs via pty4j (ConPTY on Windows, forkpty on macOS) and JediTerm's VT emulator, headless. */
-class PtyTerminalRuntime : TerminalRuntime {
+/** [palette] gives the colour scheme in use; it is read on every refresh, so a change shows at once. */
+class PtyTerminalRuntime(private val palette: () -> TerminalPalette = { TerminalPalette.Dark }) : TerminalRuntime {
     override fun start(id: TerminalId, spec: LaunchSpec, listener: TerminalListener): RunningTerminal =
-        PtyTerminal(id, spec, listener).also { it.start() }
+        PtyTerminal(id, spec, listener, palette).also { it.start() }
 }
 
 internal class PtyTerminal(
     private val id: TerminalId,
     private val spec: LaunchSpec,
     private val listener: TerminalListener,
+    private val palette: () -> TerminalPalette,
 ) : RunningTerminal {
 
     private val styleState = StyleState()
@@ -137,7 +140,7 @@ internal class PtyTerminal(
             val lines = (-history until textBuffer.height).map { toScreenLine(textBuffer.getLine(it)) }
                 .dropLastWhile { it.text.isBlank() }
                 .takeLast(maxLines)
-            return StyledText.encode(lines, XtermPalette.DEFAULT_FOREGROUND, XtermPalette.DEFAULT_BACKGROUND)
+            return palette().let { p -> StyledText.encode(lines, p.foreground, p.background) }
         } finally {
             textBuffer.unlock()
         }
@@ -287,8 +290,9 @@ internal class PtyTerminal(
     }
 
     private fun toRun(text: String, style: TextStyle): StyledRun {
-        var fg = color(style.foreground, XtermPalette.DEFAULT_FOREGROUND)
-        var bg = color(style.background, XtermPalette.DEFAULT_BACKGROUND)
+        val p = palette()
+        var fg = color(style.foreground, p.foreground, p)
+        var bg = color(style.background, p.background, p)
         if (style.hasOption(TextStyle.Option.INVERSE)) fg = bg.also { bg = fg }
         if (style.hasOption(TextStyle.Option.DIM)) fg = dim(fg)
         if (style.hasOption(TextStyle.Option.HIDDEN)) fg = bg
@@ -302,17 +306,17 @@ internal class PtyTerminal(
         )
     }
 
-    private fun color(color: TerminalColor?, default: Int): Int = when {
+    private fun color(color: TerminalColor?, default: Int, p: TerminalPalette): Int = when {
         color == null -> default
-        color.isIndexed -> XtermPalette.indexed(color.colorIndex)
-        else -> color.toColor().let { XtermPalette.argb(it.red, it.green, it.blue) }
+        color.isIndexed -> p.indexed(color.colorIndex)
+        else -> color.toColor().let { TerminalPalette.argb(it.red, it.green, it.blue) }
     }
 
     private fun dim(argb: Int): Int {
         val r = (argb shr 16 and 0xFF) * 2 / 3
         val g = (argb shr 8 and 0xFF) * 2 / 3
         val b = (argb and 0xFF) * 2 / 3
-        return XtermPalette.argb(r, g, b)
+        return TerminalPalette.argb(r, g, b)
     }
 
     private companion object {

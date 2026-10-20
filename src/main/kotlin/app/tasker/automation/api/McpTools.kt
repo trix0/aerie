@@ -93,6 +93,29 @@ class McpTools(private val automation: TaskerAutomation) {
         ) { a -> automation.openProject(a.string(Args.PROJECT)) },
 
         Tool(
+            "get_settings",
+            "Tasker's settings for all projects and windows: theme, terminal colours, terminal font and size, interface size.",
+            emptyList(),
+        ) { automation.settings() },
+
+        Tool(
+            "update_settings",
+            "Change how Tasker looks; values not given stay as they are. The change shows at once in every window.",
+            listOf(
+                Param("theme", "string", "Tasker's theme", enum = listOf("system", "dark", "light")),
+                Param("terminal_colors", "string", "Terminal colours: follow the theme, or always dark or light", enum = listOf("follow_theme", "dark", "light")),
+                Param("terminal_font", "string", "An installed monospaced font, e.g. Consolas or JetBrains Mono; empty for the default"),
+                Param("terminal_font_size", "number", "Text size of open terminals in points (9-28)"),
+                Param("interface_size", "string", "Size of everything in Tasker's windows", enum = listOf("small", "normal", "large")),
+            ),
+        ) { a ->
+            automation.updateSettings(
+                a.stringOrNull("theme"), a.stringOrNull("terminal_colors"), a.stringOrNull("terminal_font"),
+                a.number("terminal_font_size")?.toInt(), a.stringOrNull("interface_size"),
+            )
+        },
+
+        Tool(
             "open_window",
             "Open another Tasker window (own sidebar, canvas and master panel) showing a project, e.g. to put two projects " +
                 "on two monitors. The active project is the one in the window the user last worked in.",

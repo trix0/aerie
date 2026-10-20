@@ -89,6 +89,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import app.tasker.sessions.domain.TerminalPalette
+import app.tasker.settings.application.SettingsStore
+import app.tasker.settings.application.UpdateSettings
+import app.tasker.settings.infrastructure.JsonSettingsRepository
+import app.tasker.settings.infrastructure.systemIsDark
 
 /**
  * Composition root: the only place where adapters are wired to ports and features are connected.
@@ -97,6 +103,21 @@ class TaskerServices {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val events = EventBus()
     private val clock = Clock.System
+
+    // Settings (how Tasker looks: theme, terminal colours and font, interface size)
+    val settings = SettingsStore(JsonSettingsRepository())
+    val updateSettings = UpdateSettings(settings)
+
+    /** Whether the system uses a dark theme now; the UI keeps it current. */
+    @Volatile var systemDark: Boolean = systemIsDark()
+        set(value) {
+            field = value
+            sessions.redrawAll()
+        }
+
+    /** The terminals' colour scheme for the current settings. */
+    fun terminalPalette(): TerminalPalette =
+        if (settings.settings.value.darkTerminals(systemDark)) TerminalPalette.Dark else TerminalPalette.Light
 
     // Git
     private val git = GitCliWorktrees()
@@ -149,7 +170,7 @@ class TaskerServices {
     val linkNoteItem = LinkNoteItem(projects)
 
     // Sessions
-    val sessions = SessionRegistry(PtyTerminalRuntime(), events, clock, scope)
+    val sessions = SessionRegistry(PtyTerminalRuntime(::terminalPalette), events, clock, scope)
     private val transcripts = FileTranscripts()
     private val saveTranscripts = SaveTranscripts(sessions, transcripts)
     val startSession: StartSession = StartSession(sessions, { apiServer.url?.let { mapOf("TASKER_API_URL" to it) } ?: emptyMap() }, transcripts)
@@ -213,7 +234,7 @@ class TaskerServices {
         createNote, moveNote, resizeNote, editNoteText, deleteNote, addNoteItem, toggleNoteItem, removeNoteItem, linkNoteItem,
         createWorkspace, closeWorkspace, retryWorkspaceSetup, moveWorkspace, renameWorkspace, sessions, startSession, sendInput,
         monitor.statuses, setBoardRule, setCanvasBackground, setCanvasPicture, listLeftovers, removeLeftover, startMaster,
-        terminalWindows, openTerminalWindow, closeTerminalWindow, canvasWindows, openCanvasWindow, clock,
+        terminalWindows, openTerminalWindow, closeTerminalWindow, canvasWindows, openCanvasWindow, settings, updateSettings, clock,
     )
     val apiServer: McpHttpServer = McpHttpServer(McpTools(automation), apiSettings)
 
@@ -230,6 +251,8 @@ class TaskerServices {
         notifyUser.attach(scope, monitor.statuses)
         checkWorkspaces(startTerminals = ::restoreSessions)
         saveTranscripts.attach(scope)
+        // A new colour scheme shows at once, not only when a terminal prints something.
+        scope.launch { settings.settings.collect { sessions.redrawAll() } }
     }
 
     /**

@@ -37,6 +37,8 @@ import app.tasker.ui.canvas.PillButton
 import app.tasker.ui.canvas.StatusDot
 import app.tasker.ui.canvas.rememberView
 import app.tasker.ui.common.TaskerColors
+import app.tasker.ui.settings.WithAppearance
+import app.tasker.ui.settings.LocalTerminalFont
 import app.tasker.ui.terminal.CaptureTerminalKeys
 import app.tasker.ui.terminal.InteractiveTerminal
 import app.tasker.ui.terminal.TerminalSelection
@@ -95,7 +97,7 @@ fun PopOutWindow(services: TaskerServices, windows: TaskerWindows, popped: Termi
                 services.focusSession.popIn(id)
             }
         }
-        CompositionLocalProvider(LocalAwtWindow provides window) {
+        CompositionLocalProvider(LocalAwtWindow provides window) { WithAppearance(services) {
             val view by rememberView(handle)
             val selection = remember(id) { TerminalSelection() }
             CaptureTerminalKeys(id, { services.sendInput(id, it) }, { services.sendInput.paste(id, it) }) { e ->
@@ -128,12 +130,13 @@ fun PopOutWindow(services: TaskerServices, windows: TaskerWindows, popped: Termi
                 BoxWithConstraints(
                     Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(TaskerColors.terminalBackground).padding(10.dp),
                 ) {
-                    val cell = rememberCellSize(FONT_SIZE)
+                    val fontSize = LocalTerminalFont.current.size
+                    val cell = rememberCellSize(fontSize)
                     val columns = (constraints.maxWidth / cell.width).toInt().coerceAtLeast(20)
                     val rows = (constraints.maxHeight / cell.height).toInt().coerceAtLeast(5)
                     LaunchedEffect(handle, columns, rows) { services.focusSession.popOut(id, TerminalSize(columns, rows)) }
                     InteractiveTerminal(
-                        view, handle, selection, FONT_SIZE, showCursor = true,
+                        view, handle, selection, fontSize, showCursor = true,
                         onScroll = { services.scrollSession.by(id, it) },
                         onLive = { services.scrollSession.toLive(id) },
                         onPaste = { services.sendInput.paste(id, it) },
@@ -142,8 +145,6 @@ fun PopOutWindow(services: TaskerServices, windows: TaskerWindows, popped: Termi
                     )
                 }
             }
-        }
+        } }
     }
 }
-
-private val FONT_SIZE = 14.sp

@@ -50,6 +50,9 @@ class SessionRegistry(
     operator fun get(id: TerminalId): SessionHandle? = sessions[id]
     fun all(): Collection<SessionHandle> = sessions.values
 
+    /** Every screen is drawn again at the next refresh, e.g. after the colour scheme changed. */
+    fun redrawAll() = sessions.values.forEach { it.dirty.set(true) }
+
     /** Starts a session; a restart keeps the old session's output above the new one's (unless [spec] brings its own). */
     internal fun launch(id: TerminalId, launch: LaunchSpec): SessionHandle {
         val previous = sessions[id]?.terminal?.transcript(RESTORED_LINES).orEmpty()

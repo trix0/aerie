@@ -45,6 +45,7 @@ import app.tasker.ui.canvas.PillButton
 import app.tasker.ui.canvas.StatusDot
 import app.tasker.ui.canvas.rememberView
 import app.tasker.ui.common.TaskerColors
+import app.tasker.ui.settings.LocalTerminalFont
 import app.tasker.ui.common.primaryModifierLabel
 import app.tasker.ui.common.swallowPointer
 import app.tasker.ui.terminal.CaptureTerminalKeys
@@ -148,11 +149,12 @@ fun MasterPanel(
                     }
                     .padding(8.dp),
             ) {
-                val cell = rememberCellSize(FONT_SIZE)
+                val fontSize = LocalTerminalFont.current.smaller
+                val cell = rememberCellSize(fontSize)
                 val columns = (constraints.maxWidth / cell.width).toInt().coerceAtLeast(20)
                 val rows = (constraints.maxHeight / cell.height).toInt().coerceAtLeast(5)
                 LaunchedEffect(handle, columns, rows) { onResize(TerminalSize(columns, rows)) }
-                InteractiveTerminal(view, handle, selection, FONT_SIZE, showCursor = hasKeyboard, onScroll, onLive, onPaste, Modifier.fillMaxSize(), onMouse = onMouse)
+                InteractiveTerminal(view, handle, selection, fontSize, showCursor = hasKeyboard, onScroll, onLive, onPaste, Modifier.fillMaxSize(), onMouse = onMouse)
             }
         }
     }
@@ -190,8 +192,6 @@ private fun ResizeEdge(width: Dp, onWidthChange: (Dp) -> Unit) {
             },
     )
 }
-
-private val FONT_SIZE = 13.sp
 
 /** The panel's narrowest and first width. */
 val MASTER_MIN_WIDTH = 360.dp

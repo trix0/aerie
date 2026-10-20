@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -67,6 +68,8 @@ import app.tasker.ui.sidebar.McpServersDialog
 import app.tasker.ui.sidebar.ProjectSettingsDialog
 import app.tasker.ui.sidebar.Sidebar
 import app.tasker.ui.terminal.FocusedTerminal
+import app.tasker.ui.help.ShortcutsDialog
+import app.tasker.ui.settings.SettingsDialog
 import app.tasker.ui.windows.LocalTaskerWindows
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -96,6 +99,9 @@ fun TaskerApp(services: TaskerServices, windowId: Int, onQuit: () -> Unit) {
     var focused by remember { mutableStateOf<TerminalId?>(null) }
     var addingTo by remember { mutableStateOf<AddingWorkspace?>(null) }
     var managingPresets by remember { mutableStateOf(false) }
+    var showingSettings by remember { mutableStateOf(false) }
+    var showingShortcuts by remember { mutableStateOf(false) }
+    val appSettings by services.settings.settings.collectAsState()
     var closing by remember { mutableStateOf<TerminalId?>(null) }
     var deletingBoard by remember { mutableStateOf<BoardId?>(null) }
     var settingsFor by remember { mutableStateOf<ProjectId?>(null) }
@@ -161,7 +167,9 @@ fun TaskerApp(services: TaskerServices, windowId: Int, onQuit: () -> Unit) {
         windows.popOut(it)
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(primary = TaskerColors.accent)) {
+    MaterialTheme(
+        colorScheme = if (TaskerColors.palette.dark) darkColorScheme(primary = TaskerColors.accent) else lightColorScheme(primary = TaskerColors.accent),
+    ) {
         Box(
             Modifier.fillMaxSize().onPreviewKeyEvent { e ->
                 val primary = if (isMac) e.isMetaPressed else e.isCtrlPressed
@@ -173,6 +181,8 @@ fun TaskerApp(services: TaskerServices, windowId: Int, onQuit: () -> Unit) {
                     }
                     primary && e.isShiftPressed && e.key == Key.M -> { toggleMaster(); true }
                     primary && e.isShiftPressed && e.key == Key.N -> { services.openCanvasWindow(shownId); true }
+                    primary && e.key == Key.Comma -> { showingSettings = true; true }
+                    e.key == Key.F1 || primary && e.key == Key.Slash -> { showingShortcuts = true; true }
                     // Cmd+Q only on macOS, where it is the rule; elsewhere quitting stops every agent, too easy by accident.
                     isMac && primary && e.key == Key.Q -> { onQuit(); true }
                     else -> false
@@ -283,6 +293,8 @@ fun TaskerApp(services: TaskerServices, windowId: Int, onQuit: () -> Unit) {
                     MenuEntry.Item("Settings for “${shown.name}”…") { settingsFor = shownId } +
                     MenuEntry.Item("MCP servers for “${shown.name}”…") { mcpServersFor = shownId } +
                     MenuEntry.Item("Agent presets…") { managingPresets = true } +
+                    MenuEntry.Item("Settings…   ${primaryModifierLabel},") { showingSettings = true } +
+                    MenuEntry.Item("Keyboard shortcuts   F1") { showingShortcuts = true } +
                     MenuEntry.Divider + MenuEntry.Item(if (isMac) "Quit Tasker   ⌘Q" else "Quit Tasker", onClick = onQuit)
                 ContextMenu(at, entries) { projectMenu = null }
             }
@@ -316,6 +328,12 @@ fun TaskerApp(services: TaskerServices, windowId: Int, onQuit: () -> Unit) {
                     onCancel = { addingTo = null },
                 )
             }
+
+            if (showingSettings) {
+                SettingsDialog(appSettings, onChange = { services.updateSettings(it) }, onClose = { showingSettings = false })
+            }
+
+            if (showingShortcuts) ShortcutsDialog { showingShortcuts = false }
 
             if (managingPresets) {
                 PresetsDialog(

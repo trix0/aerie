@@ -14,6 +14,8 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.unit.DpSize
 import app.tasker.shared.files.AppData
 import app.tasker.ui.TaskerApp
+import app.tasker.ui.settings.FollowAppearance
+import app.tasker.ui.settings.WithAppearance
 import app.tasker.ui.windows.LocalAwtWindow
 import app.tasker.ui.windows.LocalTaskerWindows
 import app.tasker.ui.windows.PopOutWindow
@@ -73,8 +75,9 @@ fun main() {
                         window.toFront()
                         window.requestFocus()
                     }
+                    FollowAppearance(services)
                     CompositionLocalProvider(LocalTaskerWindows provides windows, LocalAwtWindow provides window) {
-                        TaskerApp(services, canvasWindow.id, onQuit = quit)
+                        WithAppearance(services) { TaskerApp(services, canvasWindow.id, onQuit = quit) }
                     }
                 }
             }

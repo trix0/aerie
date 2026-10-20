@@ -181,13 +181,13 @@ fun WorkspaceView(
             Box(Modifier.weight(1f).fillMaxWidth().onPrimaryClick { currentOnOpen() }) {
                 TerminalCanvas(snapshot, Modifier.fillMaxSize(), fit = true)
                 if (inOwnWindow) {
-                    Box(Modifier.fillMaxSize().background(Color(0x990E1014)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxSize().background(TaskerColors.canvas.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
                         Chip("⧉ In its own window · click to show", TaskerColors.accent)
                     }
                 }
                 if (s == SessionStatus.Exited || s == SessionStatus.Error) {
                     Column(
-                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC0E1014)).padding(8.dp),
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(TaskerColors.canvas.copy(alpha = 0.8f)).padding(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         BasicText(
@@ -214,7 +214,7 @@ private fun SetupPanel(workspace: Workspace, onRetry: () -> Unit, onRemove: () -
         WorkspaceSetup.Ready -> return
     }
     Column(
-        modifier.background(Color(0xFF0E1014)).padding(12.dp),
+        modifier.background(TaskerColors.canvas).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

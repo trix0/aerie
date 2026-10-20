@@ -513,7 +513,7 @@ private fun Hud(modifier: Modifier, claudeCommand: String?) {
             }, TaskerColors.working)
         }
         BasicText(
-            "Right-click for menus · drag to pan · ${primaryModifierLabel}scroll to zoom",
+            "Right-click for menus · drag to pan · ${primaryModifierLabel}scroll to zoom · F1 shortcuts",
             style = TextStyle(color = TaskerColors.textMuted, fontSize = 11.sp),
         )
     }
