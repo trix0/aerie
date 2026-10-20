@@ -1,6 +1,7 @@
 package app.tasker.sessions.application
 
 import app.tasker.sessions.domain.LaunchSpec
+import app.tasker.sessions.domain.MouseInput
 import app.tasker.sessions.domain.ScreenSnapshot
 import app.tasker.sessions.domain.TerminalSize
 import app.tasker.shared.kernel.TerminalId
@@ -29,6 +30,9 @@ interface RunningTerminal {
 
     /** The text between two cells, by absolute line (see [ScreenSnapshot.firstLine]) and column, end included. */
     fun text(fromLine: Int, fromColumn: Int, toLine: Int, toColumn: Int): String = ""
+
+    /** A mouse action for the program, when it asked for the mouse ([ScreenSnapshot.mouseReporting]); ignored otherwise. */
+    fun mouse(input: MouseInput) = Unit
     fun stop()
 }
 

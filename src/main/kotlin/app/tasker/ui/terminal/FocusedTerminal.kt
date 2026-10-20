@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import app.tasker.canvas.domain.Workspace
 import app.tasker.monitoring.domain.StatusInfo
 import app.tasker.sessions.application.SessionHandle
+import app.tasker.sessions.domain.MouseInput
 import app.tasker.sessions.domain.TerminalSize
 import app.tasker.ui.canvas.Chip
 import app.tasker.ui.canvas.PillButton
@@ -51,6 +52,8 @@ fun FocusedTerminal(
     /** Scrolls the history by this many lines (up positive). */
     onScroll: (Int) -> Unit,
     onLive: () -> Unit,
+    /** Clicks, drags and the wheel for a program that asked for the mouse. */
+    onMouse: (MouseInput) -> Unit,
     /** Opens the terminal in its own window (and leaves this view). */
     onPopOut: () -> Unit,
     onClose: () -> Unit,
@@ -87,7 +90,7 @@ fun FocusedTerminal(
             val columns = (constraints.maxWidth / cell.width).toInt().coerceAtLeast(20)
             val rows = (constraints.maxHeight / cell.height).toInt().coerceAtLeast(5)
             LaunchedEffect(workspace.id, columns, rows) { onResize(TerminalSize(columns, rows)) }
-            InteractiveTerminal(view, handle, selection, FONT_SIZE, showCursor = true, onScroll, onLive, onPaste, Modifier.fillMaxSize())
+            InteractiveTerminal(view, handle, selection, FONT_SIZE, showCursor = true, onScroll, onLive, onPaste, Modifier.fillMaxSize(), onMouse = onMouse)
         }
     }
 }

@@ -3,13 +3,17 @@ package app.tasker.sessions.infrastructure
 import app.tasker.sessions.application.RunningTerminal
 import app.tasker.sessions.application.TerminalListener
 import app.tasker.sessions.application.TerminalRuntime
+import app.tasker.sessions.domain.CursorKeys
 import app.tasker.sessions.domain.InheritedEnvironment
 import app.tasker.sessions.domain.LaunchSpec
+import app.tasker.sessions.domain.MouseInput
 import app.tasker.sessions.domain.ScreenLine
 import app.tasker.sessions.domain.ScreenSnapshot
 import app.tasker.sessions.domain.StyledRun
 import app.tasker.sessions.domain.TerminalSize
 import app.tasker.shared.kernel.TerminalId
+import com.jediterm.core.input.MouseEvent
+import com.jediterm.core.input.MouseWheelEvent
 import com.jediterm.core.util.TermSize
 import com.jediterm.terminal.RequestOrigin
 import com.jediterm.terminal.TerminalColor
@@ -17,6 +21,9 @@ import com.jediterm.terminal.TerminalDisplay
 import com.jediterm.terminal.TerminalOutputStream
 import com.jediterm.terminal.TextStyle
 import com.jediterm.terminal.emulator.JediEmulator
+import com.jediterm.terminal.emulator.mouse.MouseButtonCodes
+import com.jediterm.terminal.emulator.mouse.MouseButtonModifierFlags
+import com.jediterm.terminal.emulator.mouse.MouseMode
 import com.jediterm.terminal.model.JediTerminal
 import com.jediterm.terminal.model.StyleState
 import com.jediterm.terminal.model.TerminalLine
@@ -49,6 +56,8 @@ internal class PtyTerminal(
     @Volatile private var windowTitle = ""
     /** The program asked for pastes to be marked (`ESC[?2004h`), e.g. Claude Code, so it can tell them from typing. */
     @Volatile private var bracketedPaste = false
+    /** Whether the program asked for the mouse (htop, vim with mouse=a): clicks and the wheel then go to it. */
+    @Volatile private var mouseMode = MouseMode.MOUSE_REPORTING_NONE
     private val version = AtomicLong()
 
     private val display: TerminalDisplay = proxyOf { method, args ->
@@ -56,6 +65,7 @@ internal class PtyTerminal(
             "beep" -> listener.onBell(System.currentTimeMillis())
             "setCursorVisible" -> cursorVisible = args[0] as Boolean
             "setBracketedPasteMode" -> bracketedPaste = args[0] as Boolean
+            "terminalMouseModeSet" -> mouseMode = args[0] as MouseMode
             "setWindowTitle" -> windowTitle = args[0] as String
             "getWindowTitle" -> windowTitle
             else -> null
@@ -86,7 +96,7 @@ internal class PtyTerminal(
         terminal.setTerminalOutput(proxyOf<TerminalOutputStream> { method, args ->
             when (method) {
                 "sendBytes" -> writeBytes(args[0] as ByteArray)
-                "sendString" -> write(args[0] as String)
+                "sendString" -> writeBytes((args[0] as String).toByteArray(Charsets.UTF_8))
                 else -> null
             }
         })
@@ -141,7 +151,41 @@ internal class PtyTerminal(
         }
     }
 
-    override fun write(text: String) = writeBytes(text.toByteArray(Charsets.UTF_8))
+    /** Keys and commands from the user; cursor keys follow the program's cursor key mode. */
+    override fun write(text: String) =
+        writeBytes((if (applicationCursorKeys()) CursorKeys.toApplicationMode(text) else text).toByteArray(Charsets.UTF_8))
+
+    /** JediTerm tracks the mode (DECCKM) but only shows it through the code it would send for a key. */
+    private fun applicationCursorKeys(): Boolean =
+        terminal.getCodeForKey(java.awt.event.KeyEvent.VK_UP, 0)?.let { String(it, Charsets.US_ASCII) == "\u001bOA" } == true
+
+    override fun mouse(input: MouseInput) {
+        if (!reportsMouse()) return
+        val modifiers = (if (input.shift) MouseButtonModifierFlags.MOUSE_BUTTON_SHIFT_FLAG else 0) or
+            (if (input.alt) MouseButtonModifierFlags.MOUSE_BUTTON_META_FLAG else 0) or
+            (if (input.ctrl) MouseButtonModifierFlags.MOUSE_BUTTON_CTRL_FLAG else 0)
+        val button = when (input.button) {
+            MouseInput.Button.Left -> MouseButtonCodes.LEFT
+            MouseInput.Button.Middle -> MouseButtonCodes.MIDDLE
+            MouseInput.Button.Right -> MouseButtonCodes.RIGHT
+        }
+        val (x, y) = input.column to input.row
+        try {
+            when (input.action) {
+                MouseInput.Action.Press -> terminal.mousePressed(x, y, MouseEvent(button, modifiers))
+                MouseInput.Action.Release -> terminal.mouseReleased(x, y, MouseEvent(button, modifiers))
+                MouseInput.Action.Drag -> terminal.mouseDragged(x, y, MouseEvent(button, modifiers))
+                MouseInput.Action.Move -> terminal.mouseMoved(x, y, MouseEvent(MouseButtonCodes.NONE, modifiers))
+                // JediTerm's names are the other way round: its SCROLLDOWN code is xterm's "wheel up".
+                MouseInput.Action.WheelUp -> terminal.mouseWheelMoved(x, y, MouseWheelEvent(MouseButtonCodes.SCROLLDOWN, modifiers))
+                MouseInput.Action.WheelDown -> terminal.mouseWheelMoved(x, y, MouseWheelEvent(MouseButtonCodes.SCROLLUP, modifiers))
+            }
+        } catch (_: Exception) {
+            // The program turned the mouse off meanwhile.
+        }
+    }
+
+    private fun reportsMouse() = mouseMode != MouseMode.MOUSE_REPORTING_NONE && mouseMode != MouseMode.MOUSE_REPORTING_FOCUS
 
     override fun paste(text: String) {
         // Line breaks are sent as Enter (CR), as terminals do; a paste-end marker inside the text would end it early.
@@ -195,6 +239,7 @@ internal class PtyTerminal(
                 scrolledBack = back,
                 history = history,
                 alternateScreen = alternate,
+                mouseReporting = reportsMouse(),
             )
         } finally {
             textBuffer.unlock()

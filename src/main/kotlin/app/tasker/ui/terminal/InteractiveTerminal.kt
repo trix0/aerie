@@ -24,6 +24,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.isTertiaryPressed
+import androidx.compose.ui.input.pointer.isAltPressed
+import androidx.compose.ui.input.pointer.isShiftPressed
+import androidx.compose.ui.input.pointer.PointerKeyboardModifiers
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
@@ -33,6 +37,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tasker.sessions.application.SessionHandle
+import app.tasker.sessions.domain.MouseInput
 import app.tasker.sessions.domain.ScreenSnapshot
 import app.tasker.ui.canvas.PillButton
 import app.tasker.ui.common.TaskerColors
@@ -42,6 +47,7 @@ import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.awt.event.KeyEvent
 import java.net.URI
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** A cell of a terminal's screen or history: [line] is absolute (see [ScreenSnapshot.firstLine]). */
@@ -124,7 +130,8 @@ fun isModifierKey(e: KeyEvent): Boolean =
  * An open terminal the user works in: the mouse wheel scrolls its history ([onScroll], lines up), dragging selects
  * text ([selection]; held above or below the terminal it scrolls), a double-click selects a word, Ctrl+click (Cmd+click)
  * opens a link, a right-click copies the selection or else pastes ([onPaste]). While scrolled up, a bar tells
- * how far and leads back to the live screen ([onLive]).
+ * how far and leads back to the live screen ([onLive]). When the program asked for the mouse (htop, vim with mouse=a)
+ * clicks, drags and the wheel go to it instead ([onMouse]); with Shift held they work as above.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -138,14 +145,27 @@ fun InteractiveTerminal(
     onLive: () -> Unit,
     onPaste: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /** Clicks, drags and the wheel for a program that asked for the mouse ([ScreenSnapshot.mouseReporting]). */
+    onMouse: (MouseInput) -> Unit = {},
 ) {
     val cell = rememberCellSize(fontSize)
     val currentView by rememberUpdatedState(view)
     val currentHandle by rememberUpdatedState(handle)
     val currentScroll by rememberUpdatedState(onScroll)
     val currentPaste by rememberUpdatedState(onPaste)
+    val currentMouse by rememberUpdatedState(onMouse)
     var wheel by remember { mutableStateOf(0f) }
     var lastClick by remember { mutableStateOf(Click(0, CellPos(-1, -1))) }
+
+    /** The screen cell under [p], for the program (rows from the top of the screen). */
+    fun mouseInput(action: MouseInput.Action, p: Offset, button: MouseInput.Button, modifiers: PointerKeyboardModifiers) = MouseInput(
+        action,
+        column = (p.x / cell.width).toInt().coerceIn(0, currentView.size.columns - 1),
+        row = (p.y / cell.height).toInt().coerceIn(0, currentView.size.rows - 1),
+        button = button,
+        alt = modifiers.isAltPressed,
+        ctrl = modifiers.isCtrlPressed,
+    )
 
     fun cellAt(p: Offset, view: ScreenSnapshot) = CellPos(
         line = view.firstLine + (p.y / cell.height).toInt().coerceIn(0, view.size.rows - 1),
@@ -158,12 +178,19 @@ fun InteractiveTerminal(
             Modifier
                 .fillMaxSize()
                 .onPointerEvent(PointerEventType.Scroll) { e ->
-                    // A wheel notch is 1; touchpads send fractions, so they add up until a whole line.
-                    wheel += -e.changes.first().scrollDelta.y * LINES_PER_NOTCH
-                    val lines = wheel.roundToInt()
-                    if (lines != 0) {
-                        wheel -= lines
-                        currentScroll(lines)
+                    // A wheel notch is 1; touchpads send fractions, so they add up until a whole line (or notch, for a program).
+                    val change = e.changes.first()
+                    val reporting = currentView.mouseReporting && !e.keyboardModifiers.isShiftPressed
+                    wheel += -change.scrollDelta.y * (if (reporting) 1f else LINES_PER_NOTCH)
+                    val steps = wheel.roundToInt()
+                    if (steps != 0) {
+                        wheel -= steps
+                        if (reporting) {
+                            val action = if (steps > 0) MouseInput.Action.WheelUp else MouseInput.Action.WheelDown
+                            repeat(abs(steps)) { currentMouse(mouseInput(action, change.position, MouseInput.Button.Left, e.keyboardModifiers)) }
+                        } else {
+                            currentScroll(steps)
+                        }
                     }
                     e.changes.forEach { it.consume() }
                 }
@@ -171,6 +198,28 @@ fun InteractiveTerminal(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val buttons = currentEvent.buttons
+                        val modifiers = currentEvent.keyboardModifiers
+                        // The program asked for the mouse: it gets clicks and drags (Shift+drag still selects, as in xterm).
+                        if (currentView.mouseReporting && !modifiers.isShiftPressed) {
+                            val button = when {
+                                buttons.isPrimaryPressed -> MouseInput.Button.Left
+                                buttons.isSecondaryPressed -> MouseInput.Button.Right
+                                buttons.isTertiaryPressed -> MouseInput.Button.Middle
+                                else -> return@awaitEachGesture
+                            }
+                            currentMouse(mouseInput(MouseInput.Action.Press, down.position, button, modifiers))
+                            while (true) {
+                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    currentMouse(mouseInput(MouseInput.Action.Release, change.position, button, modifiers))
+                                    break
+                                }
+                                if (change.position != change.previousPosition) {
+                                    currentMouse(mouseInput(MouseInput.Action.Drag, change.position, button, modifiers))
+                                }
+                            }
+                            return@awaitEachGesture
+                        }
                         if (buttons.isSecondaryPressed) {
                             if (!selection.copy(currentHandle)) clipboardText()?.let { currentPaste(it) }
                             return@awaitEachGesture

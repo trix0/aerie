@@ -129,6 +129,7 @@ fun PopOutWindow(services: TaskerServices, windows: TaskerWindows, popped: Termi
                         onLive = { services.scrollSession.toLive(id) },
                         onPaste = { services.sendInput.paste(id, it) },
                         modifier = Modifier.fillMaxSize(),
+                        onMouse = { services.sendMouse(id, it) },
                     )
                 }
             }

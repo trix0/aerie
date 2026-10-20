@@ -14,6 +14,8 @@ data class ScreenSnapshot(
     val history: Int = 0,
     /** The program uses the alternate screen (vim, less, full-screen TUIs): it has no history of its own. */
     val alternateScreen: Boolean = false,
+    /** The program asked for mouse clicks and drags (mouse reporting): they go to it instead of selecting text. */
+    val mouseReporting: Boolean = false,
 ) {
     /** Absolute number of the first row shown, counted from the oldest history line; stable while output arrives. */
     val firstLine: Int get() = history - scrolledBack

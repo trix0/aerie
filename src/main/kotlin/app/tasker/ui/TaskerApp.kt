@@ -243,6 +243,7 @@ fun TaskerApp(services: TaskerServices, windowId: Int) {
                             onResize = { services.focusSession.dock(masterId, it) },
                             onScroll = { services.scrollSession.by(masterId, it) },
                             onLive = { services.scrollSession.toLive(masterId) },
+                            onMouse = { services.sendMouse(masterId, it) },
                             onWidthChange = { masterWidth = it.coerceIn(MASTER_MIN_WIDTH, MASTER_MAX_WIDTH) },
                             onRestart = {
                                 val project = shownId
@@ -400,6 +401,7 @@ fun TaskerApp(services: TaskerServices, windowId: Int) {
                     onResize = { services.focusSession.focus(workspace.id, it) },
                     onScroll = { services.scrollSession.by(workspace.id, it) },
                     onLive = { services.scrollSession.toLive(workspace.id) },
+                    onMouse = { services.sendMouse(workspace.id, it) },
                     onPopOut = { popOut(workspace.id) },
                     onClose = close,
                 )
