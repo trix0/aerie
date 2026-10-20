@@ -24,6 +24,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
@@ -35,9 +37,11 @@ import app.tasker.sessions.domain.ScreenSnapshot
 import app.tasker.ui.canvas.PillButton
 import app.tasker.ui.common.TaskerColors
 import app.tasker.ui.common.isMac
+import java.awt.Desktop
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.awt.event.KeyEvent
+import java.net.URI
 import kotlin.math.roundToInt
 
 /** A cell of a terminal's screen or history: [line] is absolute (see [ScreenSnapshot.firstLine]). */
@@ -70,6 +74,11 @@ class TerminalSelection {
         head = to
     }
 
+    internal fun select(line: Int, columns: IntRange) {
+        anchor = CellPos(line, columns.first)
+        head = CellPos(line, columns.last)
+    }
+
     fun clear() {
         anchor = null
         head = null
@@ -92,6 +101,20 @@ class TerminalSelection {
 fun isCopy(e: KeyEvent, hasSelection: Boolean): Boolean =
     e.keyCode == KeyEvent.VK_C && if (isMac) e.isMetaDown else e.isControlDown && (e.isShiftDown || hasSelection)
 
+/**
+ * Shift+PgUp / Shift+PgDn: how many lines to scroll the history (up positive), a page less one line; null for other
+ * keys. On the alternate screen (vim, less, TUIs) the program gets the keys instead.
+ */
+fun pageScroll(e: KeyEvent, view: ScreenSnapshot): Int? {
+    if (!e.isShiftDown || e.isControlDown || e.isAltDown || e.isMetaDown || view.alternateScreen) return null
+    val page = (view.size.rows - 1).coerceAtLeast(1)
+    return when (e.keyCode) {
+        KeyEvent.VK_PAGE_UP -> page
+        KeyEvent.VK_PAGE_DOWN -> -page
+        else -> null
+    }
+}
+
 /** Shift, Ctrl, Alt, Cmd or AltGr pressed alone (the start of a shortcut). */
 fun isModifierKey(e: KeyEvent): Boolean =
     e.keyCode == KeyEvent.VK_SHIFT || e.keyCode == KeyEvent.VK_CONTROL || e.keyCode == KeyEvent.VK_ALT ||
@@ -99,7 +122,8 @@ fun isModifierKey(e: KeyEvent): Boolean =
 
 /**
  * An open terminal the user works in: the mouse wheel scrolls its history ([onScroll], lines up), dragging selects
- * text ([selection]), a right-click copies the selection or else pastes ([onPaste]). While scrolled up, a bar tells
+ * text ([selection]; held above or below the terminal it scrolls), a double-click selects a word, Ctrl+click (Cmd+click)
+ * opens a link, a right-click copies the selection or else pastes ([onPaste]). While scrolled up, a bar tells
  * how far and leads back to the live screen ([onLive]).
  */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -121,6 +145,7 @@ fun InteractiveTerminal(
     val currentScroll by rememberUpdatedState(onScroll)
     val currentPaste by rememberUpdatedState(onPaste)
     var wheel by remember { mutableStateOf(0f) }
+    var lastClick by remember { mutableStateOf(Click(0, CellPos(-1, -1))) }
 
     fun cellAt(p: Offset, view: ScreenSnapshot) = CellPos(
         line = view.firstLine + (p.y / cell.height).toInt().coerceIn(0, view.size.rows - 1),
@@ -151,12 +176,36 @@ fun InteractiveTerminal(
                             return@awaitEachGesture
                         }
                         if (!buttons.isPrimaryPressed) return@awaitEachGesture
-                        selection.start(cellAt(down.position, currentView))
+                        val at = cellAt(down.position, currentView)
+                        val lineText = currentView.lines.getOrNull(at.line - currentView.firstLine)?.text.orEmpty()
+                        // Ctrl+click (Cmd+click on macOS) opens a link, as in other terminals.
+                        if (if (isMac) currentEvent.keyboardModifiers.isMetaPressed else currentEvent.keyboardModifiers.isCtrlPressed) {
+                            linkAt(lineText, at.column)?.let { openLink(it); return@awaitEachGesture }
+                        }
+                        // A second click on the same spot soon after the first selects the word there.
+                        val now = down.uptimeMillis
+                        if (now - lastClick.time < DOUBLE_CLICK_MILLIS && at == lastClick.cell) {
+                            lastClick = Click(0, at)
+                            wordAt(lineText, at.column)?.let { selection.select(at.line, it) }
+                            return@awaitEachGesture
+                        }
+                        lastClick = Click(now, at)
+                        selection.start(at)
+                        var position = down.position
                         while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) break
-                            selection.extend(cellAt(change.position, currentView))
+                            // Held above or below the terminal, the history scrolls on its own and the selection follows.
+                            val event = withTimeoutOrNull(EDGE_SCROLL_MILLIS) { awaitPointerEvent() }
+                            if (event != null) {
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+                                position = change.position
+                            }
+                            when {
+                                position.y < 0 -> currentScroll(1)
+                                position.y > size.height -> currentScroll(-1)
+                                event == null -> continue
+                            }
+                            selection.extend(cellAt(position, currentView))
                         }
                     }
                 },
@@ -183,6 +232,19 @@ fun InteractiveTerminal(
 }
 
 private const val LINES_PER_NOTCH = 3f
+private const val DOUBLE_CLICK_MILLIS = 400L
+private const val EDGE_SCROLL_MILLIS = 60L
+
+private data class Click(val time: Long, val cell: CellPos)
+
+/** Opens [url] in the default browser. */
+private fun openLink(url: String) {
+    try {
+        if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) Desktop.getDesktop().browse(URI(url))
+    } catch (_: Exception) {
+        // Not a valid address, or no browser: nothing to open.
+    }
+}
 
 fun copyToClipboard(text: String) {
     try {

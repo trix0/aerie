@@ -41,6 +41,7 @@ import app.tasker.ui.terminal.InteractiveTerminal
 import app.tasker.ui.terminal.TerminalSelection
 import app.tasker.ui.terminal.isCopy
 import app.tasker.ui.terminal.isModifierKey
+import app.tasker.ui.terminal.pageScroll
 import app.tasker.ui.terminal.rememberCellSize
 import app.tasker.windows.application.TerminalWindow
 
@@ -91,6 +92,7 @@ fun PopOutWindow(services: TaskerServices, windows: TaskerWindows, popped: Termi
             CaptureTerminalKeys(id, { services.sendInput(id, it) }, { services.sendInput.paste(id, it) }) { e ->
                 when {
                     isCopy(e, selection.range != null) -> { selection.copy(handle); true }
+                    pageScroll(e, view) != null -> { services.scrollSession.by(id, pageScroll(e, view)!!); true }
                     else -> { if (!isModifierKey(e)) selection.clear(); false }
                 }
             }

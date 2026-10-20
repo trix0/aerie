@@ -60,6 +60,7 @@ fun FocusedTerminal(
     CaptureTerminalKeys(workspace.id, onSend, onPaste) { e ->
         when {
             isCopy(e, selection.range != null) -> { selection.copy(handle); true }
+            pageScroll(e, view) != null -> { onScroll(pageScroll(e, view)!!); true }
             isPrimary(e, KeyEvent.VK_ENTER) -> { onClose(); true }
             else -> { if (!isModifierKey(e)) selection.clear(); false }
         }

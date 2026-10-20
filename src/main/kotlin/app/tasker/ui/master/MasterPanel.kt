@@ -51,6 +51,7 @@ import app.tasker.ui.terminal.InteractiveTerminal
 import app.tasker.ui.terminal.TerminalSelection
 import app.tasker.ui.terminal.isCopy
 import app.tasker.ui.terminal.isModifierKey
+import app.tasker.ui.terminal.pageScroll
 import app.tasker.ui.terminal.isPrimary
 import app.tasker.ui.terminal.rememberCellSize
 import java.awt.Cursor
@@ -91,6 +92,7 @@ fun MasterPanel(
         CaptureTerminalKeys(handle ?: Unit, onSend, onPaste) { e ->
             when {
                 isCopy(e, selection.range != null) -> { selection.copy(handle); true }
+                pageScroll(e, view) != null -> { onScroll(pageScroll(e, view)!!); true }
                 isMasterShortcut(e) -> { onHide(); true }
                 else -> { if (!isModifierKey(e)) selection.clear(); false }
             }
