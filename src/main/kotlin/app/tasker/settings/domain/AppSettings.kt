@@ -9,6 +9,8 @@ data class AppSettings(
     /** Text size of open terminals (maximised, in their own window); the master panel uses one point less. */
     val terminalFontSize: Int = DEFAULT_FONT_SIZE,
     val interfaceSize: InterfaceSize = InterfaceSize.Normal,
+    /** The "Get started" card on canvases without workspaces; the user can hide it for good. */
+    val showGetStarted: Boolean = true,
 ) {
     enum class Theme(val label: String) { System("Same as the system"), Dark("Dark"), Light("Light") }
 

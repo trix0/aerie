@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.TextStyle
@@ -58,6 +60,12 @@ fun SettingsDialog(settings: AppSettings, onChange: ((AppSettings) -> AppSetting
             "Open terminals use this size; the master panel one point less. Previews on the canvas scale to fit.",
             color = TaskerColors.textMuted, fontSize = 12.sp,
         )
+
+        Section("Help")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(settings.showGetStarted, { show -> onChange { it.copy(showGetStarted = show) } })
+            Text("Show “Get started” on canvases without workspaces", color = TaskerColors.text, fontSize = 13.sp)
+        }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = { onChange { AppSettings() } }) { Text("Reset to defaults") }

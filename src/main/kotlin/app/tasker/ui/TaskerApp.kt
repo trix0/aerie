@@ -243,6 +243,9 @@ fun TaskerApp(services: TaskerServices, windowId: Int, onQuit: () -> Unit) {
                             masterShown = showMaster,
                             masterStatus = statuses[masterId]?.status,
                             onToggleMaster = toggleMaster,
+                            hasRepository = shown.repoPath != null,
+                            onAddProject = addProject,
+                            onShowShortcuts = { showingShortcuts = true },
                         )
                     }
                 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -112,6 +113,10 @@ fun CanvasScreen(
     masterShown: Boolean,
     masterStatus: SessionStatus?,
     onToggleMaster: () -> Unit,
+    /** For the "Get started" card: whether the project has a repository, and its buttons. */
+    hasRepository: Boolean,
+    onAddProject: () -> Unit,
+    onShowShortcuts: () -> Unit,
 ) {
     val density = LocalDensity.current.density
     var viewport by remember { mutableStateOf(canvas.viewport) }
@@ -291,7 +296,23 @@ fun CanvasScreen(
             }
         }
 
-        if (canvas.boards.isEmpty() && canvas.notes.isEmpty()) {
+        val appSettings by services.settings.settings.collectAsState()
+        val emptyCanvas = canvas.boards.isEmpty() && canvas.notes.isEmpty()
+        if (appSettings.showGetStarted && canvas.allWorkspaces.isEmpty()) {
+            GetStarted(
+                GetStartedProgress(hasRepository, hasBoard = canvas.boards.isNotEmpty(), hasWorkspace = false),
+                defaultAgent,
+                onAddProject = onAddProject,
+                onCreateBoard = {
+                    // Near the middle of the screen, where the user is looking.
+                    newBoardId = services.createBoard(viewport.toWorld(screenW / 2f - 320f, screenH / 2f - 220f), "Running", project = project)
+                },
+                onStartAgent = { canvas.boards.firstOrNull()?.let { onAddWorkspace(it.id, null) } },
+                onShowShortcuts = onShowShortcuts,
+                onHide = { services.updateSettings { it.copy(showGetStarted = false) } },
+                modifier = if (emptyCanvas) Modifier.align(Alignment.Center) else Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 56.dp),
+            )
+        } else if (emptyCanvas) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 BasicText("Right-click anywhere (or “+ New board” on the left) to create a board", style = TextStyle(color = TaskerColors.text, fontSize = 18.sp))
                 BasicText(

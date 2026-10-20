@@ -23,6 +23,7 @@ class JsonSettingsRepository(dir: File = AppData.dir) : SettingsRepository {
                 terminalFont = m["terminalFont"] as? String,
                 terminalFontSize = (m["terminalFontSize"] as? Number)?.toInt() ?: defaults.terminalFontSize,
                 interfaceSize = AppSettings.InterfaceSize.entries.firstOrNull { it.name == m["interfaceSize"] } ?: defaults.interfaceSize,
+                showGetStarted = m["showGetStarted"] as? Boolean ?: defaults.showGetStarted,
             )
         } catch (e: Exception) {
             System.err.println("Tasker: could not read ${file.path}: ${e.message}. Using the default settings.")
@@ -41,6 +42,7 @@ class JsonSettingsRepository(dir: File = AppData.dir) : SettingsRepository {
                     "terminalFont" to settings.terminalFont,
                     "terminalFontSize" to settings.terminalFontSize,
                     "interfaceSize" to settings.interfaceSize.name,
+                    "showGetStarted" to settings.showGetStarted,
                 ),
             ),
         )
