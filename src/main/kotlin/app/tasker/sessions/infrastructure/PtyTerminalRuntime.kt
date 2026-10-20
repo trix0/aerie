@@ -3,6 +3,7 @@ package app.tasker.sessions.infrastructure
 import app.tasker.sessions.application.RunningTerminal
 import app.tasker.sessions.application.TerminalListener
 import app.tasker.sessions.application.TerminalRuntime
+import app.tasker.sessions.domain.InheritedEnvironment
 import app.tasker.sessions.domain.LaunchSpec
 import app.tasker.sessions.domain.ScreenLine
 import app.tasker.sessions.domain.ScreenSnapshot
@@ -67,7 +68,7 @@ internal class PtyTerminal(
 
     fun start() {
         if (spec.restored.isNotBlank()) showRestored(spec.restored)
-        val environment = HashMap(System.getenv()).apply {
+        val environment = HashMap(InheritedEnvironment.clean(System.getenv())).apply {
             put("TERM", "xterm-256color")
             put("COLORTERM", "truecolor")
             put("TERM_PROGRAM", "Tasker")
