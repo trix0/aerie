@@ -14,6 +14,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.unit.DpSize
 import app.tasker.shared.files.AppData
 import app.tasker.ui.TaskerApp
+import app.tasker.ui.common.appIcon
 import app.tasker.ui.settings.FollowAppearance
 import app.tasker.ui.settings.WithAppearance
 import app.tasker.ui.windows.LocalAwtWindow
@@ -55,6 +56,7 @@ fun main() {
                         if (!services.closeCanvasWindow(canvasWindow.id)) quit()
                     },
                     state = state,
+                    icon = appIcon,
                     title = if (several) "${projects.find(canvasWindow.project)?.name ?: ""} — Tasker" else "Tasker",
                 ) {
                     TrackBounds(state) { services.canvasWindows.setBounds(canvasWindow.id, it) }

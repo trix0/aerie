@@ -52,8 +52,21 @@ compose.desktop {
             // Beyond Compose's defaults: the MCP server (jdk.httpserver), pty4j and JNA (jdk.unsupported, java.instrument).
             modules("java.instrument", "jdk.httpserver", "jdk.unsupported")
             packageVersion = "1.0.0"
-            macOS { bundleID = "app.tasker" }
-            windows { menuGroup = "Tasker"; upgradeUuid = "6c1f6a8e-2b5d-4c55-9a7e-4f0f6c3a9d21" }
+            description = "Terminals and AI agents on an infinite canvas"
+            vendor = "Tasker"
+            // Icons are drawn by packaging/make-icons.ps1.
+            macOS {
+                bundleID = "app.tasker"
+                iconFile.set(project.file("packaging/tasker.icns"))
+            }
+            windows {
+                menuGroup = "Tasker"
+                upgradeUuid = "6c1f6a8e-2b5d-4c55-9a7e-4f0f6c3a9d21"
+                // Installs for the current user only: no administrator rights needed.
+                perUserInstall = true
+                shortcut = true
+                iconFile.set(project.file("packaging/tasker.ico"))
+            }
         }
     }
 }

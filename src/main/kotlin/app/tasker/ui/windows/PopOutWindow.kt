@@ -37,6 +37,7 @@ import app.tasker.ui.canvas.PillButton
 import app.tasker.ui.canvas.StatusDot
 import app.tasker.ui.canvas.rememberView
 import app.tasker.ui.common.TaskerColors
+import app.tasker.ui.common.appIcon
 import app.tasker.ui.settings.WithAppearance
 import app.tasker.ui.settings.LocalTerminalFont
 import app.tasker.ui.terminal.CaptureTerminalKeys
@@ -81,6 +82,7 @@ fun PopOutWindow(services: TaskerServices, windows: TaskerWindows, popped: Termi
     Window(
         onCloseRequest = popIn,
         state = state,
+        icon = appIcon,
         title = "${shown.first} — Tasker",
     ) {
         TrackBounds(state) { services.terminalWindows.setBounds(id, it) }
