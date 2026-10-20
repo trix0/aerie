@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import app.tasker.sessions.domain.ScreenLine
 import app.tasker.sessions.domain.ScreenSnapshot
+import app.tasker.sessions.domain.StyledRun
 import app.tasker.ui.common.TaskerColors
 import kotlin.math.min
 
@@ -67,8 +68,12 @@ fun TerminalCanvas(
         val factor = if (fit) min(size.width / naturalWidth, size.height / naturalHeight) else 1f
         withTransform({ scale(factor, factor, pivot = Offset.Zero) }) {
             selection?.let { drawSelection(it, snapshot, cell) }
-            layouts.forEachIndexed { row, layout ->
-                if (layout != null) drawText(layout, topLeft = Offset(0f, row * cell.height))
+            layouts.forEachIndexed { row, pieces ->
+                pieces?.forEach { piece ->
+                    // A wide character is centred in its two cells, whatever width the font gives it.
+                    val shift = if (piece.wide) (2 * cell.width - piece.layout.size.width) / 2 else 0f
+                    drawText(piece.layout, topLeft = Offset(piece.column * cell.width + shift, row * cell.height))
+                }
             }
             if (showCursor && snapshot.cursorVisible) {
                 drawRect(
@@ -98,28 +103,76 @@ private val SELECTION = Color(0x664C8DF6)
 private fun terminalTextStyle(fontSize: TextUnit) =
     TextStyle(fontFamily = FontFamily.Monospace, fontSize = fontSize, color = TaskerColors.terminalForeground)
 
-/** Reuses text layouts for lines that did not change between snapshots. */
-private class LineLayoutCache(private val measurer: TextMeasurer, private val style: TextStyle) {
-    private var cache = HashMap<ScreenLine, TextLayoutResult>()
+/** Part of a line laid out on its own, starting at [column]; a [wide] piece is one character taking two cells. */
+private class Piece(val column: Int, val layout: TextLayoutResult, val wide: Boolean = false)
 
-    fun layout(lines: List<ScreenLine>): List<TextLayoutResult?> {
-        val next = HashMap<ScreenLine, TextLayoutResult>(lines.size * 2)
+/**
+ * Reuses text layouts for lines that did not change between snapshots. A line is laid out in one piece; a line with
+ * wide characters (CJK, emoji) in pieces placed at their cells, since fonts do not draw them exactly two cells wide.
+ */
+private class LineLayoutCache(private val measurer: TextMeasurer, private val style: TextStyle) {
+    private var cache = HashMap<ScreenLine, List<Piece>>()
+
+    fun layout(lines: List<ScreenLine>): List<List<Piece>?> {
+        val next = HashMap<ScreenLine, List<Piece>>(lines.size * 2)
         val result = lines.map { line ->
             if (line.runs.isEmpty() || line.text.isBlank() && line.runs.all { it.background == DEFAULT_BG }) {
                 null
             } else {
-                (cache[line] ?: measurer.measure(annotate(line), style, softWrap = false, maxLines = 1))
-                    .also { next[line] = it }
+                (cache[line] ?: pieces(line)).also { next[line] = it }
             }
         }
         cache = next
         return result
     }
 
-    private fun annotate(line: ScreenLine): AnnotatedString = AnnotatedString.Builder().apply {
+    private fun measure(text: AnnotatedString) = measurer.measure(text, style, softWrap = false, maxLines = 1)
+
+    private fun pieces(line: ScreenLine): List<Piece> {
+        if (!line.hasWideCharacters) return listOf(Piece(0, measure(annotate(line.runs.map { it to it.text }))))
+        val pieces = ArrayList<Piece>()
+        var narrow = ArrayList<Pair<StyledRun, String>>()
+        var narrowStart = 0
+        var column = 0
+        fun flush() {
+            if (narrow.isNotEmpty()) pieces += Piece(narrowStart, measure(annotate(narrow)))
+            narrow = ArrayList()
+        }
         for (run in line.runs) {
+            val text = run.text
+            var i = 0
+            val chunk = StringBuilder()
+            while (i < text.length) {
+                val end = i + Character.charCount(text.codePointAt(i))
+                val char = text.substring(i, end)
+                if (char[0] == ScreenLine.WIDE_FILLER) {
+                    i = end
+                    continue
+                }
+                if (end < text.length && text[end] == ScreenLine.WIDE_FILLER) {
+                    if (chunk.isNotEmpty()) narrow += run to chunk.toString()
+                    chunk.clear()
+                    flush()
+                    pieces += Piece(column, measure(annotate(listOf(run to char))), wide = true)
+                    column += 2
+                    narrowStart = column
+                } else {
+                    if (narrow.isEmpty() && chunk.isEmpty()) narrowStart = column
+                    chunk.append(char)
+                    column += 1
+                }
+                i = end
+            }
+            if (chunk.isNotEmpty()) narrow += run to chunk.toString()
+        }
+        flush()
+        return pieces
+    }
+
+    private fun annotate(parts: List<Pair<StyledRun, String>>): AnnotatedString = AnnotatedString.Builder().apply {
+        for ((run, text) in parts) {
             val start = length
-            append(run.text)
+            append(text)
             addStyle(
                 SpanStyle(
                     color = Color(run.foreground),

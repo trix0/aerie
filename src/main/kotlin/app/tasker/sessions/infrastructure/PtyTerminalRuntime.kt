@@ -274,13 +274,8 @@ internal class PtyTerminal(
         val runs = ArrayList<StyledRun>()
         for (entry in line.entries) {
             val raw = entry.text.toString()
-            val text = buildString(raw.length) {
-                for (c in raw) when (c) {
-                    DOUBLE_WIDTH_FILLER -> Unit
-                    '\u0000' -> append(' ')
-                    else -> append(c)
-                }
-            }
+            // Wide characters keep their filler (ScreenLine.WIDE_FILLER), so the screen stays aligned to its cells.
+            val text = raw.replace('\u0000', ' ')
             if (text.isEmpty()) continue
             runs += toRun(text, entry.style)
         }
@@ -317,7 +312,6 @@ internal class PtyTerminal(
     }
 
     private companion object {
-        const val DOUBLE_WIDTH_FILLER = '\uE000' // JediTerm's marker for the 2nd cell of a wide char
         const val PASTE_START = "\u001b[200~"
         const val PASTE_END = "\u001b[201~"
 

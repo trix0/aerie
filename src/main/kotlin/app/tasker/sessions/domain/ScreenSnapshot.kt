@@ -30,8 +30,18 @@ data class ScreenSnapshot(
     }
 }
 
+/**
+ * One row of a terminal. A wide character (CJK, most emoji) takes two cells; in [runs] it is followed by [WIDE_FILLER],
+ * which stands for its second cell, so renderers can keep the columns aligned. [text] leaves the filler out.
+ */
 data class ScreenLine(val runs: List<StyledRun>) {
-    val text: String by lazy { runs.joinToString("") { it.text } }
+    val text: String by lazy { runs.joinToString("") { it.text }.replace(WIDE_FILLER.toString(), "") }
+    val hasWideCharacters: Boolean by lazy { runs.any { WIDE_FILLER in it.text } }
+
+    companion object {
+        /** JediTerm's marker for the second cell of a wide character. */
+        const val WIDE_FILLER = ''
+    }
 }
 
 data class StyledRun(
