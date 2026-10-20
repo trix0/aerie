@@ -67,6 +67,9 @@ import app.tasker.workspaces.application.ListBranches
 import app.tasker.workspaces.application.ListLeftovers
 import app.tasker.workspaces.application.RemoveLeftover
 import app.tasker.workspaces.application.RetryWorkspaceSetup
+import app.tasker.windows.application.CloseTerminalWindow
+import app.tasker.windows.application.OpenTerminalWindow
+import app.tasker.windows.application.TerminalWindows
 import kotlinx.coroutines.flow.StateFlow
 
 /** A request the automation API cannot carry out; the message is shown to the caller (e.g. Claude). */
@@ -119,6 +122,9 @@ class TaskerAutomation(
     private val listLeftovers: ListLeftovers,
     private val removeLeftover: RemoveLeftover,
     private val startMaster: StartMasterTerminal,
+    private val windows: TerminalWindows,
+    private val openTerminalWindow: OpenTerminalWindow,
+    private val closeTerminalWindow: CloseTerminalWindow,
     private val clock: Clock,
 ) {
     // ----------------------------------------------------------------- projects
@@ -588,6 +594,25 @@ class TaskerAutomation(
         return workspaceView(store(project).canvas.value.findWorkspace(workspace.id)!!.second)
     }
 
+    /** Opens a workspace's terminal in its own window (e.g. for another monitor). */
+    fun openTerminalWindow(workspaceRef: String, projectRef: String?): Map<String, Any?> {
+        val (_, _, workspace) = resolveWorkspace(workspaceRef, projectRef)
+        when (openTerminalWindow.invoke(workspace.id)) {
+            OpenTerminalWindow.Result.Opened, OpenTerminalWindow.Result.AlreadyOpen -> Unit
+            OpenTerminalWindow.Result.NotFound -> throw AutomationException("'${workspace.title}' no longer exists.")
+            OpenTerminalWindow.Result.CannotRun ->
+                throw AutomationException("'${workspace.title}' has no terminal yet: its worktree is ${setupName(workspace.setup)}.")
+        }
+        return workspaceView(workspace)
+    }
+
+    /** Closes a terminal's own window; it is shown on the canvas again. */
+    fun closeTerminalWindow(workspaceRef: String, projectRef: String?): Map<String, Any?> {
+        val (_, _, workspace) = resolveWorkspace(workspaceRef, projectRef)
+        if (!closeTerminalWindow.invoke(workspace.id)) throw AutomationException("'${workspace.title}' is not in its own window.")
+        return workspaceView(workspace)
+    }
+
     fun restartTerminal(workspaceRef: String, projectRef: String?): Map<String, Any?> {
         val (_, _, workspace) = resolveWorkspace(workspaceRef, projectRef)
         if (!workspace.canRun) throw AutomationException("'${workspace.title}' cannot start yet: its worktree is ${setupName(workspace.setup)}.")
@@ -837,6 +862,7 @@ class TaskerAutomation(
             "branch" to workspace.code?.branch,
             "baseBranch" to workspace.code?.baseBranch,
             "setup" to setupName(workspace.setup),
+            "ownWindow" to windows.isOpen(workspace.id),
         )
     }
 

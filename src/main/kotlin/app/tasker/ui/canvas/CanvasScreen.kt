@@ -88,6 +88,7 @@ fun CanvasScreen(
     /** Name of the project's default preset, shown on each board's "+ …" button. */
     defaultAgent: String,
     onOpenTerminal: (TerminalId) -> Unit,
+    onPopOutTerminal: (TerminalId) -> Unit,
     onAddWorkspace: (BoardId, PresetId?) -> Unit,
     onManagePresets: () -> Unit,
     onCloseWorkspace: (TerminalId) -> Unit,
@@ -324,7 +325,7 @@ fun CanvasScreen(
         }
 
         menu?.let { m ->
-            ContextMenu(m.screen, menuEntries(m, canvas, services, onAddWorkspace, onManagePresets, onCloseWorkspace, onDeleteBoard, onOpenTerminal, { menu = it }) { newBoardId = it }) { menu = null }
+            ContextMenu(m.screen, menuEntries(m, canvas, services, onAddWorkspace, onManagePresets, onCloseWorkspace, onDeleteBoard, onOpenTerminal, onPopOutTerminal, { menu = it }) { newBoardId = it }) { menu = null }
         }
     }
 }
@@ -338,6 +339,7 @@ private fun menuEntries(
     onCloseWorkspace: (TerminalId) -> Unit,
     onDeleteBoard: (BoardId) -> Unit,
     onOpenTerminal: (TerminalId) -> Unit,
+    onPopOutTerminal: (TerminalId) -> Unit,
     onOpenMenu: (CanvasMenu) -> Unit,
     onNewBoard: (BoardId) -> Unit,
 ): List<MenuEntry> {
@@ -354,6 +356,7 @@ private fun menuEntries(
         val setup = workspace.setup
         return listOfNotNull(
             MenuEntry.Item("Open") { onOpenTerminal(id) }.takeIf { workspace.canRun },
+            MenuEntry.Item("Open in new window") { onPopOutTerminal(id) }.takeIf { workspace.canRun },
             MenuEntry.Item(if (workspace.collapsed) "Expand" else "Collapse") { services.styleItems.setCollapsed(id, !workspace.collapsed) },
             MenuEntry.Colors("Colour", workspace.tint) { services.styleItems.tintWorkspace(id, it) },
             MenuEntry.Item("Copy branch name") { copyToClipboard(workspace.code!!.branch) }.takeIf { workspace.code != null },

@@ -5,7 +5,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import app.tasker.ui.common.isMac
+import app.tasker.ui.windows.LocalAwtWindow
+import java.awt.Component
 import java.awt.KeyEventDispatcher
+import java.awt.Window
+import javax.swing.SwingUtilities
 import java.awt.KeyboardFocusManager
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
@@ -15,15 +19,18 @@ import java.awt.event.KeyEvent
  * While this is in the composition, every keystroke goes to a terminal through [onSend], captured at the AWT level so
  * TUIs like Claude Code and vim get every key, Esc included. Paste ([primaryModifierLabel]V, also Ctrl+Shift+V on Windows
  * and Linux) sends the clipboard through [onPaste]. [intercept] sees each key press first and returns true for the ones it handled
- * (e.g. the shortcut that leaves the terminal). [key] restarts the capture, e.g. for another terminal.
+ * (e.g. the shortcut that leaves the terminal). [key] restarts the capture, e.g. for another terminal. Only keys typed
+ * into this UI's own window ([LocalAwtWindow]) are taken; other Tasker windows keep theirs.
  */
 @Composable
 fun CaptureTerminalKeys(key: Any, onSend: (String) -> Unit, onPaste: (String) -> Unit, intercept: (KeyEvent) -> Boolean = { false }) {
     val currentSend by rememberUpdatedState(onSend)
     val currentPaste by rememberUpdatedState(onPaste)
     val currentIntercept by rememberUpdatedState(intercept)
-    DisposableEffect(key) {
+    val window = LocalAwtWindow.current
+    DisposableEffect(key, window) {
         val dispatcher = KeyEventDispatcher { e ->
+            if (window != null && !isIn(e.component, window)) return@KeyEventDispatcher false
             when {
                 e.id == KeyEvent.KEY_PRESSED && currentIntercept(e) -> Unit
                 e.id == KeyEvent.KEY_PRESSED && isPaste(e) -> clipboardText()?.let { currentPaste(it) }
@@ -34,6 +41,16 @@ fun CaptureTerminalKeys(key: Any, onSend: (String) -> Unit, onPaste: (String) ->
         KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(dispatcher)
         onDispose { KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(dispatcher) }
     }
+}
+
+/** Whether [component] is inside [window], or inside a window it owns (a popup of it). */
+private fun isIn(component: Component?, window: Window): Boolean {
+    var w: Window? = component as? Window ?: component?.let { SwingUtilities.getWindowAncestor(it) }
+    while (w != null) {
+        if (w === window) return true
+        w = w.owner
+    }
+    return false
 }
 
 /** Whether [e] is a key press of [primaryModifierLabel] plus [keyCode] (Cmd on macOS, Ctrl elsewhere). */

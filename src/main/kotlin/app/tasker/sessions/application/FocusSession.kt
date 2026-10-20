@@ -30,9 +30,22 @@ class FocusSession(private val registry: SessionRegistry) {
         registry.docked -= id
     }
 
+    /**
+     * The terminal opened in its own window at [size]: like a docked one, its PTY gets the window's size and its screen
+     * refreshes at full rate.
+     */
+    fun popOut(id: TerminalId, size: TerminalSize) = dock(id, size)
+
+    /** Its window closed: it goes back to the preview size, unless it is maximised on the canvas at the same time. */
+    fun popIn(id: TerminalId) {
+        registry.docked -= id
+        if (registry.focused != id) registry[id]?.let { resize(id, it.spec.size) }
+    }
+
     fun unfocus() {
         val id = registry.focused ?: return
         registry.focused = null
-        registry[id]?.let { resize(id, it.spec.size) }
+        // Still shown in its own window: it keeps that window's size.
+        if (id !in registry.docked) registry[id]?.let { resize(id, it.spec.size) }
     }
 }

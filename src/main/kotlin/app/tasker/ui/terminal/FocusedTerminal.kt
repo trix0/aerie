@@ -51,6 +51,8 @@ fun FocusedTerminal(
     /** Scrolls the history by this many lines (up positive). */
     onScroll: (Int) -> Unit,
     onLive: () -> Unit,
+    /** Opens the terminal in its own window (and leaves this view). */
+    onPopOut: () -> Unit,
     onClose: () -> Unit,
 ) {
     val view by rememberView(handle)
@@ -74,6 +76,7 @@ fun FocusedTerminal(
             )
             Spacer(Modifier.weight(1f))
             BasicText("${primaryModifierLabel}Enter to go back", style = TextStyle(color = TaskerColors.textMuted, fontSize = 12.sp))
+            PillButton("Open in new window", onPopOut)
             PillButton("Back to board", onClose)
         }
         BoxWithConstraints(

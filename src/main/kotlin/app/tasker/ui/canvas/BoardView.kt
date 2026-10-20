@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +49,7 @@ import app.tasker.shared.kernel.TerminalId
 import app.tasker.shared.kernel.WorldPoint
 import app.tasker.shared.kernel.WorldRect
 import app.tasker.ui.common.TaskerColors
+import app.tasker.ui.windows.LocalTaskerWindows
 
 /** Callbacks from a canvas (board) to the canvas screen, which maps them to use cases. */
 class BoardActions(
@@ -90,6 +92,7 @@ fun BoardView(
     val density = LocalDensity.current.density
     val current by rememberUpdatedState(actions)
     val currentBoard by rememberUpdatedState(board)
+    val ownWindows by LocalTaskerWindows.current.open.collectAsState()
     var editing by remember(startEditing) { mutableStateOf(startEditing) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -203,6 +206,7 @@ fun BoardView(
                         snapshot = snapshot,
                         status = statuses[workspace.id],
                         now = now,
+                        inOwnWindow = ownWindows.any { it.terminal == workspace.id },
                         onOpen = { current.onOpenTerminal(workspace.id) },
                         onDrag = { delta ->
                             if (drag == Offset.Zero) current.onWorkspaceDragging(workspace.id)

@@ -65,6 +65,7 @@ import app.tasker.ui.sidebar.McpServersDialog
 import app.tasker.ui.sidebar.ProjectSettingsDialog
 import app.tasker.ui.sidebar.Sidebar
 import app.tasker.ui.terminal.FocusedTerminal
+import app.tasker.ui.windows.LocalTaskerWindows
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -104,6 +105,7 @@ fun TaskerApp(services: TaskerServices) {
     val masterId = MasterTerminal.idOf(projects.activeId)
     val showMaster = projects.activeId in masterShown
     val scope = rememberCoroutineScope()
+    val windows = LocalTaskerWindows.current
 
     val addProject: () -> Unit = {
         pickFolder("Add project: choose a folder in a git repository")?.let { folder ->
@@ -132,12 +134,20 @@ fun TaskerApp(services: TaskerServices) {
     }
 
     val open: (TerminalId) -> Unit = {
-        focused = it
-        masterKeys = false
+        if (windows.isPoppedOut(it)) {
+            windows.bringToFront(it)
+        } else {
+            focused = it
+            masterKeys = false
+        }
     }
     val close: () -> Unit = {
         focused = null
         services.focusSession.unfocus()
+    }
+    val popOut: (TerminalId) -> Unit = {
+        if (focused == it) close()
+        windows.popOut(it)
     }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = TaskerColors.accent)) {
@@ -187,6 +197,7 @@ fun TaskerApp(services: TaskerServices) {
                             now = now,
                             defaultAgent = presets.resolve(projects.active.defaultPresetId).name,
                             onOpenTerminal = open,
+                            onPopOutTerminal = popOut,
                             onAddWorkspace = { board, preset -> addingTo = AddingWorkspace(board, preset) },
                             onManagePresets = { managingPresets = true },
                             onCloseWorkspace = { closing = it },
@@ -380,6 +391,7 @@ fun TaskerApp(services: TaskerServices) {
                     onResize = { services.focusSession.focus(workspace.id, it) },
                     onScroll = { services.scrollSession.by(workspace.id, it) },
                     onLive = { services.scrollSession.toLive(workspace.id) },
+                    onPopOut = { popOut(workspace.id) },
                     onClose = close,
                 )
             }

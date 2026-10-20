@@ -74,6 +74,9 @@ import app.tasker.workspaces.application.ListLeftovers
 import app.tasker.workspaces.application.RemoveLeftover
 import app.tasker.workspaces.application.RetryWorkspaceSetup
 import app.tasker.workspaces.application.WorktreeSetup
+import app.tasker.windows.application.CloseTerminalWindow
+import app.tasker.windows.application.OpenTerminalWindow
+import app.tasker.windows.application.TerminalWindows
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -163,6 +166,11 @@ class TaskerServices {
     // Master terminal (one orchestrating agent per project, docked at the side)
     val startMaster = StartMasterTerminal(projects, presets, sessions, startSession, shellSyntax, FileMasterBriefs(), mcpConfigFiles::masterPathOf)
 
+    // Windows (terminals popped out of the canvas into their own windows)
+    val terminalWindows = TerminalWindows()
+    val openTerminalWindow = OpenTerminalWindow(projects, terminalWindows)
+    val closeTerminalWindow = CloseTerminalWindow(terminalWindows)
+
     // Monitoring
     val monitor = MonitorSessions(sessions, events, clock)
 
@@ -187,7 +195,8 @@ class TaskerServices {
         addProject, switchProject, listBranches, createBoard, renameBoard, deleteBoard, arrangeBoard, styleItems,
         createNote, moveNote, resizeNote, editNoteText, deleteNote, addNoteItem, toggleNoteItem, removeNoteItem, linkNoteItem,
         createWorkspace, closeWorkspace, retryWorkspaceSetup, moveWorkspace, renameWorkspace, sessions, startSession, sendInput,
-        monitor.statuses, setBoardRule, setCanvasBackground, listLeftovers, removeLeftover, startMaster, clock,
+        monitor.statuses, setBoardRule, setCanvasBackground, listLeftovers, removeLeftover, startMaster,
+        terminalWindows, openTerminalWindow, closeTerminalWindow, clock,
     )
     val apiServer: McpHttpServer = McpHttpServer(McpTools(automation), apiSettings)
 

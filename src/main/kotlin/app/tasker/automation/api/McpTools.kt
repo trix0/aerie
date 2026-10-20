@@ -457,6 +457,19 @@ class McpTools(private val automation: TaskerAutomation) {
         ) { a -> automation.restartTerminal(a.string("workspace"), a.project) },
 
         Tool(
+            "open_terminal_window",
+            "Show a workspace's terminal in its own window (e.g. to put it on another monitor). Its card on the canvas says " +
+                "'In its own window'; workspaces show ownWindow: true. Closing that window (or close_terminal_window) puts it back.",
+            listOf(workspace(), project),
+        ) { a -> automation.openTerminalWindow(a.string("workspace"), a.project) },
+
+        Tool(
+            "close_terminal_window",
+            "Close the own window of a workspace's terminal (see open_terminal_window); the terminal keeps running on the canvas.",
+            listOf(workspace(), project),
+        ) { a -> automation.closeTerminalWindow(a.string("workspace"), a.project) },
+
+        Tool(
             "retry_workspace_setup",
             "Create a workspace's worktree again when its setup is 'failed' or 'missing' (folder deleted). Uses its branch if it still exists.",
             listOf(workspace(), project),

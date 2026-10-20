@@ -70,6 +70,8 @@ fun WorkspaceView(
     snapshot: ScreenSnapshot,
     status: StatusInfo?,
     now: Long,
+    /** Shown in its own window: the preview says so, and a click brings that window to the front ([onOpen]). */
+    inOwnWindow: Boolean,
     onOpen: () -> Unit,
     onDrag: (Offset) -> Unit,
     onDragEnd: () -> Unit,
@@ -178,6 +180,11 @@ fun WorkspaceView(
         } else if (!workspace.collapsed) {
             Box(Modifier.weight(1f).fillMaxWidth().onPrimaryClick { currentOnOpen() }) {
                 TerminalCanvas(snapshot, Modifier.fillMaxSize(), fit = true)
+                if (inOwnWindow) {
+                    Box(Modifier.fillMaxSize().background(Color(0x990E1014)), contentAlignment = Alignment.Center) {
+                        Chip("⧉ In its own window · click to show", TaskerColors.accent)
+                    }
+                }
                 if (s == SessionStatus.Exited || s == SessionStatus.Error) {
                     Column(
                         Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC0E1014)).padding(8.dp),
