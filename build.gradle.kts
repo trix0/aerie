@@ -49,6 +49,8 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi)
             packageName = "Tasker"
+            // Beyond Compose's defaults: the MCP server (jdk.httpserver), pty4j and JNA (jdk.unsupported, java.instrument).
+            modules("java.instrument", "jdk.httpserver", "jdk.unsupported")
             packageVersion = "1.0.0"
             macOS { bundleID = "app.tasker" }
             windows { menuGroup = "Tasker"; upgradeUuid = "6c1f6a8e-2b5d-4c55-9a7e-4f0f6c3a9d21" }
