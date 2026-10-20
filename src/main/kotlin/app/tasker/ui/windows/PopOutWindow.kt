@@ -28,7 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
-import androidx.compose.ui.window.rememberWindowState
+import androidx.compose.ui.unit.DpSize
 import app.tasker.app.TaskerServices
 import app.tasker.sessions.domain.TerminalSize
 import app.tasker.ui.canvas.Chip
@@ -68,11 +68,13 @@ fun PopOutWindow(services: TaskerServices, windows: TaskerWindows, popped: Termi
     val status = statuses[id]
     val currentFocus by rememberUpdatedState(onWindowFocus)
 
+    val state = rememberPlacedWindowState(services.terminalWindows.boundsOf(id), DpSize(1100.dp, 720.dp))
     Window(
         onCloseRequest = popIn,
-        state = rememberWindowState(width = 1100.dp, height = 720.dp),
+        state = state,
         title = "${workspace.title} — Tasker",
     ) {
+        TrackBounds(state) { services.terminalWindows.setBounds(id, it) }
         DisposableEffect(window) {
             windows.register(id, window)
             val listener = object : java.awt.event.WindowAdapter() {

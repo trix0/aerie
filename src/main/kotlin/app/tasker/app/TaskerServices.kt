@@ -80,6 +80,8 @@ import app.tasker.windows.application.CloseCanvasWindow
 import app.tasker.windows.application.CloseTerminalWindow
 import app.tasker.windows.application.OpenCanvasWindow
 import app.tasker.windows.application.OpenTerminalWindow
+import app.tasker.windows.application.RememberWindows
+import app.tasker.windows.infrastructure.JsonWindowLayoutRepository
 import app.tasker.windows.application.TerminalWindows
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -178,6 +180,7 @@ class TaskerServices {
     val canvasWindows = CanvasWindows(projects, switchProject)
     val openCanvasWindow = OpenCanvasWindow(projects, canvasWindows)
     val closeCanvasWindow = CloseCanvasWindow(canvasWindows)
+    val rememberWindows = RememberWindows(projects, canvasWindows, terminalWindows, JsonWindowLayoutRepository())
 
     // Monitoring
     val monitor = MonitorSessions(sessions, events, clock)
@@ -217,6 +220,7 @@ class TaskerServices {
         monitor.attach(scope)
         AutoBoards(events, projects).attach(scope)
         canvasWindows.attach(scope)
+        rememberWindows.restore()
         notifyUser.attach(scope, monitor.statuses)
         checkWorkspaces(startTerminals = ::restoreSessions)
         saveTranscripts.attach(scope)
@@ -232,6 +236,7 @@ class TaskerServices {
     }
 
     fun shutdown() {
+        runCatching { rememberWindows.save() }.onFailure { System.err.println("Tasker: could not save the windows: ${it.message}") }
         apiServer.stop()
         projects.flush()
         saveTranscripts()

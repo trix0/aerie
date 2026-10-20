@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
@@ -33,6 +34,33 @@ class CanvasWindows(private val projects: ProjectStore, private val switchProjec
 
     fun find(id: Int): CanvasWindow? = state.value.find { it.id == id }
 
+    private val bounds = ConcurrentHashMap<Int, WindowBounds>()
+
+    /** Where window [id] was last seen; null until it was shown. */
+    fun boundsOf(id: Int): WindowBounds? = bounds[id]
+
+    fun setBounds(id: Int, windowBounds: WindowBounds) {
+        bounds[id] = windowBounds
+    }
+
+    /**
+     * Replaces the windows with [saved] ones (project and bounds), e.g. at launch. The user works in the one showing the
+     * active project, else in the first, whose project becomes active.
+     */
+    internal fun restore(saved: List<Pair<ProjectId, WindowBounds?>>) {
+        if (saved.isEmpty()) return
+        val first = synchronized(lock) {
+            bounds.clear()
+            val windows = saved.mapIndexed { i, (project, b) -> CanvasWindow(i + 1, project).also { w -> b?.let { bounds[w.id] = it } } }
+            nextId = windows.size + 1
+            val active = projects.projects.value.activeId
+            focused = (windows.firstOrNull { it.project == active } ?: windows.first()).id
+            state.value = windows
+            find(focused)!!
+        }
+        switchProject(first.project)
+    }
+
     internal fun add(project: ProjectId): CanvasWindow = synchronized(lock) {
         CanvasWindow(nextId++, project).also { state.value += it }
     }
@@ -41,6 +69,7 @@ class CanvasWindows(private val projects: ProjectStore, private val switchProjec
     internal fun remove(id: Int): Boolean = synchronized(lock) {
         if (state.value.size <= 1 || find(id) == null) return false
         state.value = state.value.filterNot { it.id == id }
+        bounds -= id
         if (focused == id) focused = state.value.first().id
         true
     }

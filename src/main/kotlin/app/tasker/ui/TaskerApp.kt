@@ -75,7 +75,7 @@ import java.io.File
 
 /** Root of the UI: the sidebar and the canvas, plus menus, the maximised terminal and the new-terminal dialog on top. */
 @Composable
-fun TaskerApp(services: TaskerServices, windowId: Int) {
+fun TaskerApp(services: TaskerServices, windowId: Int, onQuit: () -> Unit) {
     val projects by services.projects.projects.collectAsState()
     val canvasWindows by services.canvasWindows.open.collectAsState()
     // This window's project; the active one is the project of the window the user last worked in.
@@ -167,6 +167,8 @@ fun TaskerApp(services: TaskerServices, windowId: Int) {
                     }
                     primary && e.isShiftPressed && e.key == Key.M -> { toggleMaster(); true }
                     primary && e.isShiftPressed && e.key == Key.N -> { services.openCanvasWindow(shownId); true }
+                    // Cmd+Q only on macOS, where it is the rule; elsewhere quitting stops every agent, too easy by accident.
+                    isMac && primary && e.key == Key.Q -> { onQuit(); true }
                     else -> false
                 }
             }.pointerInput(Unit) {
@@ -270,7 +272,8 @@ fun TaskerApp(services: TaskerServices, windowId: Int) {
                     MenuEntry.Divider + MenuEntry.Item("Add project…", onClick = addProject) +
                     MenuEntry.Item("Settings for “${shown.name}”…") { settingsFor = shownId } +
                     MenuEntry.Item("MCP servers for “${shown.name}”…") { mcpServersFor = shownId } +
-                    MenuEntry.Item("Agent presets…") { managingPresets = true }
+                    MenuEntry.Item("Agent presets…") { managingPresets = true } +
+                    MenuEntry.Divider + MenuEntry.Item(if (isMac) "Quit Tasker   ⌘Q" else "Quit Tasker", onClick = onQuit)
                 ContextMenu(at, entries) { projectMenu = null }
             }
 
