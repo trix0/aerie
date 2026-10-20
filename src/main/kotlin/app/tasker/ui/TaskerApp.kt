@@ -108,9 +108,12 @@ fun TaskerApp(services: TaskerServices, windowId: Int, onQuit: () -> Unit) {
     var masterKeys by remember { mutableStateOf(false) }
     var masterWidth by remember { mutableStateOf(MASTER_DEFAULT_WIDTH) }
     val masterId = MasterTerminal.idOf(shownId)
-    val showMaster = shownId in masterShown
-    val scope = rememberCoroutineScope()
     val windows = LocalTaskerWindows.current
+    val ownWindows by windows.open.collectAsState()
+    // In its own window the master leaves the panel; closing that window brings it back there.
+    val masterInWindow = ownWindows.any { it.terminal == masterId }
+    val showMaster = shownId in masterShown && !masterInWindow
+    val scope = rememberCoroutineScope()
 
     val addProject: () -> Unit = {
         pickFolder("Add project: choose a folder in a git repository")?.let { folder ->
@@ -128,7 +131,9 @@ fun TaskerApp(services: TaskerServices, windowId: Int, onQuit: () -> Unit) {
 
     val toggleMaster: () -> Unit = {
         val project = shownId
-        if (project in masterShown) {
+        if (masterInWindow) {
+            windows.bringToFront(masterId)
+        } else if (project in masterShown) {
             masterShown -= project
             masterKeys = false
         } else {
@@ -252,6 +257,10 @@ fun TaskerApp(services: TaskerServices, windowId: Int, onQuit: () -> Unit) {
                                 scope.launch(Dispatchers.IO) { services.startMaster(project, restart = true) }
                             },
                             onHide = toggleMaster,
+                            onPopOut = {
+                                masterKeys = false
+                                windows.popOut(masterId)
+                            },
                             onUndock = { services.focusSession.undock(masterId) },
                         )
                     }

@@ -70,4 +70,14 @@ class FocusSessionTest {
         focus.popIn(id)
         assertEquals(TerminalSize(120, 40), terminal.size)
     }
+
+    @Test fun `hiding the panel keeps a terminal that is also in its own window refreshing`() {
+        focus.dock(id, TerminalSize(80, 30))
+        focus.popOut(id, window)
+        focus.undock(id)
+        assertTrue(id in sessions.docked)
+        assertEquals(window, terminal.size)
+        focus.popIn(id)
+        assertTrue(id !in sessions.docked)
+    }
 }

@@ -1,11 +1,12 @@
 package app.tasker.windows.application
 
+import app.tasker.master.domain.MasterTerminal
 import app.tasker.projects.application.ProjectStore
 import app.tasker.shared.kernel.TerminalId
 
 /**
- * Use case: a workspace's terminal opens in its own window (e.g. on another monitor). Its card on the canvas says so;
- * closing the window puts it back.
+ * Use case: a workspace's terminal, or a project's master terminal, opens in its own window (e.g. on another monitor).
+ * A workspace's card on the canvas says so; closing the window puts it back.
  */
 class OpenTerminalWindow(private val projects: ProjectStore, private val windows: TerminalWindows) {
     sealed interface Result {
@@ -17,10 +18,11 @@ class OpenTerminalWindow(private val projects: ProjectStore, private val windows
     }
 
     operator fun invoke(id: TerminalId): Result {
-        val (project, workspace) = projects.findWorkspace(id) ?: return Result.NotFound
-        if (!workspace.canRun) return Result.CannotRun
+        val project = MasterTerminal.projectOf(id)?.let { projects.projects.value.find(it) }?.id
+            ?: projects.findWorkspace(id)?.let { (project, workspace) -> if (!workspace.canRun) return Result.CannotRun else project.id }
+            ?: return Result.NotFound
         if (windows.isOpen(id)) return Result.AlreadyOpen
-        windows.add(TerminalWindow(id, project.id))
+        windows.add(TerminalWindow(id, project))
         return Result.Opened
     }
 }

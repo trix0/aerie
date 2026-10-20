@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.unit.DpSize
 import app.tasker.app.TaskerServices
+import app.tasker.master.domain.MasterTerminal
 import app.tasker.sessions.domain.TerminalSize
 import app.tasker.ui.canvas.Chip
 import app.tasker.ui.canvas.PillButton
@@ -46,19 +47,25 @@ import app.tasker.ui.terminal.rememberCellSize
 import app.tasker.windows.application.TerminalWindow
 
 /**
- * A workspace's terminal in its own OS window, e.g. on another monitor. While the window has the keyboard every key
- * goes to the terminal (copy aside). Its PTY takes the window's size; closing the window, or the workspace going away,
- * puts it back on the canvas at its preview size.
+ * A workspace's terminal (or a master terminal) in its own OS window, e.g. on another monitor. While the window has the
+ * keyboard every key goes to the terminal (copy aside). Its PTY takes the window's size; closing the window, or the
+ * workspace going away, puts it back on the canvas at its preview size (the master back in its panel).
  */
 @Composable
 fun PopOutWindow(services: TaskerServices, windows: TaskerWindows, popped: TerminalWindow, onWindowFocus: (Boolean) -> Unit) {
     val id = popped.terminal
     val store = remember(popped.project) { services.projects.canvasOf(popped.project) }
     val canvas = store?.canvas?.collectAsState()?.value
-    val workspace = canvas?.findWorkspace(id)?.second
+    val projects by services.projects.projects.collectAsState()
+    // The title and branch shown: a workspace's, or the master terminal's of its project.
+    val shown: Pair<String, String?>? = if (MasterTerminal.projectOf(id) != null) {
+        projects.find(popped.project)?.let { "Master · ${it.name}" to null }
+    } else {
+        canvas?.findWorkspace(id)?.second?.takeIf { it.canRun }?.let { it.title to it.code?.branch }
+    }
     val popIn = { windows.popIn(id) }
-    if (workspace == null || !workspace.canRun) {
-        // Closed (or its worktree went missing) while popped out.
+    if (shown == null) {
+        // Closed (or its worktree went missing, or its project was removed) while popped out.
         LaunchedEffect(Unit) { popIn() }
         return
     }
@@ -72,7 +79,7 @@ fun PopOutWindow(services: TaskerServices, windows: TaskerWindows, popped: Termi
     Window(
         onCloseRequest = popIn,
         state = state,
-        title = "${workspace.title} — Tasker",
+        title = "${shown.first} — Tasker",
     ) {
         TrackBounds(state) { services.terminalWindows.setBounds(id, it) }
         DisposableEffect(window) {
@@ -105,18 +112,18 @@ fun PopOutWindow(services: TaskerServices, windows: TaskerWindows, popped: Termi
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     StatusDot(status?.status, 12.dp)
                     BasicText(
-                        workspace.title,
+                        shown.first,
                         Modifier.weight(1f, fill = false),
                         style = TextStyle(color = TaskerColors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     status?.let { Chip(it.status.label, TaskerColors.of(it.status)) }
-                    workspace.code?.let {
-                        BasicText("⎇ ${it.branch}", style = TextStyle(color = TaskerColors.textMuted, fontSize = 12.sp), maxLines = 1)
+                    shown.second?.let {
+                        BasicText("⎇ $it", style = TextStyle(color = TaskerColors.textMuted, fontSize = 12.sp), maxLines = 1)
                     }
                     Spacer(Modifier.weight(1f))
-                    PillButton("Back to canvas", popIn)
+                    PillButton(if (MasterTerminal.projectOf(id) != null) "Back to the panel" else "Back to canvas", popIn)
                 }
                 BoxWithConstraints(
                     Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(TaskerColors.terminalBackground).padding(10.dp),

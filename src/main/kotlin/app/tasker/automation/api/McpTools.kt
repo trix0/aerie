@@ -473,15 +473,16 @@ class McpTools(private val automation: TaskerAutomation) {
 
         Tool(
             "open_terminal_window",
-            "Show a workspace's terminal in its own window (e.g. to put it on another monitor). Its card on the canvas says " +
-                "'In its own window'; workspaces show ownWindow: true. Closing that window (or close_terminal_window) puts it back.",
-            listOf(workspace(), project),
+            "Show a workspace's terminal, or the master terminal, in its own window (e.g. to put it on another monitor). " +
+                "A workspace's card on the canvas says 'In its own window'; workspaces show ownWindow: true. Closing that " +
+                "window (or close_terminal_window) puts it back.",
+            listOf(terminal, project),
         ) { a -> automation.openTerminalWindow(a.string("workspace"), a.project) },
 
         Tool(
             "close_terminal_window",
-            "Close the own window of a workspace's terminal (see open_terminal_window); the terminal keeps running on the canvas.",
-            listOf(workspace(), project),
+            "Close the own window of a workspace's or the master's terminal (see open_terminal_window); the terminal keeps running.",
+            listOf(terminal, project),
         ) { a -> automation.closeTerminalWindow(a.string("workspace"), a.project) },
 
         Tool(

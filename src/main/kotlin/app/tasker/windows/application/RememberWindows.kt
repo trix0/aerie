@@ -1,5 +1,6 @@
 package app.tasker.windows.application
 
+import app.tasker.master.domain.MasterTerminal
 import app.tasker.projects.application.ProjectStore
 
 /**
@@ -18,8 +19,10 @@ class RememberWindows(
         val saved = layout.canvases.filter { list.find(it.project) != null }
         if (saved.isNotEmpty()) canvases.restore(saved.map { it.project to it.bounds })
         for (window in layout.terminals) {
-            val (project, _) = projects.findWorkspace(window.terminal) ?: continue
-            terminals.add(TerminalWindow(window.terminal, project.id))
+            val project = MasterTerminal.projectOf(window.terminal)?.takeIf { projects.projects.value.find(it) != null }
+                ?: projects.findWorkspace(window.terminal)?.first?.id
+                ?: continue
+            terminals.add(TerminalWindow(window.terminal, project))
             window.bounds?.let { terminals.setBounds(window.terminal, it) }
         }
     }

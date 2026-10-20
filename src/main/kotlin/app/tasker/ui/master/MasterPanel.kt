@@ -84,6 +84,8 @@ fun MasterPanel(
     onWidthChange: (Dp) -> Unit,
     onRestart: () -> Unit,
     onHide: () -> Unit,
+    /** Opens the master in its own window (e.g. on another monitor); the panel makes way meanwhile. */
+    onPopOut: () -> Unit,
     onUndock: () -> Unit,
 ) {
     val view by rememberView(handle)
@@ -126,6 +128,7 @@ fun MasterPanel(
                 }
                 status?.let { Chip(it.status.label, TaskerColors.of(it.status)) }
                 PillButton("Restart", onRestart)
+                PillButton("New window", onPopOut)
                 PillButton("Hide", onHide)
             }
             BoxWithConstraints(

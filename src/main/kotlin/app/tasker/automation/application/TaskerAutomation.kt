@@ -620,23 +620,22 @@ class TaskerAutomation(
         return workspaceView(store(project).canvas.value.findWorkspace(workspace.id)!!.second)
     }
 
-    /** Opens a workspace's terminal in its own window (e.g. for another monitor). */
+    /** Opens a workspace's terminal, or the master terminal, in its own window (e.g. for another monitor). */
     fun openTerminalWindow(workspaceRef: String, projectRef: String?): Map<String, Any?> {
-        val (_, _, workspace) = resolveWorkspace(workspaceRef, projectRef)
-        when (openTerminalWindow.invoke(workspace.id)) {
+        val target = resolveTerminal(workspaceRef, projectRef)
+        when (openTerminalWindow.invoke(target.id)) {
             OpenTerminalWindow.Result.Opened, OpenTerminalWindow.Result.AlreadyOpen -> Unit
-            OpenTerminalWindow.Result.NotFound -> throw AutomationException("'${workspace.title}' no longer exists.")
-            OpenTerminalWindow.Result.CannotRun ->
-                throw AutomationException("'${workspace.title}' has no terminal yet: its worktree is ${setupName(workspace.setup)}.")
+            OpenTerminalWindow.Result.NotFound -> throw AutomationException("'${target.title}' no longer exists.")
+            OpenTerminalWindow.Result.CannotRun -> throw AutomationException("'${target.title}' has no terminal yet: its worktree is not ready.")
         }
-        return workspaceView(workspace)
+        return target.view() + ("ownWindow" to true)
     }
 
-    /** Closes a terminal's own window; it is shown on the canvas again. */
+    /** Closes a terminal's own window; it is shown on the canvas (or in the master panel) again. */
     fun closeTerminalWindow(workspaceRef: String, projectRef: String?): Map<String, Any?> {
-        val (_, _, workspace) = resolveWorkspace(workspaceRef, projectRef)
-        if (!closeTerminalWindow.invoke(workspace.id)) throw AutomationException("'${workspace.title}' is not in its own window.")
-        return workspaceView(workspace)
+        val target = resolveTerminal(workspaceRef, projectRef)
+        if (!closeTerminalWindow.invoke(target.id)) throw AutomationException("'${target.title}' is not in its own window.")
+        return target.view() + ("ownWindow" to false)
     }
 
     fun restartTerminal(workspaceRef: String, projectRef: String?): Map<String, Any?> {
