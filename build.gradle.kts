@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "app.tasker"
-version = "0.1.0"
+version = "1.0.0"
 
 repositories {
     mavenCentral()
@@ -51,7 +51,7 @@ compose.desktop {
             packageName = "Tasker"
             // Beyond Compose's defaults: the MCP server (jdk.httpserver), pty4j and JNA (jdk.unsupported, java.instrument).
             modules("java.instrument", "jdk.httpserver", "jdk.unsupported")
-            packageVersion = "1.0.0"
+            packageVersion = version.toString()
             description = "Terminals and AI agents on an infinite canvas"
             vendor = "Tasker"
             // Icons are drawn by packaging/make-icons.ps1.

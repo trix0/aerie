@@ -92,7 +92,7 @@ class McpHttpServer(private val tools: McpTools, private val settings: ApiSettin
                     mapOf(
                         "protocolVersion" to if (requested in SUPPORTED_VERSIONS) requested else SUPPORTED_VERSIONS.last(),
                         "capabilities" to mapOf("tools" to mapOf("listChanged" to false)),
-                        "serverInfo" to mapOf("name" to "tasker", "version" to "0.1.0"),
+                        "serverInfo" to mapOf("name" to "tasker", "version" to "1.0.0"),
                         "instructions" to INSTRUCTIONS,
                     ),
                 )
