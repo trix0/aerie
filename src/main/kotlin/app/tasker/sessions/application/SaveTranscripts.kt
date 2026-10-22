@@ -7,8 +7,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Use case: keep what every terminal shows, so it is there again after Tasker restarts (above the new prompt). Runs
- * every minute (in case Tasker is killed) and when Tasker quits.
+ * Use case: keep what every terminal shows, so it is there again after Aerie restarts (above the new prompt). Runs
+ * every minute (in case Aerie is killed) and when Aerie quits.
  */
 class SaveTranscripts(private val registry: SessionRegistry, private val transcripts: Transcripts) {
     operator fun invoke() {
@@ -17,7 +17,7 @@ class SaveTranscripts(private val registry: SessionRegistry, private val transcr
             try {
                 transcripts.save(handle.id, terminal.transcript(MAX_LINES))
             } catch (e: Exception) {
-                System.err.println("Tasker: could not save the output of ${handle.id.value}: ${e.message}")
+                System.err.println("Aerie: could not save the output of ${handle.id.value}: ${e.message}")
             }
         }
     }

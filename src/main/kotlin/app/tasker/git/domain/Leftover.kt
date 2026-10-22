@@ -1,20 +1,20 @@
 package app.tasker.git.domain
 
 /**
- * What a workspace left behind in a repository when it did not close cleanly (Tasker crashed, a removal was cut
- * short, a folder was copied by hand): a `tasker/<name>` branch and/or a `<name>` folder in the worktrees folder
+ * What a workspace left behind in a repository when it did not close cleanly (Aerie crashed, a removal was cut
+ * short, a folder was copied by hand): a `aerie/<name>` branch and/or a `<name>` folder in the worktrees folder
  * that no workspace uses. The two are paired by name.
  */
 data class Leftover(
     val name: String,
-    /** The branch, e.g. `tasker/fix-login`; null when only the folder is left. */
+    /** The branch, e.g. `aerie/fix-login`; null when only the folder is left. */
     val branch: String?,
     /** The folder's name in the worktrees folder; null when only the branch is left. */
     val folder: String?,
 ) {
     companion object {
         /**
-         * The leftovers among a repository's [branches] and the [folders] in its worktrees folder: Tasker's branches
+         * The leftovers among a repository's [branches] and the [folders] in its worktrees folder: Aerie's branches
          * and every folder, minus the ones workspaces use ([usedBranches], [usedFolders]). Sorted by name.
          */
         fun find(branches: Collection<String>, folders: Collection<String>, usedBranches: Set<String>, usedFolders: Set<String>): List<Leftover> {

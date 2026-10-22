@@ -1,7 +1,7 @@
 package app.tasker.sessions.domain
 
 /**
- * The environment Tasker passes on to its terminals. When Tasker itself was started from a Claude Code session (e.g.
+ * The environment Aerie passes on to its terminals. When Aerie itself was started from a Claude Code session (e.g.
  * Claude ran `gradlew run`), it inherits that session's markers; a Claude Code started in a terminal would then take
  * itself for a child session (no saved transcript, so `--resume` finds nothing). Those markers are left out. Claude
  * Code settings the user set on purpose (e.g. `CLAUDE_CODE_USE_BEDROCK`) are kept.

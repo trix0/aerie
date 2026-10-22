@@ -36,7 +36,7 @@ class CloseWorkspace(
 
     /**
      * Whether a `git status` line is an untracked file that is the same as the repository's own copy, e.g. a `.env`
-     * Tasker copied into the worktree (project setting "Copy into new worktrees"): deleting it loses nothing.
+     * Aerie copied into the worktree (project setting "Copy into new worktrees"): deleting it loses nothing.
      */
     private fun isCopyOfRepo(statusLine: String, repo: String, worktree: String): Boolean {
         if (!statusLine.startsWith("?? ") || statusLine.endsWith("\"")) return false // quoted: unusual name, keep it

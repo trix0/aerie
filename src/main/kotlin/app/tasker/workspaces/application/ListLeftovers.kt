@@ -8,7 +8,7 @@ import app.tasker.shared.kernel.ProjectId
 import java.io.File
 
 /**
- * Use case: the branches named `tasker/<name>` and worktree folders of a project's repository that no workspace uses (in any
+ * Use case: the branches named `aerie/<name>` and worktree folders of a project's repository that no workspace uses (in any
  * project on the same repository), so they can be cleaned up. Runs git, so call it off the UI thread.
  */
 class ListLeftovers(private val projects: ProjectStore, private val git: GitWorktrees) {

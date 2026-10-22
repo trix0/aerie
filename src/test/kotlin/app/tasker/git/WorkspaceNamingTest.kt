@@ -20,9 +20,9 @@ class WorkspaceNamingTest {
 
     @Test fun `a taken branch or folder gets a number`() {
         assertEquals("refund-api", WorkspaceNaming.pick("Refund API", emptySet(), emptySet()))
-        assertEquals("refund-api-2", WorkspaceNaming.pick("Refund API", setOf("tasker/refund-api"), emptySet()))
-        assertEquals("refund-api-3", WorkspaceNaming.pick("Refund API", setOf("tasker/refund-api"), setOf("Refund-API-2")))
+        assertEquals("refund-api-2", WorkspaceNaming.pick("Refund API", setOf("aerie/refund-api"), emptySet()))
+        assertEquals("refund-api-3", WorkspaceNaming.pick("Refund API", setOf("aerie/refund-api"), setOf("Refund-API-2")))
     }
 
-    @Test fun `branches live under the tasker prefix`() = assertEquals("tasker/x", WorkspaceNaming.branchFor("x"))
+    @Test fun `branches live under the aerie prefix`() = assertEquals("aerie/x", WorkspaceNaming.branchFor("x"))
 }

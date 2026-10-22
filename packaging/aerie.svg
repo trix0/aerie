@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Aerie's logo; packaging/make-icons.ps1 draws the same design for the app icons. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="40" x2="0" y2="984" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#26304A"/>
+      <stop offset="1" stop-color="#0C0F18"/>
+    </linearGradient>
+    <linearGradient id="rock" x1="0" y1="290" x2="0" y2="1010" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#D6E8FF"/>
+      <stop offset="1" stop-color="#3F7FEA"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="512" cy="186" r="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F7A928" stop-opacity="0.43"/>
+      <stop offset="1" stop-color="#F7A928" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="tile">
+      <rect x="40" y="40" width="944" height="944" rx="210"/>
+    </clipPath>
+  </defs>
+  <rect x="40" y="40" width="944" height="944" rx="210" fill="url(#sky)"/>
+  <g clip-path="url(#tile)">
+    <polygon points="770,560 1110,1010 430,1010" fill="#2C426B"/>
+    <polygon points="512,300 946,1010 810,1010 512,520 214,1010 78,1010" fill="url(#rock)"/>
+    <polygon points="512,520 810,1010 214,1010" fill="url(#sky)"/>
+  </g>
+  <circle cx="512" cy="186" r="104" fill="url(#glow)"/>
+  <circle cx="512" cy="186" r="54" fill="#F7A928"/>
+</svg>

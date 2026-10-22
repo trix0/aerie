@@ -320,7 +320,7 @@ class TaskerAutomation(
         return mcpView(projects.projects.value.find(project.id)!!)
     }
 
-    fun shareTaskerTools(enabled: Boolean, projectRef: String?): Map<String, Any?> {
+    fun shareAerieTools(enabled: Boolean, projectRef: String?): Map<String, Any?> {
         val project = resolveProject(projectRef)
         updateProjectSettings.invoke(project.id, shareTasker = enabled)
         return mcpView(projects.projects.value.find(project.id)!!)
@@ -451,7 +451,7 @@ class TaskerAutomation(
             val path = picture.takeUnless { it.trim().equals("none", ignoreCase = true) }
             when (setCanvasPicture.invoke(path, project.id)) {
                 SetCanvasPicture.Result.Set -> Unit
-                SetCanvasPicture.Result.NotAPicture -> throw AutomationException("'$picture' is not a picture Tasker can show (PNG, JPEG, GIF or BMP file).")
+                SetCanvasPicture.Result.NotAPicture -> throw AutomationException("'$picture' is not a picture Aerie can show (PNG, JPEG, GIF or BMP file).")
                 SetCanvasPicture.Result.ProjectNotFound -> throw AutomationException("Project '${project.name}' no longer exists.")
             }
         }
@@ -563,7 +563,7 @@ class TaskerAutomation(
                 command = command,
                 environment = environment,
                 baseBranch = baseBranch,
-                name = branchName?.trim()?.removePrefix("tasker/"),
+                name = branchName?.trim()?.removePrefix("aerie/"),
                 workingDirectory = workingDirectory?.takeIf { it.isNotBlank() } ?: board.defaultWorkingDirectory ?: "~",
                 project = project.id,
             ),
@@ -734,7 +734,7 @@ class TaskerAutomation(
 
     // ----------------------------------------------------------------- cleanup
 
-    /** The branches named tasker/<name> and worktree folders of a project that no workspace uses. */
+    /** The branches named aerie/<name> and worktree folders of a project that no workspace uses. */
     fun listLeftovers(projectRef: String?): Map<String, Any?> {
         val project = resolveProject(projectRef)
         return when (val result = listLeftovers.invoke(project.id)) {
@@ -759,7 +759,7 @@ class TaskerAutomation(
             is RemoveLeftover.Result.NotALeftover -> throw AutomationException(
                 "'${result.name}' is not a leftover. Leftovers: " + result.leftovers.joinToString { "'${it.name}'" }.ifEmpty { "none" },
             )
-            is RemoveLeftover.Result.NotAWorktree -> throw AutomationException("${result.folder} is not a git worktree, so Tasker leaves it alone. Delete it by hand if it is not needed.")
+            is RemoveLeftover.Result.NotAWorktree -> throw AutomationException("${result.folder} is not a git worktree, so Aerie leaves it alone. Delete it by hand if it is not needed.")
             is RemoveLeftover.Result.Failed -> throw AutomationException("git failed: ${result.reason}")
             is RemoveLeftover.Result.NoRepository -> throw AutomationException(leftoverProblem(project, result.listing))
         }
@@ -790,7 +790,7 @@ class TaskerAutomation(
             "project" to project.name,
             "masterPreset" to preset.name,
             "note" to "Used from the master terminal's next start (restart_master_terminal)." +
-                if (preset.mcpInput == McpInput.None) " This preset does not take MCP servers, so the master will not have Tasker's tools." else "",
+                if (preset.mcpInput == McpInput.None) " This preset does not take MCP servers, so the master will not have Aerie's tools." else "",
         )
     }
 
@@ -972,7 +972,7 @@ class TaskerAutomation(
     /** Values of environment variables and headers are left out: they are often secrets. */
     private fun mcpView(project: Project): Map<String, Any?> = mapOf(
         "project" to project.name,
-        "shareTaskerTools" to project.shareTasker,
+        "shareAerieTools" to project.shareTasker,
         "servers" to project.mcpServers.map { s ->
             when (s) {
                 is McpServer.Stdio -> mapOf("name" to s.name, "command" to s.command, "args" to s.args, "envNames" to s.environment.keys.toList())

@@ -17,7 +17,7 @@ data class Project(
     val defaultPresetId: PresetId? = null,
     /** MCP servers every agent started here gets (if its preset takes them), in the order shown. */
     val mcpServers: List<McpServer> = emptyList(),
-    /** Whether those agents also get Tasker's own MCP server, so they can read terminals, edit notes and so on. */
+    /** Whether those agents also get Aerie's own MCP server, so they can read terminals, edit notes and so on. */
     val shareTasker: Boolean = false,
     /** The agent preset the project's master terminal runs; null means the built-in Claude Code. */
     val masterPresetId: PresetId? = null,

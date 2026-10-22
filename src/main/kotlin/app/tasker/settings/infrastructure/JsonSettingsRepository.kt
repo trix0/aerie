@@ -26,7 +26,7 @@ class JsonSettingsRepository(dir: File = AppData.dir) : SettingsRepository {
                 showGetStarted = m["showGetStarted"] as? Boolean ?: defaults.showGetStarted,
             )
         } catch (e: Exception) {
-            System.err.println("Tasker: could not read ${file.path}: ${e.message}. Using the default settings.")
+            System.err.println("Aerie: could not read ${file.path}: ${e.message}. Using the default settings.")
             null
         }
     }

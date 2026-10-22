@@ -58,7 +58,7 @@ fun McpServersDialog(
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(project.shareTasker, onShareTasker)
-            Text("Also give them Tasker's own tools (read terminals, edit notes, …)", color = TaskerColors.text, fontSize = 13.sp)
+            Text("Also give them Aerie's own tools (read terminals, edit notes, …)", color = TaskerColors.text, fontSize = 13.sp)
         }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(TaskerColors.board)) {
             project.mcpServers.forEach { s -> ServerRow(s, s.name == selected) { selected = s.name } }

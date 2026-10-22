@@ -4,12 +4,12 @@ import app.tasker.sessions.domain.LaunchSpec
 import app.tasker.shared.kernel.TerminalId
 
 /**
- * Use case: start (or restart) the process behind a workspace. A terminal starting for the first time since Tasker
- * started shows the output it had when Tasker quit ([transcripts]); a restart keeps the output it had until then.
+ * Use case: start (or restart) the process behind a workspace. A terminal starting for the first time since Aerie
+ * started shows the output it had when Aerie quit ([transcripts]); a restart keeps the output it had until then.
  */
 class StartSession(
     private val registry: SessionRegistry,
-    /** Variables every session gets, e.g. where the Tasker API is. */
+    /** Variables every session gets, e.g. where the Aerie API is. */
     private val baseEnvironment: () -> Map<String, String> = { emptyMap() },
     private val transcripts: Transcripts? = null,
 ) {
@@ -26,7 +26,7 @@ class StartSession(
             LaunchSpec(
                 command = command,
                 workingDirectory = workingDirectory,
-                environment = baseEnvironment() + environment + ("TASKER_TERMINAL_ID" to id.value),
+                environment = baseEnvironment() + environment + ("AERIE_TERMINAL_ID" to id.value),
                 restored = if (keepOutput && registry[id] == null) transcripts?.load(id).orEmpty() else "",
                 keepOutput = keepOutput,
             ),

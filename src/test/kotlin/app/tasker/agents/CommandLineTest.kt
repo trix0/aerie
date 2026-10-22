@@ -52,7 +52,7 @@ class CommandLineTest {
 
     @Test fun `a preset taking MCP servers names the project's config file, and the task follows --`() {
         val withMcp = claude.copy(mcpInput = McpInput.ClaudeConfigFile)
-        val winFile = """C:\Users\me\AppData\Tasker\projects\p_1\mcp.json"""
+        val winFile = """C:\Users\me\AppData\Aerie\projects\p_1\mcp.json"""
         assertEquals("claude --model opus --mcp-config '$winFile'", withMcp.baseCommandLine(ShellSyntax.PowerShell, winFile))
         assertEquals(
             "claude --model opus --mcp-config '$winFile' -- 'fix it'",

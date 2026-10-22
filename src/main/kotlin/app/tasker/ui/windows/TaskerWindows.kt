@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import java.awt.Frame
 import java.awt.Window
 
-/** Tasker's OS windows besides the main one, as the UI sees them: the terminals popped out of the canvas. */
+/** Aerie's OS windows besides the main one, as the UI sees them: the terminals popped out of the canvas. */
 class TaskerWindows(
     private val terminals: TerminalWindows,
     private val openWindow: OpenTerminalWindow,
@@ -49,7 +49,7 @@ class TaskerWindows(
     }
 }
 
-/** Tasker's windows, for the UI in every window. */
+/** Aerie's windows, for the UI in every window. */
 val LocalTaskerWindows = staticCompositionLocalOf<TaskerWindows> { error("TaskerWindows not provided") }
 
 /**

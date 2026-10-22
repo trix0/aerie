@@ -65,7 +65,7 @@ class CanvasWindowsTest {
 
     private fun projectOf(window: Int) = windows.find(window)!!.project
 
-    @Test fun `Tasker starts with one window, which follows the active project`() {
+    @Test fun `Aerie starts with one window, which follows the active project`() {
         assertEquals(listOf(1), windows.open.value.map { it.id })
         assertEquals(shop, projectOf(1)) // adding a project opened it in the window the user works in
         switchProject(first)

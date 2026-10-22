@@ -21,7 +21,7 @@ class JsonPresetRepository(dir: File = AppData.dir) : PresetRepository {
         return try {
             fromMap(MiniJson.parse(file.readText()) as Map<*, *>)
         } catch (e: Exception) {
-            System.err.println("Tasker: could not read ${file.path}: ${e.message}. Starting with the built-in presets.")
+            System.err.println("Aerie: could not read ${file.path}: ${e.message}. Starting with the built-in presets.")
             file.copyTo(File(file.path + ".broken"), overwrite = true)
             null
         }
@@ -50,7 +50,7 @@ class JsonPresetRepository(dir: File = AppData.dir) : PresetRepository {
 
     private fun fromMap(m: Map<*, *>): PresetLibrary {
         val version = (m["schemaVersion"] as Number).toInt()
-        require(version <= SCHEMA_VERSION) { "Presets are from a newer Tasker (schema $version)" }
+        require(version <= SCHEMA_VERSION) { "Presets are from a newer Aerie (schema $version)" }
         val presets = (m["presets"] as List<*>).map { it as Map<*, *> }.map { p ->
             AgentPreset(
                 id = PresetId(p["id"] as String),

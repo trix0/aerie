@@ -7,7 +7,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Keeps every project's MCP config file in step with its servers: rewritten whenever the project list changes
- * (agents started or restarted afterwards get the change) and on launch, since Tasker's own URL may change.
+ * (agents started or restarted afterwards get the change) and on launch, since Aerie's own URL may change.
  */
 class McpConfigSync(
     private val projects: ProjectStore,
@@ -23,7 +23,7 @@ class McpConfigSync(
             try {
                 files.write(project, tasker())
             } catch (e: Exception) {
-                System.err.println("Tasker: could not write the MCP config of ${project.name}: ${e.message}")
+                System.err.println("Aerie: could not write the MCP config of ${project.name}: ${e.message}")
             }
         }
         (written - list.projects.map { it.id }.toSet()).forEach { runCatching { files.delete(it) } }

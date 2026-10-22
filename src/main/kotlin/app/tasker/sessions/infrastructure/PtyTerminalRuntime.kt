@@ -85,7 +85,7 @@ internal class PtyTerminal(
         val environment = HashMap(InheritedEnvironment.clean(System.getenv())).apply {
             put("TERM", "xterm-256color")
             put("COLORTERM", "truecolor")
-            put("TERM_PROGRAM", "Tasker")
+            put("TERM_PROGRAM", "Aerie")
             putAll(spec.environment)
         }
         process = PtyProcessBuilder(ShellResolver.shellCommand())

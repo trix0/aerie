@@ -21,7 +21,7 @@ import java.io.File
 
 /**
  * Use case: "New workspace" in a board of a project (the active one unless [Input.project] names another). In a git
- * project the workspace gets its own branch (`tasker/<name>`) and worktree (`<repo>.tasker-worktrees/<name>` next to
+ * project the workspace gets its own branch (`aerie/<name>`) and worktree (`<repo>.aerie-worktrees/<name>` next to
  * the repository); it shows Preparing while the worktree is created in the background. In a plain project it is an
  * ordinary terminal in [Input.workingDirectory]. Runs git briefly to pick a free name, so call it off the UI thread.
  *
@@ -77,7 +77,7 @@ class CreateWorkspace(
         val chosen = presets.library.value.resolve(input.preset ?: project.defaultPresetId)
         val preset = input.command?.let { chosen.copy(command = it.trim()) } ?: chosen
         val mcpConfig = mcpConfigOf(project.id)
-        // A Claude Code style agent keeps one conversation: restarts and relaunches of Tasker continue it.
+        // A Claude Code style agent keeps one conversation: restarts and relaunches of Aerie continue it.
         val conversation = Conversations.idFor(id.value)
         val command = preset.baseCommandLine(shell, mcpConfig, conversation)
         val firstCommand = preset.commandLine(input.task, shell, mcpConfig, conversation)
@@ -131,10 +131,10 @@ class CreateWorkspace(
             return (cut ?: text.take(TITLE_FROM_TASK_MAX)).trimEnd() + "…"
         }
 
-        /** Where a repository's worktrees go: `<parent>/<repo name>.tasker-worktrees`. */
+        /** Where a repository's worktrees go: `<parent>/<repo name>.aerie-worktrees`. */
         fun worktreesFolder(repo: String): File {
             val dir = File(repo).absoluteFile
-            return File(dir.parentFile ?: dir, "${dir.name}.tasker-worktrees")
+            return File(dir.parentFile ?: dir, "${dir.name}.aerie-worktrees")
         }
     }
 }

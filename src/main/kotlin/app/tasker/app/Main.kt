@@ -28,14 +28,14 @@ import java.awt.event.WindowEvent
 import kotlin.system.exitProcess
 
 fun main() {
-    System.setProperty("apple.awt.application.name", "Tasker")
-    // A second Tasker would overwrite the first one's saves: ask the running one to come forward instead.
+    System.setProperty("apple.awt.application.name", "Aerie")
+    // A second Aerie would overwrite the first one's saves: ask the running one to come forward instead.
     val instance = SingleInstance.acquire(AppData.dir) ?: exitProcess(0)
     var wakeUps by mutableIntStateOf(0)
     instance.listenForWakeUps { wakeUps++ }
     val services = TaskerServices()
     val windows = TaskerWindows(services.terminalWindows, services.openTerminalWindow, services.closeTerminalWindow)
-    // Focus moves between Tasker's windows as "lost" in one, then "gained" in the other: any of them having it counts.
+    // Focus moves between Aerie's windows as "lost" in one, then "gained" in the other: any of them having it counts.
     val onWindowFocus: (Boolean) -> Unit = { services.windowActive = it }
     application {
         // Quits with every window open, so all of them come back at the next launch.
@@ -52,12 +52,12 @@ fun main() {
                 val several = canvasWindows.size > 1
                 Window(
                     onCloseRequest = {
-                        // Closing the last canvas window quits Tasker.
+                        // Closing the last canvas window quits Aerie.
                         if (!services.closeCanvasWindow(canvasWindow.id)) quit()
                     },
                     state = state,
                     icon = appIcon,
-                    title = if (several) "${projects.find(canvasWindow.project)?.name ?: ""} — Tasker" else "Tasker",
+                    title = if (several) "${projects.find(canvasWindow.project)?.name ?: ""} — Aerie" else "Aerie",
                 ) {
                     TrackBounds(state) { services.canvasWindows.setBounds(canvasWindow.id, it) }
                     DisposableEffect(window) {

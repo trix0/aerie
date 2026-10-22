@@ -23,7 +23,7 @@ class NotifyUser(
     private val notifier: Notifier,
     private val clock: Clock,
     private val titleOf: (TerminalId) -> String?,
-    /** True when this terminal is focused and the Tasker window is active. */
+    /** True when this terminal is focused and the Aerie window is active. */
     private val isWatching: (TerminalId) -> Boolean,
     private val policy: AlertPolicy = AlertPolicy(),
 ) {

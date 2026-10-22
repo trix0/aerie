@@ -29,7 +29,7 @@ class RemoveLeftover(private val list: ListLeftovers, private val git: GitWorktr
             is ListLeftovers.Result.Failed -> return Result.Failed(listing.reason)
             else -> return Result.NoRepository(listing)
         }
-        val leftover = found.leftovers.firstOrNull { it.name == name.trim().removePrefix("tasker/") }
+        val leftover = found.leftovers.firstOrNull { it.name == name.trim().removePrefix("aerie/") }
             ?: return Result.NotALeftover(name, found.leftovers)
         val folder = leftover.folder?.let { File(found.worktreesFolder, it) }
         return try {

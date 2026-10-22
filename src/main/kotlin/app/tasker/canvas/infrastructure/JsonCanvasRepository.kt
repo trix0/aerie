@@ -38,7 +38,7 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
         return try {
             fromMap(MiniJson.parse(file.readText()) as Map<*, *>)
         } catch (e: Exception) {
-            System.err.println("Tasker: could not read ${file.path}: ${e.message}. Starting with a blank canvas.")
+            System.err.println("Aerie: could not read ${file.path}: ${e.message}. Starting with a blank canvas.")
             file.copyTo(File(file.path + ".broken"), overwrite = true)
             null
         }
@@ -106,7 +106,7 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
 
     private fun fromMap(m: Map<*, *>): Canvas {
         val version = (m["schemaVersion"] as Number).toInt()
-        require(version <= SCHEMA_VERSION) { "Canvas file is from a newer Tasker (schema $version)" }
+        require(version <= SCHEMA_VERSION) { "Canvas file is from a newer Aerie (schema $version)" }
         val vp = m["viewport"] as Map<*, *>
         return Canvas(
             viewport = Viewport(vp.f("x"), vp.f("y"), vp.f("zoom")),

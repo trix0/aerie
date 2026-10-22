@@ -31,7 +31,7 @@ class DesktopNotifier : Notifier {
             }
             requestAttention()
         } catch (e: Exception) {
-            System.err.println("Tasker: notification failed: ${e.message}")
+            System.err.println("Aerie: notification failed: ${e.message}")
         }
     }
 
@@ -45,7 +45,7 @@ class DesktopNotifier : Notifier {
 
     private fun showOnMac(alert: Alert) {
         val sound = if (alert.kind == AlertKind.NeedsInput) " sound name \"Glass\"" else ""
-        val script = "display notification \"${esc(alert.message)}\" with title \"Tasker\" " +
+        val script = "display notification \"${esc(alert.message)}\" with title \"Aerie\" " +
             "subtitle \"${esc(alert.title)}\"$sound"
         ProcessBuilder("osascript", "-e", script).redirectErrorStream(true).start()
     }
@@ -64,7 +64,7 @@ class DesktopNotifier : Notifier {
             g.fillRoundRect(1, 1, 14, 14, 4, 4)
             g.dispose()
         }
-        return TrayIcon(image, "Tasker").also {
+        return TrayIcon(image, "Aerie").also {
             it.isImageAutoSize = true
             SystemTray.getSystemTray().add(it)
         }

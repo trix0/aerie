@@ -3,11 +3,11 @@ package app.tasker.git.domain
 import java.text.Normalizer
 
 /**
- * Turns a workspace title into the short name used for its branch (`tasker/<name>`) and its worktree folder.
+ * Turns a workspace title into the short name used for its branch (`aerie/<name>`) and its worktree folder.
  * Names stay short and plain ASCII so paths work on every OS (and stay under Windows' path limits).
  */
 object WorkspaceNaming {
-    const val BRANCH_PREFIX = "tasker/"
+    const val BRANCH_PREFIX = "aerie/"
     private const val MAX_LENGTH = 40
 
     /** "Fix the Login bug!" -> "fix-the-login-bug". Never empty. */

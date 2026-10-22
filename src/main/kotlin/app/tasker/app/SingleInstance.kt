@@ -10,7 +10,7 @@ import java.nio.file.StandardWatchEventKinds
 import java.util.concurrent.TimeUnit
 
 /**
- * Makes sure only one Tasker runs per app-data folder (two would overwrite each other's saves).
+ * Makes sure only one Aerie runs per app-data folder (two would overwrite each other's saves).
  *
  * The first instance holds a lock on `instance.lock`. A second launch fails to get the lock, writes `wake-up`
  * and exits; the first instance watches the folder and brings its window forward when that file appears.
@@ -55,7 +55,7 @@ class SingleInstance private constructor(
         private const val LOCK_FILE = "instance.lock"
         private const val WAKE_FILE = "wake-up"
 
-        /** The lock if this is the only Tasker, else null after asking the running one to come forward. */
+        /** The lock if this is the only Aerie, else null after asking the running one to come forward. */
         fun acquire(dir: File): SingleInstance? {
             dir.mkdirs()
             val channel = RandomAccessFile(File(dir, LOCK_FILE), "rw").channel

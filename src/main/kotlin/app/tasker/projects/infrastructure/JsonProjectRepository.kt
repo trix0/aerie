@@ -26,7 +26,7 @@ class JsonProjectRepository(private val dir: File = AppData.dir) : ProjectReposi
         return try {
             fromMap(MiniJson.parse(index.readText()) as Map<*, *>)
         } catch (e: Exception) {
-            System.err.println("Tasker: could not read ${index.path}: ${e.message}. Starting with a fresh project list.")
+            System.err.println("Aerie: could not read ${index.path}: ${e.message}. Starting with a fresh project list.")
             index.copyTo(File(index.path + ".broken"), overwrite = true)
             null
         }
@@ -63,7 +63,7 @@ class JsonProjectRepository(private val dir: File = AppData.dir) : ProjectReposi
 
     private fun fromMap(m: Map<*, *>): ProjectList {
         val version = (m["schemaVersion"] as Number).toInt()
-        require(version <= SCHEMA_VERSION) { "Project list is from a newer Tasker (schema $version)" }
+        require(version <= SCHEMA_VERSION) { "Project list is from a newer Aerie (schema $version)" }
         val projects = (m["projects"] as List<*>).map { it as Map<*, *> }.map { p ->
             Project(
                 id = ProjectId(p["id"] as String),

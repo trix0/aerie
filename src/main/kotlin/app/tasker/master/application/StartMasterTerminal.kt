@@ -12,7 +12,7 @@ import app.tasker.shared.kernel.TerminalId
 
 /**
  * Use case: show a project's master terminal, starting it if it is not running yet (or, with `restart`, starting it
- * again). It runs the project's master preset in the repository, with Tasker's own MCP server and its brief.
+ * again). It runs the project's master preset in the repository, with Aerie's own MCP server and its brief.
  */
 class StartMasterTerminal(
     private val projects: ProjectStore,
@@ -35,6 +35,6 @@ class StartMasterTerminal(
         return id
     }
 
-    /** Whether the project's master is running (or has run and exited) in this run of Tasker. */
+    /** Whether the project's master is running (or has run and exited) in this run of Aerie. */
     fun isStarted(project: ProjectId): Boolean = sessions[MasterTerminal.idOf(project)] != null
 }

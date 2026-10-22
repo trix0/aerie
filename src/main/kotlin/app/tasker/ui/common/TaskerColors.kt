@@ -8,7 +8,7 @@ import app.tasker.canvas.domain.Tint
 import app.tasker.monitoring.domain.SessionStatus
 import app.tasker.sessions.domain.TerminalPalette
 
-/** The colours of Tasker's interface for one theme. */
+/** The colours of Aerie's interface for one theme. */
 data class UiPalette(
     val dark: Boolean,
     val canvas: Color,

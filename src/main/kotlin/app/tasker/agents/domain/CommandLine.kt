@@ -10,7 +10,7 @@ enum class ShellSyntax {
 }
 
 /**
- * The line that starts [this] preset without a task (restarts, and relaunches of Tasker, run this one). When the preset
+ * The line that starts [this] preset without a task (restarts, and relaunches of Aerie, run this one). When the preset
  * takes MCP servers ([McpInput.ClaudeConfigFile]) and [mcpConfig] names the project's config file, `--mcp-config
  * <file>` is added. A Claude Code style preset given a [conversation] id continues that conversation (`--resume`), or
  * starts it under that id if it does not exist yet (Claude was closed before the first message).

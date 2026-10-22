@@ -54,6 +54,6 @@ class WorktreeSetup(
             git.addWorktree(code.repoPath, code.worktreePath, code.branch, code.baseBranch)
         }
         val problems = CopyIntoWorktree.run(File(code.repoPath), folder, copiesFor(code.repoPath))
-        if (problems.isNotEmpty()) System.err.println("Tasker: could not copy into ${folder.path}: ${problems.joinToString("; ")}")
+        if (problems.isNotEmpty()) System.err.println("Aerie: could not copy into ${folder.path}: ${problems.joinToString("; ")}")
     }
 }

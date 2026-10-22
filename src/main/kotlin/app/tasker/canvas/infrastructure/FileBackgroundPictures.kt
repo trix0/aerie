@@ -6,7 +6,7 @@ import java.io.File
 import java.util.UUID
 import javax.imageio.ImageIO
 
-/** Adapter: background pictures copied into `backgrounds/` in the app-data folder, under names Tasker makes up. */
+/** Adapter: background pictures copied into `backgrounds/` in the app-data folder, under names Aerie makes up. */
 class FileBackgroundPictures(dir: File = File(AppData.dir, "backgrounds")) : BackgroundPictures {
     private val folder = dir
 
@@ -30,7 +30,7 @@ class FileBackgroundPictures(dir: File = File(AppData.dir, "backgrounds")) : Bac
         if (isOurs(name)) File(folder, name).delete()
     }
 
-    /** Only names Tasker made: a hand-edited canvas file cannot point it at other files. */
+    /** Only names Aerie made: a hand-edited canvas file cannot point it at other files. */
     private fun isOurs(name: String) = NAME.matches(name)
 
     private companion object {

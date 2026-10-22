@@ -1,9 +1,10 @@
 <#
-  Draws Tasker's icon and writes it in the formats the packages need:
-    packaging/tasker.ico    (Windows: 16, 24, 32, 48, 64, 128, 256 px, PNG-compressed entries)
-    packaging/tasker.icns   (macOS: 16 to 1024 px, PNG entries)
-    src/main/resources/icons/tasker.png  (window icon, 256 px)
-  The design: a dark rounded tile with three board columns; the middle one holds a card waiting for input (amber).
+  Draws Aerie's icon and writes it in the formats the packages need:
+    packaging/aerie.ico    (Windows: 16, 24, 32, 48, 64, 128, 256 px, PNG-compressed entries)
+    packaging/aerie.icns   (macOS: 16 to 1024 px, PNG entries)
+    src/main/resources/icons/aerie.png  (window icon, 256 px)
+  The design (same as packaging/aerie.svg): a dark rounded tile with a peak shaped like the letter A, and an amber
+  light above the summit, the lookout that keeps watch.
   Run from the repository root:  powershell -ExecutionPolicy Bypass -File packaging\make-icons.ps1
 #>
 Add-Type -AssemblyName System.Drawing
@@ -23,6 +24,15 @@ function RoundedRect([float]$x, [float]$y, [float]$w, [float]$h, [float]$r) {
 }
 
 function Color([string]$hex) { return [System.Drawing.ColorTranslator]::FromHtml($hex) }
+function Pt([float]$x, [float]$y) { return New-Object System.Drawing.PointF $x, $y }
+
+function RoundPen($brush, [float]$width) {
+    $pen = New-Object System.Drawing.Pen $brush, $width
+    $pen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+    $pen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
+    $pen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
+    return $pen
+}
 
 function Draw([int]$size) {
     $bmp = New-Object System.Drawing.Bitmap $size, $size, ([System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
@@ -31,33 +41,46 @@ function Draw([int]$size) {
     $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
     $g.Clear([System.Drawing.Color]::Transparent)
     $s = $size / 1024.0
+    # Small icons get bolder strokes so the shape survives at 16-32 px.
+    $bold = if ($size -le 32) { 1.25 } else { 1.0 }
 
-    # Tile: dark, slightly lighter at the top.
-    $tile = RoundedRect (40 * $s) (40 * $s) (944 * $s) (944 * $s) (200 * $s)
-    $grad = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-Object System.Drawing.PointF 0, 0), (New-Object System.Drawing.PointF 0, $size), (Color "#232833"), (Color "#0E1014"))
-    $g.FillPath($grad, $tile)
+    # Tile: deep night blue, lighter at the top.
+    $tile = RoundedRect (40 * $s) (40 * $s) (944 * $s) (944 * $s) (210 * $s)
+    $sky = New-Object System.Drawing.Drawing2D.LinearGradientBrush((Pt 0 (40 * $s)), (Pt 0 (984 * $s)), (Color "#26304A"), (Color "#0C0F18"))
+    $g.FillPath($sky, $tile)
 
-    # Three board columns.
-    $colW = 228; $gap = 44; $left = (1024 - (3 * $colW + 2 * $gap)) / 2; $top = 210; $h = 604
-    $boardBrush = New-Object System.Drawing.SolidBrush (Color "#2B3240")
-    $cardBrush = New-Object System.Drawing.SolidBrush (Color "#4C8DF6")
-    $mutedCard = New-Object System.Drawing.SolidBrush (Color "#3A4252")
-    $amber = New-Object System.Drawing.SolidBrush (Color "#F59E0B")
-    $cards = @(@(2, 0), @(1, 1), @(3, 0))   # cards per column, and whether the column holds the waiting card
-    for ($i = 0; $i -lt 3; $i++) {
-        $x = $left + $i * ($colW + $gap)
-        $g.FillPath($boardBrush, (RoundedRect ($x * $s) ($top * $s) ($colW * $s) ($h * $s) (44 * $s)))
-        $cy = $top + 34
-        for ($c = 0; $c -lt $cards[$i][0]; $c++) {
-            $brush = if ($i -eq 0) { $cardBrush } else { $mutedCard }
-            $g.FillPath($brush, (RoundedRect (($x + 26) * $s) ($cy * $s) (($colW - 52) * $s) (120 * $s) (24 * $s)))
-            $cy += 148
-        }
-        if ($cards[$i][1] -eq 1) {
-            # The waiting card: amber, with a ring so it reads at small sizes.
-            $g.FillPath($amber, (RoundedRect (($x + 26) * $s) ($cy * $s) (($colW - 52) * $s) (120 * $s) (24 * $s)))
-        }
+    # The mountains rise from the bottom edge of the tile and are cut off by it.
+    $g.SetClip($tile)
+    function Poly($brush, [float[]]$xy) {
+        $pts = for ($i = 0; $i -lt $xy.Count; $i += 2) { Pt ($xy[$i] * $s) ($xy[$i + 1] * $s) }
+        $g.FillPolygon($brush, [System.Drawing.PointF[]]$pts)
     }
+
+    # A lower peak behind, to the right.
+    Poly (New-Object System.Drawing.SolidBrush (Color "#2C426B")) @(770, 560, 1110, 1010, 430, 1010)
+
+    # The main peak, shaped like an A without its crossbar: light at the summit, blue at the foot.
+    $rock = New-Object System.Drawing.Drawing2D.LinearGradientBrush((Pt 0 (290 * $s)), (Pt 0 (1010 * $s)), (Color "#D6E8FF"), (Color "#3F7FEA"))
+    $rock.WrapMode = [System.Drawing.Drawing2D.WrapMode]::TileFlipXY
+    $leg = 136 * $bold
+    $inner = @(512, (520 + ($leg - 136) * 1.6), (810 + 136 - $leg), 1010, (214 - 136 + $leg), 1010)
+    Poly $rock (@(512, 300, 946, 1010) + $inner[2..3] + $inner[0..1] + $inner[4..5] + @(78, 1010))
+    # Inside the A is sky, so the peak behind does not show through it.
+    Poly $sky $inner
+    $g.ResetClip()
+
+    # The lookout: an amber light above the summit, with a soft glow fading out.
+    $r1 = 104 * $s
+    $halo = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $halo.AddEllipse((512 * $s - $r1), (186 * $s - $r1), 2 * $r1, 2 * $r1)
+    $glow = New-Object System.Drawing.Drawing2D.PathGradientBrush $halo
+    $glow.CenterColor = [System.Drawing.Color]::FromArgb(110, 247, 169, 40)
+    $glow.SurroundColors = [System.Drawing.Color[]]@([System.Drawing.Color]::FromArgb(0, 247, 169, 40))
+    $g.FillPath($glow, $halo)
+    $amber = New-Object System.Drawing.SolidBrush (Color "#F7A928")
+    $r2 = 54 * $s * $bold
+    $g.FillEllipse($amber, (512 * $s - $r2), (186 * $s - $r2), 2 * $r2, 2 * $r2)
+
     $g.Dispose()
     return $bmp
 }
@@ -84,7 +107,7 @@ function Sized([int]$px) {
 # --- window icon
 $resDir = Join-Path $root "src\main\resources\icons"
 New-Item -ItemType Directory -Force $resDir | Out-Null
-(Sized 256).Save((Join-Path $resDir "tasker.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+(Sized 256).Save((Join-Path $resDir "aerie.png"), [System.Drawing.Imaging.ImageFormat]::Png)
 
 # --- Windows .ico: header, directory, then PNG data for each size
 $icoSizes = 16, 24, 32, 48, 64, 128, 256
@@ -102,7 +125,7 @@ for ($i = 0; $i -lt $icoSizes.Count; $i++) {
 }
 foreach ($img in $images) { $w.Write($img) }
 $w.Flush()
-[System.IO.File]::WriteAllBytes((Join-Path $root "packaging\tasker.ico"), $ico.ToArray())
+[System.IO.File]::WriteAllBytes((Join-Path $root "packaging\aerie.ico"), $ico.ToArray())
 
 # --- macOS .icns: big-endian; each entry is a 4-letter type, its length, then PNG data
 function BE([int]$v) { $b = [BitConverter]::GetBytes([UInt32]$v); [Array]::Reverse($b); return , $b }
@@ -118,6 +141,12 @@ $icns = New-Object System.IO.MemoryStream
 $icns.Write([Text.Encoding]::ASCII.GetBytes("icns"), 0, 4)
 $total = BE ($entries.Length + 8); $icns.Write($total, 0, 4)
 $entries.WriteTo($icns)
-[System.IO.File]::WriteAllBytes((Join-Path $root "packaging\tasker.icns"), $icns.ToArray())
+[System.IO.File]::WriteAllBytes((Join-Path $root "packaging\aerie.icns"), $icns.ToArray())
 
-"Icons written: packaging\tasker.ico, packaging\tasker.icns, src\main\resources\icons\tasker.png"
+# --- previews for looking at the design (not packaged)
+if ($env:AERIE_ICON_PREVIEW) {
+    $master.Save((Join-Path $env:AERIE_ICON_PREVIEW "aerie-1024.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+    foreach ($px in 16, 32, 48) { (Sized $px).Save((Join-Path $env:AERIE_ICON_PREVIEW "aerie-$px.png"), [System.Drawing.Imaging.ImageFormat]::Png) }
+}
+
+"Icons written: packaging\aerie.ico, packaging\aerie.icns, src\main\resources\icons\aerie.png"

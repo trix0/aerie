@@ -48,24 +48,24 @@ compose.desktop {
         mainClass = "app.tasker.app.MainKt"
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi)
-            packageName = "Tasker"
+            packageName = "Aerie"
             // Beyond Compose's defaults: the MCP server (jdk.httpserver), pty4j and JNA (jdk.unsupported, java.instrument).
             modules("java.instrument", "jdk.httpserver", "jdk.unsupported")
             packageVersion = version.toString()
             description = "Terminals and AI agents on an infinite canvas"
-            vendor = "Tasker"
+            vendor = "Aerie Studio"
             // Icons are drawn by packaging/make-icons.ps1.
             macOS {
-                bundleID = "app.tasker"
-                iconFile.set(project.file("packaging/tasker.icns"))
+                bundleID = "studio.aerie"
+                iconFile.set(project.file("packaging/aerie.icns"))
             }
             windows {
-                menuGroup = "Tasker"
+                menuGroup = "Aerie"
                 upgradeUuid = "6c1f6a8e-2b5d-4c55-9a7e-4f0f6c3a9d21"
                 // Installs for the current user only: no administrator rights needed.
                 perUserInstall = true
                 shortcut = true
-                iconFile.set(project.file("packaging/tasker.ico"))
+                iconFile.set(project.file("packaging/aerie.ico"))
             }
         }
     }

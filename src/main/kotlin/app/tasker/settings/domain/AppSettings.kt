@@ -1,6 +1,6 @@
 package app.tasker.settings.domain
 
-/** How Tasker looks, for the whole app (every project and window). */
+/** How Aerie looks, for the whole app (every project and window). */
 data class AppSettings(
     val theme: Theme = Theme.System,
     val terminalColors: TerminalColors = TerminalColors.FollowTheme,
@@ -14,10 +14,10 @@ data class AppSettings(
 ) {
     enum class Theme(val label: String) { System("Same as the system"), Dark("Dark"), Light("Light") }
 
-    /** Terminals can stay dark in a light Tasker: many tools (Claude Code among them) look best on dark. */
+    /** Terminals can stay dark in a light Aerie: many tools (Claude Code among them) look best on dark. */
     enum class TerminalColors(val label: String) { FollowTheme("Same as the theme"), Dark("Always dark"), Light("Always light") }
 
-    /** Scales everything in Tasker's windows (text, buttons, boards), like a zoom for the whole interface. */
+    /** Scales everything in Aerie's windows (text, buttons, boards), like a zoom for the whole interface. */
     enum class InterfaceSize(val label: String, val scale: Float) { Small("Small", 0.9f), Normal("Normal", 1f), Large("Large", 1.15f) }
 
     /** Whether terminals are dark, given whether the system currently uses a dark theme. */
@@ -27,7 +27,7 @@ data class AppSettings(
         TerminalColors.FollowTheme -> darkTheme(systemDark)
     }
 
-    /** Whether Tasker's windows are dark, given whether the system currently uses a dark theme. */
+    /** Whether Aerie's windows are dark, given whether the system currently uses a dark theme. */
     fun darkTheme(systemDark: Boolean): Boolean = when (theme) {
         Theme.System -> systemDark
         Theme.Dark -> true

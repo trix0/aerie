@@ -5,10 +5,10 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import org.jetbrains.skia.Image
 
-/** Tasker's icon for its windows (the packages carry their own copies, see packaging/make-icons.ps1). */
+/** Aerie's icon for its windows (the packages carry their own copies, see packaging/make-icons.ps1). */
 val appIcon: Painter? by lazy {
     try {
-        AppIconHolder::class.java.getResourceAsStream("/icons/tasker.png")?.use { stream ->
+        AppIconHolder::class.java.getResourceAsStream("/icons/aerie.png")?.use { stream ->
             BitmapPainter(Image.makeFromEncoded(stream.readBytes()).toComposeImageBitmap())
         }
     } catch (_: Exception) {

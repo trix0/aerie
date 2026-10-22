@@ -12,11 +12,11 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-/** A Tasker window with its own sidebar, canvas and master panel, showing [project]. */
+/** A Aerie window with its own sidebar, canvas and master panel, showing [project]. */
 data class CanvasWindow(val id: Int, val project: ProjectId)
 
 /**
- * The canvas windows, e.g. one project per monitor. Tasker starts with one, showing the active project.
+ * The canvas windows, e.g. one project per monitor. Aerie starts with one, showing the active project.
  *
  * The active project is the one in the window the user last worked in: focusing a window makes its project the active
  * one, and when the active project changes (switching projects in the menu, `open_project`, adding a project) that
@@ -65,7 +65,7 @@ class CanvasWindows(private val projects: ProjectStore, private val switchProjec
         CanvasWindow(nextId++, project).also { state.value += it }
     }
 
-    /** Removes window [id]; false when it is the last one (Tasker quits instead) or unknown. */
+    /** Removes window [id]; false when it is the last one (Aerie quits instead) or unknown. */
     internal fun remove(id: Int): Boolean = synchronized(lock) {
         if (state.value.size <= 1 || find(id) == null) return false
         state.value = state.value.filterNot { it.id == id }

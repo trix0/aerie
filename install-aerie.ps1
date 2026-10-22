@@ -1,14 +1,14 @@
 ﻿<#
-  Tasker - one-step setup for Windows.
+  Aerie - one-step setup for Windows.
 
   Installs JetBrains Runtime 21 (JBR SDK), sets JAVA_HOME, unpacks the project if needed,
-  then builds and starts Tasker.
+  then builds and starts Aerie.
 
-  Run from PowerShell in the folder that holds this script (and tasker-prototype.zip if you have not unzipped it):
-      powershell -ExecutionPolicy Bypass -File .\install-tasker.ps1
+  Run from PowerShell in the folder that holds this script (and aerie-prototype.zip if you have not unzipped it):
+      powershell -ExecutionPolicy Bypass -File .\install-aerie.ps1
 
   Options:
-      -ProjectZip <path>   Path to tasker-prototype.zip (default: next to this script, or in Downloads)
+      -ProjectZip <path>   Path to aerie-prototype.zip (default: next to this script, or in Downloads)
       -InstallDir <path>   Where to unpack the project (default: %USERPROFILE%\dev)
       -InstallPwsh         Also install PowerShell 7 via winget (terminals use it when present)
       -NoRun               Set everything up and build, but do not start the app
@@ -50,7 +50,7 @@ if ($jbrHome) {
     Info "Looking up the latest JBR SDK 21 for Windows x64..."
     $api = "https://api.foojay.io/disco/v3.0/packages?version=21&distribution=jetbrains&operating_system=windows" +
            "&architecture=x64&package_type=jdk&release_status=ga&latest=available"
-    $response = Invoke-RestMethod -Uri $api -Headers @{ "User-Agent" = "tasker-setup" }
+    $response = Invoke-RestMethod -Uri $api -Headers @{ "User-Agent" = "aerie-setup" }
     $packages = if ($response.result) { $response.result } else { $response }
     # tar.exe (built into Windows 10+) unpacks both formats; prefer zip.
     $packages = @($packages | Where-Object { $_.filename -match '\.(zip|tar\.gz)$' } |
@@ -102,7 +102,7 @@ if ($InstallPwsh) {
 }
 
 # ---------------------------------------------------------------- 3. Project
-Step "Tasker project"
+Step "Aerie project"
 
 if (Test-Path (Join-Path $scriptDir "build.gradle.kts")) {
     $project = $scriptDir
@@ -110,13 +110,13 @@ if (Test-Path (Join-Path $scriptDir "build.gradle.kts")) {
 } else {
     if (-not $ProjectZip) {
         $candidates = @(
-            (Join-Path $scriptDir "tasker-prototype.zip"),
-            (Join-Path $env:USERPROFILE "Downloads\tasker-prototype.zip")
+            (Join-Path $scriptDir "aerie-prototype.zip"),
+            (Join-Path $env:USERPROFILE "Downloads\aerie-prototype.zip")
         )
         $ProjectZip = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
     }
     if (-not $ProjectZip -or -not (Test-Path $ProjectZip)) {
-        throw "tasker-prototype.zip not found. Put it next to this script or pass -ProjectZip <path>."
+        throw "aerie-prototype.zip not found. Put it next to this script or pass -ProjectZip <path>."
     }
     $project = Join-Path $InstallDir "tasker"
     if (Test-Path (Join-Path $project "build.gradle.kts")) {
@@ -148,10 +148,10 @@ Ok "Build succeeded"
 
 if ($NoRun) {
     Step "Done"
-    Info "Start Tasker later with:  cd `"$project`"; .\gradlew.bat run"
+    Info "Start Aerie later with:  cd `"$project`"; .\gradlew.bat run"
     exit 0
 }
 
-Step "Starting Tasker"
-Info "Close the Tasker window to return here. Next time just run:  cd `"$project`"; .\gradlew.bat run"
+Step "Starting Aerie"
+Info "Close the Aerie window to return here. Next time just run:  cd `"$project`"; .\gradlew.bat run"
 & .\gradlew.bat run

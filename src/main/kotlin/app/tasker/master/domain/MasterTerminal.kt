@@ -13,7 +13,7 @@ import app.tasker.shared.kernel.TerminalId
 
 /**
  * A project's master terminal: one orchestrating agent per project, docked at the side of the window, that runs the
- * project's work through Tasker's own MCP tools. It is not on the canvas; its id comes from the project's, so it
+ * project's work through Aerie's own MCP tools. It is not on the canvas; its id comes from the project's, so it
  * needs no saved state.
  */
 object MasterTerminal {
@@ -33,16 +33,16 @@ object MasterTerminal {
 
     /** What the master agent is told about its job (added to its system prompt). */
     fun brief(project: Project): String =
-        "You are the master terminal of the Tasker project ${project.name} (project id ${project.id.value})" +
+        "You are the master terminal of the Aerie project ${project.name} (project id ${project.id.value})" +
             (project.repoPath?.let { ", repository $it" } ?: "") + ". " +
             "The user talks to you to plan and run work; the work itself is done by agents in workspaces. " +
-            "Use Tasker's MCP tools (server tasker) and always pass project ${project.id.value}. " +
+            "Use Aerie's MCP tools (server aerie) and always pass project ${project.id.value}. " +
             "For each task: create_workspace with a clear task (in a git project it gets its own branch and worktree), " +
             "then follow it with wait_for_terminal and read_terminal, and answer its questions with send_input when the " +
             "answer is clear; otherwise ask the user. Keep the checklists on the notes up to date (get_canvas shows them) " +
             "and link items to their workspaces. When a workspace is finished, have its agent commit and push or merge " +
             "its branch, then close_workspace. Never pass discard_work without asking the user. " +
-            "list_leftovers finds old tasker branches and worktree folders that no workspace uses; remove them only after " +
+            "list_leftovers finds old aerie branches and worktree folders that no workspace uses; remove them only after " +
             "telling the user. Keep your answers short."
 
     /**

@@ -83,7 +83,7 @@ fun PopOutWindow(services: TaskerServices, windows: TaskerWindows, popped: Termi
         onCloseRequest = popIn,
         state = state,
         icon = appIcon,
-        title = "${shown.first} — Tasker",
+        title = "${shown.first} — Aerie",
     ) {
         TrackBounds(state) { services.terminalWindows.setBounds(id, it) }
         DisposableEffect(window) {

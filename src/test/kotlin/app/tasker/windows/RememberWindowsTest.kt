@@ -55,7 +55,7 @@ class RememberWindowsTest {
 
     @AfterTest fun cleanUp() = scope.cancel()
 
-    /** A fresh Tasker on the same saved data, as after a restart. */
+    /** A fresh Aerie on the same saved data, as after a restart. */
     private inner class App {
         val store = ProjectStore(repository, EventBus(), scope)
         val canvases = CanvasWindows(store, SwitchProject(store)).also { it.attach(scope) }

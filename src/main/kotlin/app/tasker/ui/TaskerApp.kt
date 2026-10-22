@@ -298,7 +298,7 @@ fun TaskerApp(services: TaskerServices, windowId: Int, onQuit: () -> Unit) {
                     MenuEntry.Item("Agent presets…") { managingPresets = true } +
                     MenuEntry.Item("Settings…   ${primaryModifierLabel},") { showingSettings = true } +
                     MenuEntry.Item("Keyboard shortcuts   F1") { showingShortcuts = true } +
-                    MenuEntry.Divider + MenuEntry.Item(if (isMac) "Quit Tasker   ⌘Q" else "Quit Tasker", onClick = onQuit)
+                    MenuEntry.Divider + MenuEntry.Item(if (isMac) "Quit Aerie   ⌘Q" else "Quit Aerie", onClick = onQuit)
                 ContextMenu(at, entries) { projectMenu = null }
             }
 

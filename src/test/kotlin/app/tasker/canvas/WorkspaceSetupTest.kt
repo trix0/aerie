@@ -22,9 +22,9 @@ class WorkspaceSetupTest {
     private val coded = TerminalId("t_coded")
     private val code = WorkspaceCode(
         repoPath = "/src/shop",
-        branch = "tasker/refund-api",
+        branch = "aerie/refund-api",
         baseBranch = "develop",
-        worktreePath = "/src/shop.tasker-worktrees/refund-api",
+        worktreePath = "/src/shop.aerie-worktrees/refund-api",
     )
 
     private fun canvas() = Canvas()
@@ -110,7 +110,7 @@ class WorkspaceSetupTest {
         val repo = JsonCanvasRepository(file)
         val other = TerminalId("t_other")
         val original = canvas()
-            .addWorkspace(running, other, "Broken", TerminalConfig("", "~"), code = code.copy(branch = "tasker/broken")).canvas
+            .addWorkspace(running, other, "Broken", TerminalConfig("", "~"), code = code.copy(branch = "aerie/broken")).canvas
             .markWorkspaceFailed(other, "not a git repository").canvas
         repo.save(original)
         assertEquals(original, repo.load())

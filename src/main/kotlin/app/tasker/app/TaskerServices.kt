@@ -104,7 +104,7 @@ class TaskerServices {
     private val events = EventBus()
     private val clock = Clock.System
 
-    // Settings (how Tasker looks: theme, terminal colours and font, interface size)
+    // Settings (how Aerie looks: theme, terminal colours and font, interface size)
     val settings = SettingsStore(JsonSettingsRepository())
     val updateSettings = UpdateSettings(settings)
 
@@ -173,7 +173,7 @@ class TaskerServices {
     val sessions = SessionRegistry(PtyTerminalRuntime(::terminalPalette), events, clock, scope)
     private val transcripts = FileTranscripts()
     private val saveTranscripts = SaveTranscripts(sessions, transcripts)
-    val startSession: StartSession = StartSession(sessions, { apiServer.url?.let { mapOf("TASKER_API_URL" to it) } ?: emptyMap() }, transcripts)
+    val startSession: StartSession = StartSession(sessions, { apiServer.url?.let { mapOf("AERIE_API_URL" to it) } ?: emptyMap() }, transcripts)
     val stopSession = StopSession(sessions, transcripts)
     val sendInput = SendInput(sessions, clock)
     val focusSession = FocusSession(sessions)
@@ -257,7 +257,7 @@ class TaskerServices {
 
     /**
      * On launch, every saved workspace (in every project) whose code is in place gets its session (and command) started
-     * again, and so does every master terminal that was running when Tasker quit (it left its output behind).
+     * again, and so does every master terminal that was running when Aerie quit (it left its output behind).
      */
     private fun restoreSessions() {
         projects.all().flatMap { it.second.canvas.value.allWorkspaces }.filter { it.canRun }.forEach { startSession(it.id, it.config.command, it.config.workingDirectory, it.config.environment, !it.config.resumesConversation) }
@@ -265,7 +265,7 @@ class TaskerServices {
     }
 
     fun shutdown() {
-        runCatching { rememberWindows.save() }.onFailure { System.err.println("Tasker: could not save the windows: ${it.message}") }
+        runCatching { rememberWindows.save() }.onFailure { System.err.println("Aerie: could not save the windows: ${it.message}") }
         apiServer.stop()
         projects.flush()
         saveTranscripts()

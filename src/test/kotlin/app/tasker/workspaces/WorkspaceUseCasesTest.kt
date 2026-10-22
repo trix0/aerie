@@ -179,14 +179,14 @@ class WorkspaceUseCasesTest {
     private fun created(title: String, input: (CreateWorkspace.Input) -> CreateWorkspace.Input = { it }): TerminalId =
         assertIs<CreateWorkspace.Result.Created>(create(input(CreateWorkspace.Input(board, title, PresetLibrary.CLAUDE_CODE)))).id
 
-    private val worktrees = File(root, "shop.tasker-worktrees")
+    private val worktrees = File(root, "shop.aerie-worktrees")
 
     @Test fun `a new workspace gets its own branch and worktree next to the repository`() {
         val id = created("Refund API")
 
         val workspace = workspace(id)
         val code = assertNotNull(workspace.code)
-        assertEquals("tasker/refund-api", code.branch)
+        assertEquals("aerie/refund-api", code.branch)
         assertEquals("trunk", code.baseBranch)
         assertEquals(File(worktrees, "refund-api").path, code.worktreePath)
         assertEquals(code.worktreePath, workspace.config.workingDirectory)
@@ -196,18 +196,18 @@ class WorkspaceUseCasesTest {
     }
 
     @Test fun `names already taken by branches, folders or other workspaces get a number`() {
-        git.branches += "tasker/refund-api"
+        git.branches += "aerie/refund-api"
         File(worktrees, "refund-api-2").mkdirs()
         val third = created("Refund API")
-        assertEquals("tasker/refund-api-3", workspace(third).code!!.branch)
-        assertEquals("tasker/refund-api-4", workspace(created("refund api")).code!!.branch)
+        assertEquals("aerie/refund-api-3", workspace(third).code!!.branch)
+        assertEquals("aerie/refund-api-4", workspace(created("refund api")).code!!.branch)
     }
 
     @Test fun `the base branch comes from the input, else the project`() {
         UpdateProjectSettings(store)(shop, baseBranch = "develop")
         assertEquals("develop", workspace(created("a")).code!!.baseBranch)
         assertEquals("release", workspace(created("b") { it.copy(baseBranch = "release") }).code!!.baseBranch)
-        assertEquals("tasker/my-name", workspace(created("c") { it.copy(name = "My name") }).code!!.branch)
+        assertEquals("aerie/my-name", workspace(created("c") { it.copy(name = "My name") }).code!!.branch)
     }
 
     @Test fun `a worktree that cannot be created leaves a failed workspace that can be retried`() {
@@ -230,7 +230,7 @@ class WorkspaceUseCasesTest {
 
         assertTrue(retry(id))
         assertEquals(WorkspaceSetup.Ready, workspace(id).setup)
-        assertEquals("checkout tasker/refund-api", git.calls.last())
+        assertEquals("checkout aerie/refund-api", git.calls.last())
     }
 
     @Test fun `plain projects create plain workspaces`() {
@@ -246,7 +246,7 @@ class WorkspaceUseCasesTest {
         SwitchProject(store)(plainProject)
         val id = created("Refund API") { it.copy(project = shop) }
         assertEquals(shop, store.findWorkspace(id)!!.first.id)
-        assertEquals("tasker/refund-api", workspace(id).code!!.branch)
+        assertEquals("aerie/refund-api", workspace(id).code!!.branch)
         assertEquals(plainProject, store.projects.value.activeId, "the screen stays on the plain project")
     }
 
@@ -291,7 +291,7 @@ class WorkspaceUseCasesTest {
 
     @Test fun `a blank title comes from the task, else the preset`() {
         assertEquals("Fix the failing tests", workspace(created(" ") { it.copy(task = "Fix the failing\ntests") }).title)
-        assertEquals("tasker/add-a-test", workspace(created("") { it.copy(task = "Add a test") }).code!!.branch)
+        assertEquals("aerie/add-a-test", workspace(created("") { it.copy(task = "Add a test") }).code!!.branch)
         assertEquals("Claude Code", workspace(created("")).title)
         assertEquals(
             "Make the checkout page load faster on…",
@@ -307,7 +307,7 @@ class WorkspaceUseCasesTest {
 
         assertEquals(CloseWorkspace.Result.Closed(), close(id))
         assertEquals(listOf(id), runtime.stopped)
-        assertEquals(listOf("remove refund-api", "delete tasker/refund-api"), git.calls.takeLast(2))
+        assertEquals(listOf("remove refund-api", "delete aerie/refund-api"), git.calls.takeLast(2))
         assertNull(store.findWorkspace(id))
         assertFalse(File(worktrees, "refund-api").exists())
     }
@@ -344,7 +344,7 @@ class WorkspaceUseCasesTest {
         val id = created("Refund API")
         git.failDeleteBranch = "branch is checked out"
         val result = assertIs<CloseWorkspace.Result.Closed>(close(id))
-        assertTrue("tasker/refund-api" in result.warning!!)
+        assertTrue("aerie/refund-api" in result.warning!!)
         assertNull(store.findWorkspace(id))
     }
 
@@ -358,7 +358,7 @@ class WorkspaceUseCasesTest {
 
         assertEquals(DeleteBoard.Result.Deleted(), deleteBoard(board, shop))
         assertNull(store.canvasOf(shop)!!.canvas.value.board(board))
-        assertTrue(listOf("remove refund-api", "delete tasker/refund-api", "remove login", "delete tasker/login").all { it in git.calls })
+        assertTrue(listOf("remove refund-api", "delete aerie/refund-api", "remove login", "delete aerie/login").all { it in git.calls })
         assertFalse(File(worktrees, "login").exists())
     }
 
@@ -374,7 +374,7 @@ class WorkspaceUseCasesTest {
         created("Refund API")
         git.failDeleteBranch = "branch is checked out"
         val result = assertIs<DeleteBoard.Result.Deleted>(deleteBoard(board, shop))
-        assertTrue("tasker/refund-api" in result.warnings.single())
+        assertTrue("aerie/refund-api" in result.warnings.single())
         assertEquals(DeleteBoard.Result.NotFound, deleteBoard(board, shop))
     }
 
@@ -417,24 +417,24 @@ class WorkspaceUseCasesTest {
         assertEquals(ListBranches.Result.PlainProject, ListBranches(store, git)(plainProject))
     }
 
-    @Test fun `leftovers are the unused tasker branches and worktree folders, removed only without losing work`() {
+    @Test fun `leftovers are the unused aerie branches and worktree folders, removed only without losing work`() {
         created("Refund API")
-        git.addWorktree(repoDir.path, File(worktrees, "old").path, "tasker/old", "trunk")
-        git.branches += "tasker/gone"
+        git.addWorktree(repoDir.path, File(worktrees, "old").path, "aerie/old", "trunk")
+        git.branches += "aerie/gone"
         File(worktrees, "notes").mkdirs()
         File(worktrees, "notes/todo.txt").writeText("mine")
         val list = ListLeftovers(store, git)
         val remove = RemoveLeftover(list, git)
 
         val found = assertIs<ListLeftovers.Result.Found>(list(shop)).leftovers
-        assertEquals(listOf(Leftover("gone", "tasker/gone", null), Leftover("notes", null, "notes"), Leftover("old", "tasker/old", "old")), found)
+        assertEquals(listOf(Leftover("gone", "aerie/gone", null), Leftover("notes", null, "notes"), Leftover("old", "aerie/old", "old")), found)
 
         git.risk = WorkAtRisk(uncommittedFiles = listOf(" M a.kt"))
-        assertIs<RemoveLeftover.Result.WouldLoseWork>(remove(shop, "tasker/old", discardWork = false))
+        assertIs<RemoveLeftover.Result.WouldLoseWork>(remove(shop, "aerie/old", discardWork = false))
         assertTrue(File(worktrees, "old").isDirectory)
         assertIs<RemoveLeftover.Result.Removed>(remove(shop, "old", discardWork = true))
         assertFalse(File(worktrees, "old").exists())
-        assertFalse("tasker/old" in git.branches)
+        assertFalse("aerie/old" in git.branches)
 
         assertIs<RemoveLeftover.Result.NotAWorktree>(remove(shop, "notes", discardWork = true))
         assertTrue(File(worktrees, "notes/todo.txt").isFile, "a folder that is not a worktree is left alone")

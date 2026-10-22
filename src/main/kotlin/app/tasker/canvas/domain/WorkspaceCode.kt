@@ -15,7 +15,7 @@ sealed interface WorkspaceSetup {
     /** The worktree is being created. */
     data object Preparing : WorkspaceSetup
     data object Ready : WorkspaceSetup
-    /** The worktree folder is gone (deleted outside Tasker). It can be recreated or the workspace removed. */
+    /** The worktree folder is gone (deleted outside Aerie). It can be recreated or the workspace removed. */
     data object Missing : WorkspaceSetup
     data class Failed(val reason: String) : WorkspaceSetup
 }

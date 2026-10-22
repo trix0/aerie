@@ -22,7 +22,7 @@ class JsonMcpConfigFiles(private val dir: File = AppData.dir) : McpConfigFiles {
     override fun masterPathOf(project: ProjectId): String = masterFile(project).absolutePath
 
     override fun write(project: Project, tasker: TaskerServer?) {
-        // A server of the project named "tasker" wins for its agents; the master always gets Tasker's own.
+        // A server of the project named "aerie" wins for its agents; the master always gets Aerie's own.
         val shared = project.shareTasker && project.mcpServer(TASKER) == null
         write(file(project.id), servers(project, tasker.takeIf { shared }))
         write(masterFile(project.id), servers(project, tasker))
@@ -67,7 +67,7 @@ class JsonMcpConfigFiles(private val dir: File = AppData.dir) : McpConfigFiles {
     private fun masterFile(project: ProjectId) = File(dir, "projects/${project.value}/master-mcp.json")
 
     companion object {
-        /** The name Tasker's own server gets; for the workspaces' agents, a server of the project with that name wins. */
-        const val TASKER = "tasker"
+        /** The name Aerie's own server gets; for the workspaces' agents, a server of the project with that name wins. */
+        const val TASKER = "aerie"
     }
 }

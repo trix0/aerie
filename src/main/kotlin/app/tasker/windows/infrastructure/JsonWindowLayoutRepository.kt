@@ -11,7 +11,7 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
-/** Adapter: `windows.json` in the app-data folder. A file that cannot be read is ignored: Tasker opens one window. */
+/** Adapter: `windows.json` in the app-data folder. A file that cannot be read is ignored: Aerie opens one window. */
 class JsonWindowLayoutRepository(dir: File = AppData.dir) : WindowLayoutRepository {
     private val file = File(dir, "windows.json")
 
@@ -20,7 +20,7 @@ class JsonWindowLayoutRepository(dir: File = AppData.dir) : WindowLayoutReposito
         return try {
             fromMap(MiniJson.parse(file.readText()) as Map<*, *>)
         } catch (e: Exception) {
-            System.err.println("Tasker: could not read ${file.path}: ${e.message}. Opening one window.")
+            System.err.println("Aerie: could not read ${file.path}: ${e.message}. Opening one window.")
             null
         }
     }

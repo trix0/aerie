@@ -44,13 +44,13 @@ class McpServerTest {
         assertNotNull(two.mcpServerProblem(a, renamed, replacing = "gone"))
     }
 
-    @Test fun `removing a server and sharing Tasker`() {
+    @Test fun `removing a server and sharing Aerie`() {
         val two = list.putMcpServer(a, files).putMcpServer(a, github)
         assertEquals(listOf(github), two.removeMcpServer(a, "FILES").find(a)!!.mcpServers)
         assertTrue(two.update(a, shareTasker = true).find(a)!!.shareTasker)
     }
 
-    @Test fun `servers and the Tasker setting are saved`() {
+    @Test fun `servers and the Aerie setting are saved`() {
         val dir = Files.createTempDirectory("tasker-mcp").toFile().also { it.deleteOnExit() }
         val saved = list.putMcpServer(a, files).putMcpServer(a, github).update(a, shareTasker = true)
         JsonProjectRepository(dir).save(saved)

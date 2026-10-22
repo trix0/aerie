@@ -8,12 +8,12 @@ data class Shortcut(val keys: String, val does: String)
 
 data class ShortcutGroup(val title: String, val note: String?, val shortcuts: List<Shortcut>)
 
-/** Every keyboard shortcut and mouse gesture in Tasker, by where it works. Keep it in step with the code. */
+/** Every keyboard shortcut and mouse gesture in Aerie, by where it works. Keep it in step with the code. */
 fun shortcutGroups(): List<ShortcutGroup> {
     val p = primaryModifierLabel // "⌘" on macOS, "Ctrl+" elsewhere
     return listOf(
         ShortcutGroup(
-            "Anywhere in Tasker",
+            "Anywhere in Aerie",
             "While no terminal has the keyboard.",
             listOfNotNull(
                 Shortcut("${p}J", "Open the next terminal that needs input"),
@@ -21,7 +21,7 @@ fun shortcutGroups(): List<ShortcutGroup> {
                 Shortcut("${p}Shift+N", "Open this project in a new window"),
                 Shortcut("$p,", "Settings (theme, fonts, interface size)"),
                 Shortcut("F1  or  $p/", "This list"),
-                Shortcut("${p}Q", "Quit Tasker, keeping its windows for next time").takeIf { isMac },
+                Shortcut("${p}Q", "Quit Aerie, keeping its windows for next time").takeIf { isMac },
             ),
         ),
         ShortcutGroup(

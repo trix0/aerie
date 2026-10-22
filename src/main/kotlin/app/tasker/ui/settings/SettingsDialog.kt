@@ -30,7 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Tasker's settings: theme, terminal colours and font, interface size. Changes apply at once (so the user sees them)
+ * Aerie's settings: theme, terminal colours and font, interface size. Changes apply at once (so the user sees them)
  * and are saved; "Reset" goes back to the defaults.
  */
 @Composable

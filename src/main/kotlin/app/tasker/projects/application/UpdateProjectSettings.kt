@@ -6,7 +6,7 @@ import app.tasker.shared.kernel.ProjectId
 
 /**
  * Use case: project settings (name, base branch and default agent preset for new workspaces, whether agents get
- * Tasker's own MCP server, the master terminal's preset, the untracked files copied into new worktrees). Null leaves
+ * Aerie's own MCP server, the master terminal's preset, the untracked files copied into new worktrees). Null leaves
  * a value as is.
  */
 class UpdateProjectSettings(private val store: ProjectStore) {

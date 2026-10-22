@@ -35,10 +35,10 @@ class McpHttpServer(private val tools: McpTools, private val settings: ApiSettin
                 settings.publish(url!!)
                 return this
             } catch (_: BindException) {
-                // Port taken (another Tasker?), try the next one.
+                // Port taken (another Aerie?), try the next one.
             }
         }
-        System.err.println("Tasker: automation API not started, ports ${settings.preferredPort}..+9 are busy")
+        System.err.println("Aerie: automation API not started, ports ${settings.preferredPort}..+9 are busy")
         return this
     }
 
@@ -51,7 +51,7 @@ class McpHttpServer(private val tools: McpTools, private val settings: ApiSettin
         if (origin != null && !LOCAL_ORIGIN.matches(origin)) return reply(exchange, 403, null)
         if (exchange.requestHeaders.getFirst("Authorization") != "Bearer ${settings.token}") {
             exchange.responseHeaders.add("WWW-Authenticate", "Bearer")
-            return reply(exchange, 401, mapOf("error" to "Missing or wrong token. See api.json in the Tasker data folder."))
+            return reply(exchange, 401, mapOf("error" to "Missing or wrong token. See api.json in the Aerie data folder."))
         }
         if (exchange.requestMethod != "POST") {
             exchange.responseHeaders.add("Allow", "POST")
@@ -92,7 +92,7 @@ class McpHttpServer(private val tools: McpTools, private val settings: ApiSettin
                     mapOf(
                         "protocolVersion" to if (requested in SUPPORTED_VERSIONS) requested else SUPPORTED_VERSIONS.last(),
                         "capabilities" to mapOf("tools" to mapOf("listChanged" to false)),
-                        "serverInfo" to mapOf("name" to "tasker", "version" to "1.0.0"),
+                        "serverInfo" to mapOf("name" to "aerie", "version" to "1.0.0"),
                         "instructions" to INSTRUCTIONS,
                     ),
                 )
@@ -149,13 +149,13 @@ class McpHttpServer(private val tools: McpTools, private val settings: ApiSettin
         val SUPPORTED_VERSIONS = listOf("2024-11-05", "2025-03-26", "2025-06-18")
         val LOCAL_ORIGIN = Regex("""^https?://(localhost|127\.0\.0\.1|\[::1])(:\d+)?$""")
         const val INSTRUCTIONS =
-            "Tasker shows projects (one git repository each). Each project has a canvas of boards (user-named groups, like " +
+            "Aerie shows projects (one git repository each). Each project has a canvas of boards (user-named groups, like " +
                 "columns) holding workspaces: one task each, with its own git branch and worktree and one live terminal. " +
                 "Call list_projects and get_canvas first; tools act on the active project unless you pass project. " +
                 "Refer to projects, boards and workspaces by id or name. To run work: create_workspace with a title and a command " +
                 "(arguments included), then wait_for_terminal and read_terminal; answer prompts with send_input. A workspace " +
                 "with status NeedsInput is waiting for an answer. Before close_workspace, have its agent commit and push or " +
-                "open a pull request: closing deletes the branch. list_leftovers and remove_leftover clean up old tasker/ branches and " +
+                "open a pull request: closing deletes the branch. list_leftovers and remove_leftover clean up old aerie/ branches and " +
                 "worktree folders no workspace uses."
     }
 }

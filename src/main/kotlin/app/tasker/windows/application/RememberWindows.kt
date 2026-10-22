@@ -4,7 +4,7 @@ import app.tasker.master.domain.MasterTerminal
 import app.tasker.projects.application.ProjectStore
 
 /**
- * Use case: Tasker reopens the windows it had when it quit (one project per monitor, terminals popped out), each where
+ * Use case: Aerie reopens the windows it had when it quit (one project per monitor, terminals popped out), each where
  * it was. Projects and workspaces that are gone are skipped; with nothing left, one window shows the active project.
  */
 class RememberWindows(

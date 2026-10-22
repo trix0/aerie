@@ -34,7 +34,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * A project's name, the branch new workspaces start from, the files copied into their worktrees (e.g. `.env`), the agent
- * preset they run by default and the one its master terminal runs. "Remove from Tasker" forgets the project (after a second click); its repository, worktrees and branches stay on disk.
+ * preset they run by default and the one its master terminal runs. "Remove from Aerie" forgets the project (after a second click); its repository, worktrees and branches stay on disk.
  */
 @Composable
 fun ProjectSettingsDialog(
@@ -84,7 +84,7 @@ fun ProjectSettingsDialog(
         Picker("New workspaces run", presets.presets, preset, "Pick a preset", { it.name }) { preset = it }
         Picker("The master terminal runs", presets.presets, masterPreset, "Pick a preset", { it.name }) { masterPreset = it }
         if (masterPreset.mcpInput == McpInput.None) {
-            Text("This preset does not take MCP servers, so the master cannot use Tasker's tools.", color = TaskerColors.textMuted, fontSize = 12.sp)
+            Text("This preset does not take MCP servers, so the master cannot use Aerie's tools.", color = TaskerColors.textMuted, fontSize = 12.sp)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             val count = project.mcpServers.size + if (project.shareTasker) 1 else 0
@@ -97,7 +97,7 @@ fun ProjectSettingsDialog(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             if (canRemove) {
                 TextButton(onClick = { if (confirmRemove) onRemove() else confirmRemove = true }) {
-                    Text(if (confirmRemove) "Click again: stop its terminals and forget it" else "Remove from Tasker", color = TaskerColors.error)
+                    Text(if (confirmRemove) "Click again: stop its terminals and forget it" else "Remove from Aerie", color = TaskerColors.error)
                 }
             }
             Spacer(Modifier.weight(1f))

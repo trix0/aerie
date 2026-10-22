@@ -20,7 +20,7 @@ import java.awt.event.KeyEvent
  * TUIs like Claude Code and vim get every key, Esc included. Paste ([primaryModifierLabel]V, also Ctrl+Shift+V on Windows
  * and Linux) sends the clipboard through [onPaste]. [intercept] sees each key press first and returns true for the ones it handled
  * (e.g. the shortcut that leaves the terminal). [key] restarts the capture, e.g. for another terminal. Only keys typed
- * into this UI's own window ([LocalAwtWindow]) are taken; other Tasker windows keep theirs.
+ * into this UI's own window ([LocalAwtWindow]) are taken; other Aerie windows keep theirs.
  */
 @Composable
 fun CaptureTerminalKeys(key: Any, onSend: (String) -> Unit, onPaste: (String) -> Unit, intercept: (KeyEvent) -> Boolean = { false }) {

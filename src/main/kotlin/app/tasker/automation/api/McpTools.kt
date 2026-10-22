@@ -94,19 +94,19 @@ class McpTools(private val automation: TaskerAutomation) {
 
         Tool(
             "get_settings",
-            "Tasker's settings for all projects and windows: theme, terminal colours, terminal font and size, interface size.",
+            "Aerie's settings for all projects and windows: theme, terminal colours, terminal font and size, interface size.",
             emptyList(),
         ) { automation.settings() },
 
         Tool(
             "update_settings",
-            "Change how Tasker looks; values not given stay as they are. The change shows at once in every window.",
+            "Change how Aerie looks; values not given stay as they are. The change shows at once in every window.",
             listOf(
-                Param("theme", "string", "Tasker's theme", enum = listOf("system", "dark", "light")),
+                Param("theme", "string", "Aerie's theme", enum = listOf("system", "dark", "light")),
                 Param("terminal_colors", "string", "Terminal colours: follow the theme, or always dark or light", enum = listOf("follow_theme", "dark", "light")),
                 Param("terminal_font", "string", "An installed monospaced font, e.g. Consolas or JetBrains Mono; empty for the default"),
                 Param("terminal_font_size", "number", "Text size of open terminals in points (9-28)"),
-                Param("interface_size", "string", "Size of everything in Tasker's windows", enum = listOf("small", "normal", "large")),
+                Param("interface_size", "string", "Size of everything in Aerie's windows", enum = listOf("small", "normal", "large")),
             ),
         ) { a ->
             automation.updateSettings(
@@ -117,14 +117,14 @@ class McpTools(private val automation: TaskerAutomation) {
 
         Tool(
             "open_window",
-            "Open another Tasker window (own sidebar, canvas and master panel) showing a project, e.g. to put two projects " +
+            "Open another Aerie window (own sidebar, canvas and master panel) showing a project, e.g. to put two projects " +
                 "on two monitors. The active project is the one in the window the user last worked in.",
             listOf(project),
         ) { a -> automation.openWindow(a.project) },
 
         Tool(
             "list_windows",
-            "List Tasker's windows: the canvas windows with the project each shows (focused: the one the user last worked " +
+            "List Aerie's windows: the canvas windows with the project each shows (focused: the one the user last worked " +
                 "in), and the workspaces whose terminal is in its own window.",
             emptyList(),
         ) { automation.listWindows() },
@@ -203,7 +203,7 @@ class McpTools(private val automation: TaskerAutomation) {
         Tool(
             "list_mcp_servers",
             "List the MCP servers every agent started in a project gets (if its preset passes MCP servers, like Claude Code), " +
-                "and whether they also get Tasker's own tools. Values of environment variables and headers are not shown.",
+                "and whether they also get Aerie's own tools. Values of environment variables and headers are not shown.",
             listOf(project),
         ) { a -> automation.listMcpServers(a.project) },
 
@@ -255,10 +255,10 @@ class McpTools(private val automation: TaskerAutomation) {
         ) { a -> automation.removeMcpServer(a.string("server"), a.project) },
 
         Tool(
-            "share_tasker_tools",
-            "Give the agents started in a project Tasker's own tools too (these tools: read terminals, edit notes, …), or stop doing so.",
+            "share_aerie_tools",
+            "Give the agents started in a project Aerie's own tools too (these tools: read terminals, edit notes, …), or stop doing so.",
             listOf(Param("enabled", "boolean", "true to give them, false to stop", required = true), project),
-        ) { a -> automation.shareTaskerTools(a.bool("enabled") ?: true, a.project) },
+        ) { a -> automation.shareAerieTools(a.bool("enabled") ?: true, a.project) },
 
         // ------------------------------------------------------------- canvas and boards
 
@@ -309,7 +309,7 @@ class McpTools(private val automation: TaskerAutomation) {
         Tool(
             "set_canvas_background",
             "Change what is drawn behind a project's boards: the pattern (dots, grid or plain), a colour tint (or none) and a " +
-                "picture (a PNG, JPEG, GIF or BMP file; Tasker keeps a copy) or none. Values not given stay as they are.",
+                "picture (a PNG, JPEG, GIF or BMP file; Aerie keeps a copy) or none. Values not given stay as they are.",
             listOf(
                 Param("pattern", "string", "Background pattern", enum = listOf("dots", "grid", "plain")),
                 Param("color", "string", "Tint colour, or none", enum = Tint.entries.map { it.name.lowercase() } + "none"),
@@ -407,7 +407,7 @@ class McpTools(private val automation: TaskerAutomation) {
         Tool(
             "create_workspace",
             "Create a workspace (one task with one terminal) in a board. In a git project it gets its own branch " +
-                "(tasker/<name>) and worktree, created from base_branch in the background: its setup is 'preparing' " +
+                "(aerie/<name>) and worktree, created from base_branch in the background: its setup is 'preparing' " +
                 "until the terminal starts there (use wait_for_terminal). The user's shell then runs an agent preset " +
                 "(e.g. Claude Code), given `task` as its prompt if the preset takes one. Returns the new workspace's id.",
             listOf(
@@ -417,7 +417,7 @@ class McpTools(private val automation: TaskerAutomation) {
                 Param("task", "string", "What the agent should do, e.g. 'fix the failing tests'; passed on its first start only"),
                 Param("command", "string", "Replaces the preset's command line (program and fixed arguments); empty for a plain shell"),
                 Param("base_branch", "string", "Branch to start from (default: the project's base branch; see list_branches)"),
-                Param("branch_name", "string", "Name for the branch and folder instead of one made from the title, e.g. 'login-fix' (becomes tasker/login-fix)"),
+                Param("branch_name", "string", "Name for the branch and folder instead of one made from the title, e.g. 'login-fix' (becomes aerie/login-fix)"),
                 Param("working_directory", "string", "Only for projects without git: folder to start in (default: the board's default, else home)"),
                 Param("env", "object", "Extra environment variables, e.g. {\"PORT\": \"3001\"}"),
                 project,
@@ -535,18 +535,18 @@ class McpTools(private val automation: TaskerAutomation) {
 
         Tool(
             "list_leftovers",
-            "List what closed or lost workspaces left behind in a project's repository: local branches named tasker/<name> and folders in " +
+            "List what closed or lost workspaces left behind in a project's repository: local branches named aerie/<name> and folders in " +
                 "its worktrees folder that no workspace uses. Remove them with remove_leftover.",
             listOf(project),
         ) { a -> automation.listLeftovers(a.project) },
 
         Tool(
             "remove_leftover",
-            "Delete a leftover (see list_leftovers): its worktree folder and its tasker/ branch. Refused when that would lose " +
+            "Delete a leftover (see list_leftovers): its worktree folder and its aerie/ branch. Refused when that would lose " +
                 "work (uncommitted files, or commits on no other branch and not pushed); the refusal lists them. Folders that " +
                 "are not git worktrees are never deleted.",
             listOf(
-                Param("name", "string", "The leftover's name (its branch without tasker/, or its folder)", required = true),
+                Param("name", "string", "The leftover's name (its branch without aerie/, or its folder)", required = true),
                 Param("discard_work", "boolean", "Delete even if work would be lost (default false); ask the user first"),
                 project,
             ),

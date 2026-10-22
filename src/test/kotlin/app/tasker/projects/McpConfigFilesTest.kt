@@ -40,21 +40,21 @@ class McpConfigFilesTest {
         assertEquals(mapOf("type" to "http", "url" to "https://docs.example.com/mcp", "headers" to mapOf("X-Key" to "k")), s["docs"])
     }
 
-    @Test fun `Tasker's own server is added only when the project shares it`() {
+    @Test fun `Aerie's own server is added only when the project shares it`() {
         files.write(project.copy(shareTasker = true), tasker)
-        val entry = servers()["tasker"] as Map<*, *>
+        val entry = servers()["aerie"] as Map<*, *>
         assertEquals("http://127.0.0.1:7357/mcp", entry["url"])
         assertEquals(mapOf("Authorization" to "Bearer secret"), entry["headers"])
         files.write(project.copy(shareTasker = true), null)
-        assertFalse("tasker" in servers().keys)
+        assertFalse("aerie" in servers().keys)
     }
 
-    @Test fun `the master always gets Tasker's own server, in place of a project server with its name`() {
-        files.write(project.copy(mcpServers = project.mcpServers + McpServer.Http("tasker", "https://other.example.com/mcp")), tasker)
+    @Test fun `the master always gets Aerie's own server, in place of a project server with its name`() {
+        files.write(project.copy(mcpServers = project.mcpServers + McpServer.Http("aerie", "https://other.example.com/mcp")), tasker)
         val master = (MiniJson.parse(File(files.masterPathOf(id)).readText()) as Map<*, *>)["mcpServers"] as Map<*, *>
-        assertEquals(listOf("tasker", "files", "docs"), master.keys.toList())
-        assertEquals("http://127.0.0.1:7357/mcp", (master["tasker"] as Map<*, *>)["url"])
-        assertEquals("https://other.example.com/mcp", (servers()["tasker"] as Map<*, *>)["url"], "the agents keep the project's own")
+        assertEquals(listOf("aerie", "files", "docs"), master.keys.toList())
+        assertEquals("http://127.0.0.1:7357/mcp", (master["aerie"] as Map<*, *>)["url"])
+        assertEquals("https://other.example.com/mcp", (servers()["aerie"] as Map<*, *>)["url"], "the agents keep the project's own")
         files.delete(id)
         assertFalse(File(files.masterPathOf(id)).exists())
     }
