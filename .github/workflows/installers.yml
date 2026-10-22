@@ -1,0 +1,52 @@
+# Builds Aerie's installers: the Windows MSI and the macOS DMGs (a DMG can only be built on a Mac).
+# Run it from the Actions tab ("Run workflow") or push a tag like v1.0.0; the installers are attached to the run.
+name: Installers
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            task: packageMsi
+            folder: msi
+            name: Aerie-windows-x64
+          - os: macos-15
+            task: packageDmg
+            folder: dmg
+            name: Aerie-macos-apple-silicon
+          - os: macos-15-intel
+            task: packageDmg
+            folder: dmg
+            name: Aerie-macos-intel
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Starts Gradle; the build itself runs on JetBrains Runtime 21, which the Gradle toolchain downloads.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test
+        run: ./gradlew test --console=plain
+        shell: bash
+
+      - name: Build the installer
+        run: ./gradlew ${{ matrix.task }} --console=plain
+        shell: bash
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: build/compose/binaries/main/${{ matrix.folder }}/*
+          if-no-files-found: error
