@@ -1,0 +1,195 @@
+package app.aerie.canvas.domain
+
+import app.aerie.shared.kernel.NoteId
+import app.aerie.shared.kernel.NoteItemId
+import app.aerie.shared.kernel.TerminalId
+import app.aerie.shared.kernel.WorldRect
+import app.aerie.shared.kernel.WorldSize
+
+/** One part of a note: free text or a checklist item. */
+sealed interface NoteBlock {
+    val id: NoteItemId
+    val text: String
+}
+
+/** Free text (any number of lines) between checklist items. */
+data class NoteText(override val id: NoteItemId, override val text: String = "") : NoteBlock
+
+/**
+ * One line of a note's checklist. A linked item ([workspace] set) only shows that workspace's live status;
+ * it never ticks itself. Its text may be empty while the user is typing it.
+ */
+data class ChecklistItem(
+    override val id: NoteItemId,
+    override val text: String,
+    val done: Boolean = false,
+    val workspace: TerminalId? = null,
+) : NoteBlock
+
+/** Where the text cursor belongs after a change: in [block], [offset] characters in. */
+data class NoteCursor(val block: NoteItemId, val offset: Int)
+
+/**
+ * A sticky note lying freely on the canvas (not inside a board): free text with checklist items anywhere in it.
+ * The blocks always end with a text block (so there is room to write below the last item), and two text blocks are
+ * never next to each other (they are merged).
+ */
+data class Note(
+    val id: NoteId,
+    val bounds: WorldRect,
+    val blocks: List<NoteBlock> = listOf(NoteText(NoteItemId("${id.value}_text"))),
+) {
+    val items: List<ChecklistItem> get() = blocks.filterIsInstance<ChecklistItem>()
+
+    val isEmpty: Boolean get() = blocks.all { it is NoteText && it.text.isBlank() }
+
+    /** The whole note as text: text blocks as they are, items as `- [ ] text` or `- [x] text` lines. */
+    val content: String
+        get() = blocks.joinToString("\n") { b ->
+            when (b) {
+                is NoteText -> b.text
+                is ChecklistItem -> (if (b.done) "- [x] " else "- [ ] ") + b.text
+            }
+        }.trimEnd()
+
+    fun item(id: NoteItemId): ChecklistItem? = items.firstOrNull { it.id == id }
+
+    fun block(id: NoteItemId): NoteBlock? = blocks.firstOrNull { it.id == id }
+
+    /**
+     * Replaces everything with [content] (as [Note.content] writes it). Items whose text is still there keep their id
+     * and workspace link.
+     */
+    fun withContent(content: String, newId: () -> NoteItemId = NoteItemId::new): Note {
+        val unusedItems = items.toMutableList()
+        val unusedTexts = blocks.filterIsInstance<NoteText>().map { it.id }.toMutableList()
+        val parsed = mutableListOf<NoteBlock>()
+        val text = StringBuilder()
+        var inText = false
+        fun flushText() {
+            if (inText) parsed += NoteText(unusedTexts.removeFirstOrNull() ?: newId(), text.toString().take(MAX_TEXT))
+            text.clear()
+            inText = false
+        }
+        for (line in content.trimEnd().lines()) {
+            val match = ITEM_LINE.matchEntire(line)
+            if (match == null) {
+                if (inText) text.append('\n')
+                text.append(line)
+                inText = true
+                continue
+            }
+            flushText()
+            val itemText = cleanItemText(match.groupValues[2])
+            val done = match.groupValues[1].isNotBlank()
+            val old = unusedItems.firstOrNull { it.text == itemText }?.also { unusedItems.remove(it) }
+            parsed += old?.copy(done = done) ?: ChecklistItem(newId(), itemText, done)
+        }
+        flushText()
+        return copy(blocks = parsed).normalized(newId)
+    }
+
+    /** Changes a block's text; an item's text is kept to one line. */
+    fun editBlock(blockId: NoteItemId, text: String): Note = mapBlock(blockId) {
+        when (it) {
+            is NoteText -> it.copy(text = text.take(MAX_TEXT))
+            is ChecklistItem -> it.copy(text = cleanItemText(text))
+        }
+    }
+
+    /**
+     * Turns line [line] of text block [blockId] (whose current text is [text]) into checklist item [itemId], splitting
+     * the text around it. A leading bullet ("• ", "- ") is dropped.
+     */
+    fun lineToItem(blockId: NoteItemId, text: String, line: Int, itemId: NoteItemId, newId: () -> NoteItemId = NoteItemId::new): Note {
+        val index = blocks.indexOfFirst { it.id == blockId && it is NoteText }
+        if (index < 0) return this
+        val lines = text.take(MAX_TEXT).split('\n')
+        val at = line.coerceIn(0, lines.lastIndex)
+        val replacement = buildList {
+            if (at > 0) add(NoteText(blockId, lines.subList(0, at).joinToString("\n")))
+            add(ChecklistItem(itemId, cleanItemText(lines[at].removePrefix("• ").removePrefix("- "))))
+            if (at < lines.lastIndex) add(NoteText(newId(), lines.subList(at + 1, lines.size).joinToString("\n")))
+        }
+        return copy(blocks = blocks.subList(0, index) + replacement + blocks.subList(index + 1, blocks.size)).normalized(newId)
+    }
+
+    /** Turns a checklist item back into a line of text, merged with the text around it. Its tick and link are dropped. */
+    fun itemToText(itemId: NoteItemId, newId: () -> NoteItemId = NoteItemId::new): Note {
+        val item = item(itemId) ?: return this
+        return copy(blocks = blocks.map { if (it == item) NoteText(item.id, item.text) else it }).normalized(newId)
+    }
+
+    /** Where the cursor goes when [itemId] becomes text: the start of that line in the merged text block. */
+    fun cursorForItemAsText(itemId: NoteItemId): NoteCursor? {
+        val index = blocks.indexOfFirst { it.id == itemId }
+        if (index < 0) return null
+        val before = blocks.getOrNull(index - 1) as? NoteText ?: return NoteCursor(itemId, 0)
+        return NoteCursor(before.id, before.text.length + 1)
+    }
+
+    /** Where the cursor goes when [blockId] is removed: the end of the block before it, else the start of the one after. */
+    fun cursorBefore(blockId: NoteItemId): NoteCursor? {
+        val index = blocks.indexOfFirst { it.id == blockId }
+        if (index < 0) return null
+        blocks.getOrNull(index - 1)?.let { return NoteCursor(it.id, it.text.length) }
+        return blocks.getOrNull(index + 1)?.let { NoteCursor(it.id, 0) }
+    }
+
+    /** Adds item [itemId] before the [index]th item, or at the end of the note when [index] is null or past the last item. */
+    fun addItem(itemId: NoteItemId, text: String, index: Int? = null, newId: () -> NoteItemId = NoteItemId::new): Note {
+        val item = ChecklistItem(itemId, cleanItemText(text))
+        val before = index?.let { items.getOrNull(it.coerceAtLeast(0)) }
+        val at = when {
+            before != null -> blocks.indexOf(before)
+            (blocks.last() as? NoteText)?.text?.isEmpty() == true -> blocks.lastIndex
+            else -> blocks.size
+        }
+        return copy(blocks = blocks.toMutableList().apply { add(at, item) }).normalized(newId)
+    }
+
+    /** Adds an empty item right after block [after] (Enter at the end of an item). */
+    fun insertItemAfter(after: NoteItemId, itemId: NoteItemId, newId: () -> NoteItemId = NoteItemId::new): Note {
+        val index = blocks.indexOfFirst { it.id == after }
+        if (index < 0) return this
+        return copy(blocks = blocks.toMutableList().apply { add(index + 1, ChecklistItem(itemId, "")) }).normalized(newId)
+    }
+
+    fun removeBlock(blockId: NoteItemId, newId: () -> NoteItemId = NoteItemId::new): Note {
+        if (block(blockId) == null) return this
+        return copy(blocks = blocks.filter { it.id != blockId }).normalized(newId)
+    }
+
+    fun mapItem(itemId: NoteItemId, transform: (ChecklistItem) -> ChecklistItem): Note =
+        copy(blocks = blocks.map { if (it is ChecklistItem && it.id == itemId) transform(it) else it })
+
+    private fun mapBlock(blockId: NoteItemId, transform: (NoteBlock) -> NoteBlock): Note =
+        copy(blocks = blocks.map { if (it.id == blockId) transform(it) else it })
+
+    /** Merges neighbouring text blocks and makes sure the note ends with a text block. */
+    private fun normalized(newId: () -> NoteItemId): Note {
+        val merged = mutableListOf<NoteBlock>()
+        for (block in blocks) {
+            val last = merged.lastOrNull()
+            if (block is NoteText && last is NoteText) {
+                merged[merged.lastIndex] = last.copy(text = (last.text + "\n" + block.text).take(MAX_TEXT))
+            } else {
+                merged += block
+            }
+        }
+        if (merged.lastOrNull() !is NoteText) merged += NoteText(newId())
+        return copy(blocks = merged)
+    }
+
+    companion object {
+        val DEFAULT_SIZE = WorldSize(280f, 220f)
+        val MIN_SIZE = WorldSize(160f, 100f)
+        const val MAX_TEXT = 10_000
+        const val MAX_ITEM_TEXT = 500
+        private val ITEM_LINE = Regex("""^\s*[-*] \[([ xX])] ?(.*)$""")
+        private val LINE_BREAKS = Regex("\\s*[\\r\\n]+\\s*")
+
+        /** Items are one line each. */
+        fun cleanItemText(text: String) = text.replace(LINE_BREAKS, " ").trim().take(MAX_ITEM_TEXT)
+    }
+}

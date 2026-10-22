@@ -1,0 +1,99 @@
+package app.aerie.ui.terminal
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.aerie.canvas.domain.Workspace
+import app.aerie.monitoring.domain.StatusInfo
+import app.aerie.sessions.application.SessionHandle
+import app.aerie.sessions.domain.MouseInput
+import app.aerie.sessions.domain.TerminalSize
+import app.aerie.ui.canvas.Chip
+import app.aerie.ui.canvas.PillButton
+import app.aerie.ui.canvas.StatusDot
+import app.aerie.ui.canvas.rememberView
+import app.aerie.ui.common.AerieColors
+import app.aerie.ui.settings.LocalTerminalFont
+import app.aerie.ui.common.swallowPointer
+import app.aerie.ui.common.primaryModifierLabel
+import java.awt.event.KeyEvent
+
+/**
+ * The maximised terminal. All keystrokes go straight to the session (copy aside) (captured at the AWT level so
+ * TUIs like Claude Code and vim get every key, Esc included). [primaryModifierLabel]Enter returns to the canvas.
+ */
+@Composable
+fun FocusedTerminal(
+    workspace: Workspace,
+    handle: SessionHandle?,
+    status: StatusInfo?,
+    onSend: (String) -> Unit,
+    onPaste: (String) -> Unit,
+    onResize: (TerminalSize) -> Unit,
+    /** Scrolls the history by this many lines (up positive). */
+    onScroll: (Int) -> Unit,
+    onLive: () -> Unit,
+    /** Clicks, drags and the wheel for a program that asked for the mouse. */
+    onMouse: (MouseInput) -> Unit,
+    /** Opens the terminal in its own window (and leaves this view). */
+    onPopOut: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val view by rememberView(handle)
+    val selection = remember(workspace.id) { TerminalSelection() }
+    CaptureTerminalKeys(workspace.id, onSend, onPaste) { e ->
+        when {
+            isCopy(e, selection.range != null) -> { selection.copy(handle); true }
+            pageScroll(e, view) != null -> { onScroll(pageScroll(e, view)!!); true }
+            isPrimary(e, KeyEvent.VK_ENTER) -> { onClose(); true }
+            else -> { if (!isModifierKey(e)) selection.clear(); false }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().swallowPointer().background(AerieColors.canvas.copy(alpha = 0.94f)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatusDot(status?.status, 12.dp)
+            BasicText(workspace.title, style = TextStyle(color = AerieColors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold))
+            status?.let { Chip(it.status.label, AerieColors.of(it.status)) }
+            BasicText(
+                workspace.config.command.ifBlank { "shell" } + " · " + workspace.config.workingDirectory,
+                style = TextStyle(color = AerieColors.textMuted, fontSize = 12.sp),
+            )
+            Spacer(Modifier.weight(1f))
+            BasicText("${primaryModifierLabel}Enter to go back", style = TextStyle(color = AerieColors.textMuted, fontSize = 12.sp))
+            PillButton("Open in new window", onPopOut)
+            PillButton("Back to board", onClose)
+        }
+        BoxWithConstraints(
+            Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(AerieColors.terminalBackground).padding(10.dp),
+        ) {
+            val fontSize = LocalTerminalFont.current.size
+            val cell = rememberCellSize(fontSize)
+            val columns = (constraints.maxWidth / cell.width).toInt().coerceAtLeast(20)
+            val rows = (constraints.maxHeight / cell.height).toInt().coerceAtLeast(5)
+            LaunchedEffect(workspace.id, columns, rows) { onResize(TerminalSize(columns, rows)) }
+            InteractiveTerminal(view, handle, selection, fontSize, showCursor = true, onScroll, onLive, onPaste, Modifier.fillMaxSize(), onMouse = onMouse)
+        }
+    }
+}
+

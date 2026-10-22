@@ -1,0 +1,473 @@
+package app.aerie.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import app.aerie.app.AerieServices
+import app.aerie.workspaces.application.CloseWorkspace
+import app.aerie.workspaces.application.CreateWorkspace
+import app.aerie.workspaces.application.DeleteBoard
+import app.aerie.master.domain.MasterTerminal
+import app.aerie.monitoring.domain.SessionStatus
+import app.aerie.projects.application.AddProject
+import app.aerie.projects.application.UpdateProjectSettings
+import app.aerie.canvas.domain.Board
+import app.aerie.canvas.domain.Canvas
+import app.aerie.shared.kernel.BoardId
+import app.aerie.shared.kernel.NoteId
+import app.aerie.shared.kernel.NoteItemId
+import app.aerie.shared.kernel.PresetId
+import app.aerie.shared.kernel.WorldRect
+import app.aerie.shared.kernel.ProjectId
+import app.aerie.shared.kernel.TerminalId
+import app.aerie.ui.agents.PresetsDialog
+import app.aerie.ui.canvas.CanvasScreen
+import app.aerie.ui.canvas.CloseWorkspaceDialog
+import app.aerie.ui.canvas.DeleteBoardDialog
+import app.aerie.ui.canvas.ContextMenu
+import app.aerie.ui.canvas.MenuEntry
+import app.aerie.ui.canvas.NewWorkspaceDialog
+import app.aerie.ui.canvas.ShowBoard
+import app.aerie.ui.common.AerieColors
+import app.aerie.ui.common.isMac
+import app.aerie.ui.common.primaryModifierLabel
+import app.aerie.ui.common.pickFolder
+import app.aerie.ui.master.MASTER_DEFAULT_WIDTH
+import app.aerie.ui.master.MASTER_MIN_WIDTH
+import app.aerie.ui.master.MasterPanel
+import app.aerie.ui.sidebar.McpServersDialog
+import app.aerie.ui.sidebar.ProjectSettingsDialog
+import app.aerie.ui.sidebar.Sidebar
+import app.aerie.ui.terminal.FocusedTerminal
+import app.aerie.ui.help.ShortcutsDialog
+import app.aerie.ui.settings.SettingsDialog
+import app.aerie.ui.windows.LocalAerieWindows
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** Root of the UI: the sidebar and the canvas, plus menus, the maximised terminal and the new-terminal dialog on top. */
+@Composable
+fun AerieApp(services: AerieServices, windowId: Int, onQuit: () -> Unit) {
+    val projects by services.projects.projects.collectAsState()
+    val canvasWindows by services.canvasWindows.open.collectAsState()
+    // This window's project; the active one is the project of the window the user last worked in.
+    val shown = canvasWindows.find { it.id == windowId }?.project?.let { projects.find(it) } ?: projects.active
+    val shownId = shown.id
+    val canvasStore = remember(shownId) { services.projects.canvasOf(shownId) ?: services.projects.active }
+    val canvas by key(shownId) { canvasStore.canvas.collectAsState() }
+    val statuses by services.monitor.statuses.collectAsState()
+    val handles by services.sessions.handles.collectAsState()
+    val presets by services.presets.library.collectAsState()
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(1000)
+            value = System.currentTimeMillis()
+        }
+    }
+    var focused by remember { mutableStateOf<TerminalId?>(null) }
+    var addingTo by remember { mutableStateOf<AddingWorkspace?>(null) }
+    var managingPresets by remember { mutableStateOf(false) }
+    var showingSettings by remember { mutableStateOf(false) }
+    var showingShortcuts by remember { mutableStateOf(false) }
+    val appSettings by services.settings.settings.collectAsState()
+    var closing by remember { mutableStateOf<TerminalId?>(null) }
+    var deletingBoard by remember { mutableStateOf<BoardId?>(null) }
+    var settingsFor by remember { mutableStateOf<ProjectId?>(null) }
+    var mcpServersFor by remember { mutableStateOf<ProjectId?>(null) }
+    var sidebarCollapsed by remember { mutableStateOf(false) }
+    var showBoard by remember { mutableStateOf<ShowBoard?>(null) }
+    var projectMenu by remember { mutableStateOf<Offset?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    // The master terminal: shown per project, one width for all; it has the keyboard after a click into it.
+    var masterShown by remember { mutableStateOf(emptySet<ProjectId>()) }
+    var masterKeys by remember { mutableStateOf(false) }
+    var masterWidth by remember { mutableStateOf(MASTER_DEFAULT_WIDTH) }
+    val masterId = MasterTerminal.idOf(shownId)
+    val windows = LocalAerieWindows.current
+    val ownWindows by windows.open.collectAsState()
+    // In its own window the master leaves the panel; closing that window brings it back there.
+    val masterInWindow = ownWindows.any { it.terminal == masterId }
+    val showMaster = shownId in masterShown && !masterInWindow
+    val scope = rememberCoroutineScope()
+
+    val addProject: () -> Unit = {
+        pickFolder("Add project: choose a folder in a git repository")?.let { folder ->
+            notice = "Adding project…"
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { services.addProject(folder) }
+                notice = if (result == AddProject.Result.NotARepository) "“${File(folder).name}” is not inside a git repository." else null
+            }
+        }
+    }
+
+    // Projects not on screen keep running; the menu tells how many of their terminals wait for the user.
+    fun waitingIn(id: ProjectId): Int =
+        services.projects.canvasOf(id)?.canvas?.value?.allWorkspaces?.count { statuses[it.id]?.status == SessionStatus.NeedsInput } ?: 0
+
+    val toggleMaster: () -> Unit = {
+        val project = shownId
+        if (masterInWindow) {
+            windows.bringToFront(masterId)
+        } else if (project in masterShown) {
+            masterShown -= project
+            masterKeys = false
+        } else {
+            scope.launch(Dispatchers.IO) { services.startMaster(project) }
+            masterShown += project
+            masterKeys = true
+        }
+    }
+
+    val open: (TerminalId) -> Unit = {
+        if (windows.isPoppedOut(it)) {
+            windows.bringToFront(it)
+        } else {
+            focused = it
+            masterKeys = false
+        }
+    }
+    val close: () -> Unit = {
+        focused = null
+        services.focusSession.unfocus()
+    }
+    val popOut: (TerminalId) -> Unit = {
+        if (focused == it) close()
+        windows.popOut(it)
+    }
+
+    MaterialTheme(
+        colorScheme = if (AerieColors.palette.dark) darkColorScheme(primary = AerieColors.accent) else lightColorScheme(primary = AerieColors.accent),
+    ) {
+        Box(
+            Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+                val primary = if (isMac) e.isMetaPressed else e.isCtrlPressed
+                when {
+                    focused != null || e.type != KeyEventType.KeyDown -> false
+                    primary && e.key == Key.J -> {
+                        canvas.allWorkspaces.firstOrNull { statuses[it.id]?.status == SessionStatus.NeedsInput }?.let { open(it.id) }
+                        true
+                    }
+                    primary && e.isShiftPressed && e.key == Key.M -> { toggleMaster(); true }
+                    primary && e.isShiftPressed && e.key == Key.N -> { services.openCanvasWindow(shownId); true }
+                    primary && e.key == Key.Comma -> { showingSettings = true; true }
+                    e.key == Key.F1 || primary && e.key == Key.Slash -> { showingShortcuts = true; true }
+                    // Cmd+Q only on macOS, where it is the rule; elsewhere quitting stops every agent, too easy by accident.
+                    isMac && primary && e.key == Key.Q -> { onQuit(); true }
+                    else -> false
+                }
+            }.pointerInput(Unit) {
+                // Any press gives the keyboard back; a press into the master terminal takes it again (Main pass, later).
+                awaitPointerEventScope {
+                    while (true) {
+                        if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) masterKeys = false
+                    }
+                }
+            },
+        ) {
+            Row(Modifier.fillMaxSize()) {
+                Sidebar(
+                    project = shown,
+                    canvas = canvas,
+                    statuses = statuses,
+                    collapsed = sidebarCollapsed,
+                    notice = notice,
+                    onToggle = { sidebarCollapsed = !sidebarCollapsed },
+                    onOpenProjectMenu = { projectMenu = it },
+                    onOpenSettings = { settingsFor = shownId },
+                    onShowBoard = { showBoard = ShowBoard(it) },
+                    onNewBoard = { showBoard = ShowBoard(services.createBoard.atFreeSpot(project = shownId), rename = true) },
+                )
+                Box(Modifier.width(1.dp).fillMaxHeight().background(AerieColors.boardBorder))
+                // Keyed by project so the screen (viewport, menus, drags) starts fresh on a switch.
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    key(shownId) {
+                        CanvasScreen(
+                            services = services,
+                            canvas = canvas,
+                            project = shownId,
+                            statuses = statuses,
+                            handles = handles,
+                            now = now,
+                            defaultAgent = presets.resolve(shown.defaultPresetId).name,
+                            onOpenTerminal = open,
+                            onPopOutTerminal = popOut,
+                            onAddWorkspace = { board, preset -> addingTo = AddingWorkspace(board, preset) },
+                            onManagePresets = { managingPresets = true },
+                            onCloseWorkspace = { closing = it },
+                            onDeleteBoard = { id ->
+                                if (canvas.board(id)?.workspaces?.isEmpty() == true) services.deleteBoard(id, shownId) else deletingBoard = id
+                            },
+                            onStartNoteItem = { noteId, item ->
+                                val note = canvas.note(noteId)
+                                val board = note?.let { nearestBoard(canvas, it.bounds) }
+                                if (board == null) {
+                                    notice = "Create a board first: workspaces live in boards."
+                                } else {
+                                    addingTo = AddingWorkspace(board.id, null, item.text, NoteItemRef(noteId, item.id))
+                                }
+                            },
+                            showBoard = showBoard,
+                            onBoardShown = { showBoard = null },
+                            masterShown = showMaster,
+                            masterStatus = statuses[masterId]?.status,
+                            onToggleMaster = toggleMaster,
+                            hasRepository = shown.repoPath != null,
+                            onAddProject = addProject,
+                            onShowShortcuts = { showingShortcuts = true },
+                        )
+                    }
+                }
+                if (showMaster) {
+                    key(shownId) {
+                        MasterPanel(
+                            projectName = shown.name,
+                            presetName = MasterTerminal.presetFor(shown, presets).name,
+                            handle = handles[masterId],
+                            status = statuses[masterId],
+                            width = masterWidth,
+                            hasKeyboard = masterKeys && focused == null,
+                            onTakeKeyboard = { masterKeys = true },
+                            onSend = { services.sendInput(masterId, it) },
+                            onPaste = { services.sendInput.paste(masterId, it) },
+                            onResize = { services.focusSession.dock(masterId, it) },
+                            onScroll = { services.scrollSession.by(masterId, it) },
+                            onLive = { services.scrollSession.toLive(masterId) },
+                            onMouse = { services.sendMouse(masterId, it) },
+                            onWidthChange = { masterWidth = it.coerceIn(MASTER_MIN_WIDTH, MASTER_MAX_WIDTH) },
+                            onRestart = {
+                                val project = shownId
+                                scope.launch(Dispatchers.IO) { services.startMaster(project, restart = true) }
+                            },
+                            onHide = toggleMaster,
+                            onPopOut = {
+                                masterKeys = false
+                                windows.popOut(masterId)
+                            },
+                            onUndock = { services.focusSession.undock(masterId) },
+                        )
+                    }
+                }
+            }
+
+            projectMenu?.let { at ->
+                val entries = projects.projects.map { p ->
+                    val waiting = waitingIn(p.id)
+                    val label = (if (p.id == shownId) "✓  " else "     ") + p.name + (if (waiting > 0) "  ·  $waiting need input" else "")
+                    MenuEntry.Item(label) {
+                        notice = null
+                        showBoard = null
+                        services.canvasWindows.focus(windowId)
+                        services.switchProject(p.id)
+                    }
+                } + MenuEntry.Divider + MenuEntry.Item("Open “${shown.name}” in a new window   ${primaryModifierLabel}Shift+N") { services.openCanvasWindow(shownId) } +
+                    MenuEntry.Divider + MenuEntry.Item("Add project…", onClick = addProject) +
+                    MenuEntry.Item("Settings for “${shown.name}”…") { settingsFor = shownId } +
+                    MenuEntry.Item("MCP servers for “${shown.name}”…") { mcpServersFor = shownId } +
+                    MenuEntry.Item("Agent presets…") { managingPresets = true } +
+                    MenuEntry.Item("Settings…   ${primaryModifierLabel},") { showingSettings = true } +
+                    MenuEntry.Item("Keyboard shortcuts   F1") { showingShortcuts = true } +
+                    MenuEntry.Divider + MenuEntry.Item(if (isMac) "Quit Aerie   ⌘Q" else "Quit Aerie", onClick = onQuit)
+                ContextMenu(at, entries) { projectMenu = null }
+            }
+
+            addingTo?.let { adding -> canvas.board(adding.board)?.let { it to adding } }?.let { (board, adding) ->
+                NewWorkspaceDialog(
+                    board = board,
+                    project = shown,
+                    presets = presets,
+                    preset = presets.resolve(adding.preset ?: shown.defaultPresetId),
+                    loadBranches = { services.listBranches(shownId) },
+                    task = adding.task,
+                    boards = if (adding.item != null) canvas.boards else listOf(board),
+                    onCreate = { input ->
+                        addingTo = null
+                        val project = shownId
+                        scope.launch {
+                            notice = when (val result = withContext(Dispatchers.IO) { services.createWorkspace(input.copy(project = project)) }) {
+                                is CreateWorkspace.Result.Created -> {
+                                    // Started from a checklist item: the item now shows the workspace's status.
+                                    adding.item?.let { services.linkNoteItem.link(it.note, it.item, result.id, project) }
+                                    null
+                                }
+                                CreateWorkspace.Result.ProjectNotFound -> "That project no longer exists."
+                                CreateWorkspace.Result.BoardNotFound -> "That board no longer exists."
+                                CreateWorkspace.Result.NoBaseBranch -> "The repository has no branch to start from yet. Make a first commit."
+                                is CreateWorkspace.Result.Failed -> "Could not create the workspace: ${result.reason}"
+                            }
+                        }
+                    },
+                    onCancel = { addingTo = null },
+                )
+            }
+
+            if (showingSettings) {
+                SettingsDialog(appSettings, onChange = { services.updateSettings(it) }, onClose = { showingSettings = false })
+            }
+
+            if (showingShortcuts) ShortcutsDialog { showingShortcuts = false }
+
+            if (managingPresets) {
+                PresetsDialog(
+                    library = presets,
+                    onSave = { draft ->
+                        val id = draft.id
+                        if (id == null) services.createPreset(draft.name, draft.command, draft.environment, draft.taskInput, draft.mcpInput).id
+                        else id.also { services.updatePreset(it, draft.name, draft.command, draft.environment, draft.taskInput, draft.mcpInput) }
+                    },
+                    onDelete = { services.deletePreset(it) },
+                    onClose = { managingPresets = false },
+                )
+            }
+
+            settingsFor?.let { projects.find(it) }?.let { project ->
+                ProjectSettingsDialog(
+                    project = project,
+                    presets = presets,
+                    canRemove = projects.canRemove(project.id),
+                    loadBranches = { services.listBranches(project.id) },
+                    onSave = { name, baseBranch, defaultPreset, masterPreset, copies ->
+                        val result = services.updateProjectSettings(
+                            project.id, name, baseBranch, defaultPreset.id, masterPreset = masterPreset.id,
+                            copyIntoWorktrees = copies.takeIf { project.repoPath != null },
+                        )
+                        if (result is UpdateProjectSettings.Result.Refused) {
+                            result.reason
+                        } else {
+                            settingsFor = null
+                            null
+                        }
+                    },
+                    onRemove = {
+                        settingsFor = null
+                        masterShown -= project.id
+                        close()
+                        showBoard = null
+                        services.removeProject(project.id)
+                    },
+                    onOpenMcpServers = { settingsFor = null; mcpServersFor = project.id },
+                    onCancel = { settingsFor = null },
+                )
+            }
+
+            mcpServersFor?.let { projects.find(it) }?.let { project ->
+                McpServersDialog(
+                    project = project,
+                    onSave = { server, replacing ->
+                        if (replacing == null) services.addMcpServer(project.id, server) else services.updateMcpServer(project.id, replacing, server)
+                    },
+                    onRemove = { services.removeMcpServer(project.id, it) },
+                    onShareAerie = { services.updateProjectSettings(project.id, shareAerie = it) },
+                    onClose = { mcpServersFor = null },
+                )
+            }
+
+            closing?.let { canvas.findWorkspace(it) }?.let { (_, workspace) ->
+                CloseWorkspaceDialog(
+                    workspace = workspace,
+                    loadWorkAtRisk = { services.closeWorkspace.workAtRisk(workspace.id) },
+                    onDelete = {
+                        closing = null
+                        if (focused == workspace.id) close()
+                        scope.launch {
+                            notice = when (val result = withContext(Dispatchers.IO) { services.closeWorkspace(workspace.id) }) {
+                                is CloseWorkspace.Result.Closed -> result.warning
+                                CloseWorkspace.Result.NotFound -> null
+                                is CloseWorkspace.Result.Failed -> "Could not close “${workspace.title}”: ${result.reason}"
+                            }
+                        }
+                    },
+                    onCancel = { closing = null },
+                )
+            }
+
+            deletingBoard?.let { canvas.board(it) }?.let { board ->
+                DeleteBoardDialog(
+                    board = board,
+                    loadWorkAtRisk = { services.deleteBoard.workAtRisk(board.id, shownId) },
+                    onDelete = {
+                        deletingBoard = null
+                        if (board.workspaces.any { it.id == focused }) close()
+                        val project = shownId
+                        scope.launch {
+                            notice = when (val result = withContext(Dispatchers.IO) { services.deleteBoard(board.id, project) }) {
+                                is DeleteBoard.Result.Deleted -> result.warnings.joinToString("\n").ifEmpty { null }
+                                DeleteBoard.Result.NotFound -> null
+                                is DeleteBoard.Result.Failed ->
+                                    "Could not close “${result.workspace}”: ${result.reason}. The board was kept with its remaining workspaces."
+                            }
+                        }
+                    },
+                    onCancel = { deletingBoard = null },
+                )
+            }
+
+            focused?.let { canvas.findWorkspace(it) }?.let { (_, workspace) ->
+                FocusedTerminal(
+                    workspace = workspace,
+                    handle = handles[workspace.id],
+                    status = statuses[workspace.id],
+                    onSend = { services.sendInput(workspace.id, it) },
+                    onPaste = { services.sendInput.paste(workspace.id, it) },
+                    onResize = { services.focusSession.focus(workspace.id, it) },
+                    onScroll = { services.scrollSession.by(workspace.id, it) },
+                    onLive = { services.scrollSession.toLive(workspace.id) },
+                    onMouse = { services.sendMouse(workspace.id, it) },
+                    onPopOut = { popOut(workspace.id) },
+                    onClose = close,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The New workspace dialog is open for [board], with [preset] picked (null: the project's default) and [task] filled
+ * in. When it was opened from a checklist [item], that item gets linked to the new workspace.
+ */
+private data class AddingWorkspace(val board: BoardId, val preset: PresetId?, val task: String = "", val item: NoteItemRef? = null)
+
+private val MASTER_MAX_WIDTH = 1400.dp
+
+private data class NoteItemRef(val note: NoteId, val item: NoteItemId)
+
+/** The board whose centre is closest to [rect]'s centre; null when there are no boards. */
+private fun nearestBoard(canvas: Canvas, rect: WorldRect): Board? {
+    fun dist(b: Board): Float {
+        val dx = (b.bounds.x + b.bounds.width / 2) - (rect.x + rect.width / 2)
+        val dy = (b.bounds.y + b.bounds.height / 2) - (rect.y + rect.height / 2)
+        return dx * dx + dy * dy
+    }
+    return canvas.boards.minByOrNull(::dist)
+}

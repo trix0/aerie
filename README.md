@@ -19,7 +19,7 @@ gradlew.bat run        # Windows
 ./gradlew packageDmg   # or packageMsi on Windows (unsigned)
 ```
 
-Or open the folder in IntelliJ IDEA and run `app.tasker.app.MainKt`.
+Or open the folder in IntelliJ IDEA and run `app.aerie.app.MainKt`.
 
 ## Try it
 
@@ -83,7 +83,7 @@ The URL and token are also in `api.json` in the Aerie data folder; every Aerie t
 ## Code layout (DDD, use cases, feature folders)
 
 ```
-src/main/kotlin/app/tasker/
+src/main/kotlin/app/aerie/
   projects/       projects (one repo + one canvas each), MCP servers  domain · application · infrastructure (JSON files)
   canvas/         boards, workspaces, notes, viewport                domain · application (use cases) · infrastructure
   sessions/       PTY processes + screen snapshots                   domain · application · infrastructure (pty4j + JediTerm)
@@ -92,11 +92,11 @@ src/main/kotlin/app/tasker/
   agents/         agent presets                                      domain · application · infrastructure
   master/         the master terminal of each project                domain · application
   monitoring/     status detection                                   domain (pure detector, rules) · application
-  automation/     API for Claude                                     application (TaskerAutomation) · api (MCP over HTTP) · infrastructure
+  automation/     API for Claude                                     application (AerieAutomation) · api (MCP over HTTP) · infrastructure
   notifications/  alerts, badge                                      domain (AlertPolicy) · application (NotifyUser) · infrastructure
   shared/         ids, geometry, event bus, JSON (small shared kernel)
   ui/             Compose: canvas, boards, workspaces, notes, master panel, terminal renderer
-  app/            composition root (TaskerServices) and main()
+  app/            composition root (AerieServices) and main()
 ```
 
 Features talk through domain events (`WorkspaceAdded`, `StatusChanged`, …) published on the `EventBus`;

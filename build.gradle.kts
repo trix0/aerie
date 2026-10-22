@@ -6,7 +6,7 @@ plugins {
     id("org.jetbrains.compose") version "1.8.2"
 }
 
-group = "app.tasker"
+group = "app.aerie"
 version = "1.0.0"
 
 repositories {
@@ -45,7 +45,7 @@ tasks.test {
 
 compose.desktop {
     application {
-        mainClass = "app.tasker.app.MainKt"
+        mainClass = "app.aerie.app.MainKt"
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi)
             packageName = "Aerie"

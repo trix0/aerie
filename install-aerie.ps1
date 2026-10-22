@@ -118,7 +118,7 @@ if (Test-Path (Join-Path $scriptDir "build.gradle.kts")) {
     if (-not $ProjectZip -or -not (Test-Path $ProjectZip)) {
         throw "aerie-prototype.zip not found. Put it next to this script or pass -ProjectZip <path>."
     }
-    $project = Join-Path $InstallDir "tasker"
+    $project = Join-Path $InstallDir "aerie"
     if (Test-Path (Join-Path $project "build.gradle.kts")) {
         Ok "Already unpacked at $project"
     } else {

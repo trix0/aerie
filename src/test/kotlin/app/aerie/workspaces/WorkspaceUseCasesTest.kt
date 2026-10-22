@@ -1,0 +1,444 @@
+package app.aerie.workspaces
+
+import app.aerie.agents.application.PresetRepository
+import app.aerie.agents.application.PresetStore
+import app.aerie.agents.domain.AgentPreset
+import app.aerie.agents.domain.Conversations
+import app.aerie.agents.domain.PresetLibrary
+import app.aerie.agents.domain.ShellSyntax
+import app.aerie.canvas.application.CanvasRepository
+import app.aerie.canvas.application.CreateBoard
+import app.aerie.canvas.domain.Canvas
+import app.aerie.canvas.domain.CanvasEvent
+import app.aerie.canvas.domain.Workspace
+import app.aerie.canvas.domain.WorkspaceSetup
+import app.aerie.git.application.GitException
+import app.aerie.git.application.GitWorktrees
+import app.aerie.git.domain.WorkAtRisk
+import app.aerie.projects.application.AddProject
+import app.aerie.projects.application.ProjectRepository
+import app.aerie.projects.application.ProjectStore
+import app.aerie.projects.application.SwitchProject
+import app.aerie.projects.application.UpdateProjectSettings
+import app.aerie.projects.domain.ProjectList
+import app.aerie.sessions.application.RunningTerminal
+import app.aerie.sessions.application.SessionRegistry
+import app.aerie.sessions.application.StartSession
+import app.aerie.sessions.application.StopSession
+import app.aerie.sessions.application.TerminalListener
+import app.aerie.sessions.application.TerminalRuntime
+import app.aerie.sessions.domain.LaunchSpec
+import app.aerie.sessions.domain.ScreenSnapshot
+import app.aerie.sessions.domain.TerminalSize
+import app.aerie.shared.events.EventBus
+import app.aerie.shared.kernel.BoardId
+import app.aerie.shared.kernel.Clock
+import app.aerie.shared.kernel.DomainEvent
+import app.aerie.shared.kernel.PresetId
+import app.aerie.shared.kernel.ProjectId
+import app.aerie.shared.kernel.TerminalId
+import app.aerie.shared.kernel.WorldPoint
+import app.aerie.workspaces.application.CheckWorkspacesOnLaunch
+import app.aerie.workspaces.application.CloseWorkspace
+import app.aerie.workspaces.application.CreateWorkspace
+import app.aerie.workspaces.application.DeleteBoard
+import app.aerie.workspaces.application.ListBranches
+import app.aerie.workspaces.application.ListLeftovers
+import app.aerie.workspaces.application.RemoveLeftover
+import app.aerie.git.domain.Leftover
+import app.aerie.workspaces.application.RetryWorkspaceSetup
+import app.aerie.workspaces.application.WorktreeSetup
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class WorkspaceUseCasesTest {
+    private class MemoryRepository : ProjectRepository {
+        var saved: ProjectList? = null
+        val canvases = HashMap<ProjectId, Canvas>()
+        override fun load() = saved
+        override fun save(projects: ProjectList) { saved = projects }
+        override fun canvasOf(id: ProjectId) = object : CanvasRepository {
+            override fun load() = canvases[id]
+            override fun save(canvas: Canvas) { canvases[id] = canvas }
+        }
+    }
+
+    /** A repository at [repo] whose main branch is "trunk". Worktrees are plain folders on disk. */
+    private class FakeGit(val repo: File) : GitWorktrees {
+        val branches = mutableSetOf("trunk")
+        val worktrees = mutableSetOf<String>()
+        var risk = WorkAtRisk()
+        var failAdd: String? = null
+        var failRemove: String? = null
+        var failDeleteBranch: String? = null
+        val calls = mutableListOf<String>()
+
+        override fun repoRoot(path: String): String? {
+            val p = File(path).canonicalPath
+            return when {
+                p in worktrees -> p
+                p.startsWith(repo.canonicalPath) -> repo.canonicalPath
+                else -> null
+            }
+        }
+        override fun defaultBranch(repo: String) = "trunk"
+        override fun localBranches(repo: String) = branches.toList()
+        override fun addWorktree(repo: String, worktreePath: String, branch: String, base: String) {
+            calls += "add $branch from $base"
+            failAdd?.let { throw GitException(it) }
+            if (branch in branches) throw GitException("a branch named '$branch' already exists")
+            branches += branch
+            create(worktreePath)
+        }
+        override fun checkoutWorktree(repo: String, worktreePath: String, branch: String) {
+            calls += "checkout $branch"
+            create(worktreePath)
+        }
+        override fun workAtRisk(repo: String, worktreePath: String, branch: String) = risk
+        override fun removeWorktree(repo: String, worktreePath: String) {
+            calls += "remove ${File(worktreePath).name}"
+            failRemove?.let { throw GitException(it) }
+            File(worktreePath).deleteRecursively()
+            worktrees -= File(worktreePath).canonicalPath
+        }
+        override fun deleteBranch(repo: String, branch: String) {
+            calls += "delete $branch"
+            failDeleteBranch?.let { throw GitException(it) }
+            branches -= branch
+        }
+
+        private fun create(path: String) {
+            File(path).mkdirs()
+            worktrees += File(path).canonicalPath
+        }
+    }
+
+    private class FakeRuntime : TerminalRuntime {
+        val stopped = mutableListOf<TerminalId>()
+        override fun start(id: TerminalId, spec: LaunchSpec, listener: TerminalListener) = object : RunningTerminal {
+            override fun write(text: String) = Unit
+            override fun resize(size: TerminalSize) = Unit
+            override fun snapshot() = ScreenSnapshot.empty()
+            override fun stop() { stopped += id }
+        }
+    }
+
+    private val root = Files.createTempDirectory("aerie-workspaces").toFile().canonicalFile
+    private val repoDir = File(root, "shop").apply { mkdirs() }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    private val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val events = EventBus()
+    private val published = mutableListOf<DomainEvent>()
+    private val repository = MemoryRepository()
+    private val git = FakeGit(repoDir)
+    private val runtime = FakeRuntime()
+
+    init {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { events.stream.collect { published += it } }
+    }
+
+    private val store = ProjectStore(repository, events, scope)
+    private val sessions = SessionRegistry(runtime, events, Clock.System, sessionScope)
+    private val setup = WorktreeSetup(git, scope, Dispatchers.Unconfined)
+    private val presets = PresetStore(object : PresetRepository {
+        override fun load() = PresetLibrary.builtIn()
+        override fun save(library: PresetLibrary) = Unit
+    })
+    private val create = CreateWorkspace(store, presets, git, setup, ShellSyntax.Posix)
+    private val close = CloseWorkspace(store, git, StopSession(sessions))
+    private val retry = RetryWorkspaceSetup(store, setup)
+    private val deleteBoard = DeleteBoard(store, close)
+
+    private val plainProject = store.projects.value.activeId
+    private val plainBoard = CreateBoard(store)(WorldPoint(0f, 0f), "Scratch")
+    private val shop = (AddProject(store, git)(repoDir.path) as AddProject.Result.Added).id
+    private val board = CreateBoard(store)(WorldPoint(0f, 0f), "Running")
+
+    @AfterTest fun cleanUp() {
+        scope.cancel()
+        sessionScope.cancel()
+        root.deleteRecursively()
+    }
+
+    private fun workspace(id: TerminalId): Workspace = store.findWorkspace(id)!!.second
+
+    private fun created(title: String, input: (CreateWorkspace.Input) -> CreateWorkspace.Input = { it }): TerminalId =
+        assertIs<CreateWorkspace.Result.Created>(create(input(CreateWorkspace.Input(board, title, PresetLibrary.CLAUDE_CODE)))).id
+
+    private val worktrees = File(root, "shop.aerie-worktrees")
+
+    @Test fun `a new workspace gets its own branch and worktree next to the repository`() {
+        val id = created("Refund API")
+
+        val workspace = workspace(id)
+        val code = assertNotNull(workspace.code)
+        assertEquals("aerie/refund-api", code.branch)
+        assertEquals("trunk", code.baseBranch)
+        assertEquals(File(worktrees, "refund-api").path, code.worktreePath)
+        assertEquals(code.worktreePath, workspace.config.workingDirectory)
+        assertEquals(WorkspaceSetup.Ready, workspace.setup)
+        assertTrue(File(code.worktreePath).isDirectory)
+        assertTrue(published.any { it is CanvasEvent.WorkspaceReady && it.workspace.id == id }, "the terminal can start")
+    }
+
+    @Test fun `names already taken by branches, folders or other workspaces get a number`() {
+        git.branches += "aerie/refund-api"
+        File(worktrees, "refund-api-2").mkdirs()
+        val third = created("Refund API")
+        assertEquals("aerie/refund-api-3", workspace(third).code!!.branch)
+        assertEquals("aerie/refund-api-4", workspace(created("refund api")).code!!.branch)
+    }
+
+    @Test fun `the base branch comes from the input, else the project`() {
+        UpdateProjectSettings(store)(shop, baseBranch = "develop")
+        assertEquals("develop", workspace(created("a")).code!!.baseBranch)
+        assertEquals("release", workspace(created("b") { it.copy(baseBranch = "release") }).code!!.baseBranch)
+        assertEquals("aerie/my-name", workspace(created("c") { it.copy(name = "My name") }).code!!.branch)
+    }
+
+    @Test fun `a worktree that cannot be created leaves a failed workspace that can be retried`() {
+        git.failAdd = "fatal: invalid reference: develop"
+        val id = created("Refund API")
+        assertEquals(WorkspaceSetup.Failed("fatal: invalid reference: develop"), workspace(id).setup)
+
+        git.failAdd = null
+        assertTrue(retry(id))
+        assertEquals(WorkspaceSetup.Ready, workspace(id).setup)
+        assertFalse(retry(id), "a ready workspace has nothing to retry")
+    }
+
+    @Test fun `a missing worktree is recreated on its existing branch`() {
+        val id = created("Refund API")
+        val path = workspace(id).code!!.worktreePath
+        File(path).deleteRecursively()
+        CheckWorkspacesOnLaunch(store, setup).invoke {}
+        assertEquals(WorkspaceSetup.Missing, workspace(id).setup)
+
+        assertTrue(retry(id))
+        assertEquals(WorkspaceSetup.Ready, workspace(id).setup)
+        assertEquals("checkout aerie/refund-api", git.calls.last())
+    }
+
+    @Test fun `plain projects create plain workspaces`() {
+        SwitchProject(store)(plainProject)
+        val result = create(CreateWorkspace.Input(plainBoard, "Shell", workingDirectory = "~/notes"))
+        val workspace = workspace(assertIs<CreateWorkspace.Result.Created>(result).id)
+        assertNull(workspace.code)
+        assertEquals("~/notes", workspace.config.workingDirectory)
+        assertTrue(git.calls.isEmpty())
+    }
+
+    @Test fun `a workspace can be created in a project that is not on screen`() {
+        SwitchProject(store)(plainProject)
+        val id = created("Refund API") { it.copy(project = shop) }
+        assertEquals(shop, store.findWorkspace(id)!!.first.id)
+        assertEquals("aerie/refund-api", workspace(id).code!!.branch)
+        assertEquals(plainProject, store.projects.value.activeId, "the screen stays on the plain project")
+    }
+
+    @Test fun `an unknown board is refused`() {
+        assertEquals(CreateWorkspace.Result.BoardNotFound, create(CreateWorkspace.Input(BoardId("a_nope"), "x")))
+    }
+
+    @Test fun `an unknown project is refused`() {
+        assertEquals(CreateWorkspace.Result.ProjectNotFound, create(CreateWorkspace.Input(board, "x", project = ProjectId("p_nope"))))
+    }
+
+    @Test fun `the preset's command runs, with the task on the first start only, and later starts continue the conversation`() {
+        val id = created("Fix login") { it.copy(task = "fix the login, don't break it") }
+        val config = workspace(id).config
+        val conversation = Conversations.idFor(id.value)
+        assertEquals("claude --session-id $conversation -- 'fix the login, don'\\''t break it'", config.firstCommand)
+        assertEquals("claude --resume $conversation || claude --session-id $conversation", config.commandFor(firstStart = false))
+    }
+
+    @Test fun `without a preset the project's default runs, Shell when it has none`() {
+        assertEquals("", workspace(created("a") { it.copy(preset = null, task = "ignored") }).config.command)
+        UpdateProjectSettings(store)(shop, defaultPreset = PresetLibrary.CODEX)
+        val config = workspace(created("b") { it.copy(preset = null, task = "go") }).config
+        assertEquals("codex", config.command)
+        assertEquals("codex 'go'", config.firstCommand)
+    }
+
+    @Test fun `a deleted preset falls back to Shell and a shell gets no task`() {
+        val config = workspace(created("a") { it.copy(preset = PresetId("ps_gone"), task = "do it") }).config
+        assertEquals("", config.command)
+        assertNull(config.firstCommand)
+    }
+
+    @Test fun `the command and environment can be adjusted per workspace`() {
+        presets.change { it.add(AgentPreset(PresetId("ps_dev"), "Dev", "claude", mapOf("A" to "1", "B" to "1"))) }
+        val config = workspace(
+            created("a") { it.copy(preset = PresetId("ps_dev"), command = " claude --model opus ", environment = mapOf("B" to "2")) },
+        ).config
+        assertEquals("claude --model opus", config.command)
+        assertEquals(mapOf("A" to "1", "B" to "2"), config.environment)
+    }
+
+    @Test fun `a blank title comes from the task, else the preset`() {
+        assertEquals("Fix the failing tests", workspace(created(" ") { it.copy(task = "Fix the failing\ntests") }).title)
+        assertEquals("aerie/add-a-test", workspace(created("") { it.copy(task = "Add a test") }).code!!.branch)
+        assertEquals("Claude Code", workspace(created("")).title)
+        assertEquals(
+            "Make the checkout page load faster on…",
+            CreateWorkspace.titleFrom("Make the checkout page load faster on slow phones please"),
+        )
+    }
+
+    @Test fun `closing stops the terminal, deletes worktree and branch, then removes the workspace`() {
+        val id = created("Refund API")
+        StartSession(sessions)(id, "claude", workspace(id).config.workingDirectory)
+        git.risk = WorkAtRisk(listOf(" M README.md"), listOf("abc1234 Add refund"))
+        assertEquals(git.risk, close.workAtRisk(id))
+
+        assertEquals(CloseWorkspace.Result.Closed(), close(id))
+        assertEquals(listOf(id), runtime.stopped)
+        assertEquals(listOf("remove refund-api", "delete aerie/refund-api"), git.calls.takeLast(2))
+        assertNull(store.findWorkspace(id))
+        assertFalse(File(worktrees, "refund-api").exists())
+    }
+
+    @Test fun `untracked files the same as the repository's own copy are not work at risk`() {
+        File(repoDir, ".env").writeText("SECRET=1")
+        File(repoDir, "notes.txt").writeText("repo")
+        val id = created("Env")
+        val worktree = File(workspace(id).code!!.worktreePath)
+        File(worktree, ".env").writeText("SECRET=1")
+        File(worktree, "notes.txt").writeText("changed")
+        git.risk = WorkAtRisk(listOf("?? .env", "?? notes.txt", " M README.md"))
+        assertEquals(listOf("?? notes.txt", " M README.md"), close.workAtRisk(id).uncommittedFiles)
+    }
+
+    @Test fun `a new worktree gets the project's files to copy`() {
+        File(repoDir, ".env").writeText("SECRET=1")
+        UpdateProjectSettings(store)(shop, copyIntoWorktrees = listOf(".env"))
+        val copying = WorktreeSetup(git, scope, Dispatchers.Unconfined) { repo -> store.projects.value.projects.first { it.repoPath == repo }.copyIntoWorktrees }
+        val id = assertIs<CreateWorkspace.Result.Created>(
+            CreateWorkspace(store, presets, git, copying, ShellSyntax.Posix)(CreateWorkspace.Input(board, "Copies", PresetLibrary.SHELL)),
+        ).id
+        assertEquals("SECRET=1", File(workspace(id).code!!.worktreePath, ".env").readText())
+    }
+
+    @Test fun `closing keeps the workspace when the worktree cannot be removed`() {
+        val id = created("Refund API")
+        git.failRemove = "Permission denied"
+        assertEquals(CloseWorkspace.Result.Failed("Permission denied"), close(id))
+        assertNotNull(store.findWorkspace(id))
+    }
+
+    @Test fun `closing still removes the workspace when only the branch is kept`() {
+        val id = created("Refund API")
+        git.failDeleteBranch = "branch is checked out"
+        val result = assertIs<CloseWorkspace.Result.Closed>(close(id))
+        assertTrue("aerie/refund-api" in result.warning!!)
+        assertNull(store.findWorkspace(id))
+    }
+
+    @Test fun `deleting a board closes its git workspaces, listing their work at risk first`() {
+        val first = created("Refund API")
+        val second = created("Login")
+        git.risk = WorkAtRisk(listOf(" M README.md"))
+        val risks = deleteBoard.workAtRisk(board, shop)
+        assertEquals(listOf(first, second), risks.map { it.workspace.id })
+        assertTrue(risks.all { it.work == git.risk })
+
+        assertEquals(DeleteBoard.Result.Deleted(), deleteBoard(board, shop))
+        assertNull(store.canvasOf(shop)!!.canvas.value.board(board))
+        assertTrue(listOf("remove refund-api", "delete aerie/refund-api", "remove login", "delete aerie/login").all { it in git.calls })
+        assertFalse(File(worktrees, "login").exists())
+    }
+
+    @Test fun `deleting a board stops when a workspace cannot be closed and keeps the board`() {
+        val id = created("Refund API")
+        git.failRemove = "Permission denied"
+        assertEquals(DeleteBoard.Result.Failed("Refund API", "Permission denied"), deleteBoard(board, shop))
+        assertNotNull(store.canvasOf(shop)!!.canvas.value.board(board))
+        assertNotNull(store.findWorkspace(id))
+    }
+
+    @Test fun `deleting a board collects warnings about kept branches`() {
+        created("Refund API")
+        git.failDeleteBranch = "branch is checked out"
+        val result = assertIs<DeleteBoard.Result.Deleted>(deleteBoard(board, shop))
+        assertTrue("aerie/refund-api" in result.warnings.single())
+        assertEquals(DeleteBoard.Result.NotFound, deleteBoard(board, shop))
+    }
+
+    @Test fun `closing works in a project that is not on screen and for plain workspaces`() {
+        val id = created("Refund API")
+        SwitchProject(store)(plainProject)
+        assertIs<CloseWorkspace.Result.Closed>(close(id))
+        assertNull(store.findWorkspace(id))
+        assertEquals(CloseWorkspace.Result.NotFound, close(id))
+    }
+
+    @Test fun `on launch missing folders are marked before terminals start and interrupted setups resume`() {
+        val gone = created("Gone")
+        File(workspace(gone).code!!.worktreePath).deleteRecursively()
+        // A workspace left Preparing by a crash: on the canvas but its worktree was never made.
+        git.failAdd = "crashed"
+        val interrupted = created("Interrupted")
+        git.failAdd = null
+        store.canvasOf(shop)!!.change { it.prepareWorkspaceAgain(interrupted) }
+        assertEquals(WorkspaceSetup.Preparing, workspace(interrupted).setup)
+
+        var seenWhenStarting: Map<TerminalId, WorkspaceSetup>? = null
+        CheckWorkspacesOnLaunch(store, setup).invoke {
+            seenWhenStarting = mapOf(gone to workspace(gone).setup, interrupted to workspace(interrupted).setup)
+        }
+
+        assertEquals(mapOf(gone to WorkspaceSetup.Missing, interrupted to WorkspaceSetup.Preparing), seenWhenStarting)
+        assertEquals(WorkspaceSetup.Missing, workspace(gone).setup)
+        assertEquals(WorkspaceSetup.Ready, workspace(interrupted).setup)
+    }
+
+    @Test fun `branches to start from default to the project's base branch`() {
+        git.branches += "develop"
+        val listed = assertIs<ListBranches.Result.Branches>(ListBranches(store, git)(shop))
+        assertEquals(setOf("trunk", "develop"), listed.branches.toSet())
+        assertEquals("trunk", listed.default)
+
+        UpdateProjectSettings(store)(shop, baseBranch = "develop")
+        assertEquals("develop", assertIs<ListBranches.Result.Branches>(ListBranches(store, git)(shop)).default)
+        assertEquals(ListBranches.Result.PlainProject, ListBranches(store, git)(plainProject))
+    }
+
+    @Test fun `leftovers are the unused aerie branches and worktree folders, removed only without losing work`() {
+        created("Refund API")
+        git.addWorktree(repoDir.path, File(worktrees, "old").path, "aerie/old", "trunk")
+        git.branches += "aerie/gone"
+        File(worktrees, "notes").mkdirs()
+        File(worktrees, "notes/todo.txt").writeText("mine")
+        val list = ListLeftovers(store, git)
+        val remove = RemoveLeftover(list, git)
+
+        val found = assertIs<ListLeftovers.Result.Found>(list(shop)).leftovers
+        assertEquals(listOf(Leftover("gone", "aerie/gone", null), Leftover("notes", null, "notes"), Leftover("old", "aerie/old", "old")), found)
+
+        git.risk = WorkAtRisk(uncommittedFiles = listOf(" M a.kt"))
+        assertIs<RemoveLeftover.Result.WouldLoseWork>(remove(shop, "aerie/old", discardWork = false))
+        assertTrue(File(worktrees, "old").isDirectory)
+        assertIs<RemoveLeftover.Result.Removed>(remove(shop, "old", discardWork = true))
+        assertFalse(File(worktrees, "old").exists())
+        assertFalse("aerie/old" in git.branches)
+
+        assertIs<RemoveLeftover.Result.NotAWorktree>(remove(shop, "notes", discardWork = true))
+        assertTrue(File(worktrees, "notes/todo.txt").isFile, "a folder that is not a worktree is left alone")
+        assertIs<RemoveLeftover.Result.NotALeftover>(remove(shop, "refund-api", discardWork = true))
+        assertIs<RemoveLeftover.Result.NoRepository>(remove(plainProject, "x", discardWork = true))
+    }
+}

@@ -1,0 +1,34 @@
+package app.aerie.sessions.application
+
+import app.aerie.sessions.domain.LaunchSpec
+import app.aerie.shared.kernel.TerminalId
+
+/**
+ * Use case: start (or restart) the process behind a workspace. A terminal starting for the first time since Aerie
+ * started shows the output it had when Aerie quit ([transcripts]); a restart keeps the output it had until then.
+ */
+class StartSession(
+    private val registry: SessionRegistry,
+    /** Variables every session gets, e.g. where the Aerie API is. */
+    private val baseEnvironment: () -> Map<String, String> = { emptyMap() },
+    private val transcripts: Transcripts? = null,
+) {
+    operator fun invoke(
+        id: TerminalId,
+        command: String,
+        workingDirectory: String,
+        environment: Map<String, String> = emptyMap(),
+        /** False for agents that resume their own conversation (they show it again themselves). */
+        keepOutput: Boolean = true,
+    ): SessionHandle =
+        registry.launch(
+            id,
+            LaunchSpec(
+                command = command,
+                workingDirectory = workingDirectory,
+                environment = baseEnvironment() + environment + ("AERIE_TERMINAL_ID" to id.value),
+                restored = if (keepOutput && registry[id] == null) transcripts?.load(id).orEmpty() else "",
+                keepOutput = keepOutput,
+            ),
+        )
+}

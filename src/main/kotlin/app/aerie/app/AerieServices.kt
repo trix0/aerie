@@ -1,0 +1,275 @@
+package app.aerie.app
+
+import app.aerie.agents.application.CreatePreset
+import app.aerie.agents.application.DeletePreset
+import app.aerie.agents.application.PresetStore
+import app.aerie.agents.application.UpdatePreset
+import app.aerie.agents.domain.ShellSyntax
+import app.aerie.agents.infrastructure.JsonPresetRepository
+import app.aerie.automation.api.McpHttpServer
+import app.aerie.automation.api.McpTools
+import app.aerie.automation.application.AerieAutomation
+import app.aerie.automation.infrastructure.ApiSettings
+import app.aerie.canvas.application.AddNoteItem
+import app.aerie.canvas.application.ArrangeBoard
+import app.aerie.canvas.application.AutoBoards
+import app.aerie.canvas.application.SetBoardRule
+import app.aerie.canvas.application.SetCanvasBackground
+import app.aerie.canvas.application.SetCanvasPicture
+import app.aerie.canvas.infrastructure.FileBackgroundPictures
+import app.aerie.canvas.application.ChangeViewport
+import app.aerie.canvas.application.CreateBoard
+import app.aerie.canvas.application.CreateNote
+import app.aerie.canvas.application.DeleteNote
+import app.aerie.canvas.application.ConvertNoteLine
+import app.aerie.canvas.application.EditNoteText
+import app.aerie.canvas.application.LinkNoteItem
+import app.aerie.canvas.application.MoveBoard
+import app.aerie.canvas.application.MoveNote
+import app.aerie.canvas.application.MoveWorkspace
+import app.aerie.canvas.application.RemoveNoteItem
+import app.aerie.canvas.application.RenameBoard
+import app.aerie.canvas.application.RenameWorkspace
+import app.aerie.canvas.application.ResizeBoard
+import app.aerie.canvas.application.ResizeNote
+import app.aerie.canvas.application.StyleBoardItems
+import app.aerie.canvas.application.ToggleNoteItem
+import app.aerie.git.infrastructure.GitCliWorktrees
+import app.aerie.master.application.MasterReactsToProjects
+import app.aerie.master.application.StartMasterTerminal
+import app.aerie.master.domain.MasterTerminal
+import app.aerie.master.infrastructure.FileMasterBriefs
+import app.aerie.projects.application.AddMcpServer
+import app.aerie.projects.application.AddProject
+import app.aerie.projects.application.McpConfigSync
+import app.aerie.projects.application.RemoveMcpServer
+import app.aerie.projects.application.AerieServer
+import app.aerie.projects.application.UpdateMcpServer
+import app.aerie.projects.application.ProjectStore
+import app.aerie.projects.application.RemoveProject
+import app.aerie.projects.application.SwitchProject
+import app.aerie.projects.application.UpdateProjectSettings
+import app.aerie.projects.infrastructure.JsonMcpConfigFiles
+import app.aerie.projects.infrastructure.JsonProjectRepository
+import app.aerie.monitoring.application.MonitorSessions
+import app.aerie.notifications.application.NotifyUser
+import app.aerie.notifications.infrastructure.DesktopNotifier
+import app.aerie.sessions.application.FocusSession
+import app.aerie.sessions.application.SaveTranscripts
+import app.aerie.sessions.application.ScrollSession
+import app.aerie.sessions.application.SendInput
+import app.aerie.sessions.application.SendMouse
+import app.aerie.sessions.application.SessionRegistry
+import app.aerie.sessions.application.SessionsReactToCanvas
+import app.aerie.sessions.application.StartSession
+import app.aerie.sessions.application.StopSession
+import app.aerie.sessions.infrastructure.FileTranscripts
+import app.aerie.sessions.infrastructure.PtyTerminalRuntime
+import app.aerie.sessions.infrastructure.ShellResolver
+import app.aerie.shared.events.EventBus
+import app.aerie.shared.kernel.Clock
+import app.aerie.workspaces.application.CheckWorkspacesOnLaunch
+import app.aerie.workspaces.application.CloseWorkspace
+import app.aerie.workspaces.application.CreateWorkspace
+import app.aerie.workspaces.application.DeleteBoard
+import app.aerie.workspaces.application.ListBranches
+import app.aerie.workspaces.application.ListLeftovers
+import app.aerie.workspaces.application.RemoveLeftover
+import app.aerie.workspaces.application.RetryWorkspaceSetup
+import app.aerie.workspaces.application.WorktreeSetup
+import app.aerie.windows.application.CanvasWindows
+import app.aerie.windows.application.CloseCanvasWindow
+import app.aerie.windows.application.CloseTerminalWindow
+import app.aerie.windows.application.OpenCanvasWindow
+import app.aerie.windows.application.OpenTerminalWindow
+import app.aerie.windows.application.RememberWindows
+import app.aerie.windows.infrastructure.JsonWindowLayoutRepository
+import app.aerie.windows.application.TerminalWindows
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import app.aerie.sessions.domain.TerminalPalette
+import app.aerie.settings.application.SettingsStore
+import app.aerie.settings.application.UpdateSettings
+import app.aerie.settings.infrastructure.JsonSettingsRepository
+import app.aerie.settings.infrastructure.systemIsDark
+
+/**
+ * Composition root: the only place where adapters are wired to ports and features are connected.
+ */
+class AerieServices {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val events = EventBus()
+    private val clock = Clock.System
+
+    // Settings (how Aerie looks: theme, terminal colours and font, interface size)
+    val settings = SettingsStore(JsonSettingsRepository())
+    val updateSettings = UpdateSettings(settings)
+
+    /** Whether the system uses a dark theme now; the UI keeps it current. */
+    @Volatile var systemDark: Boolean = systemIsDark()
+        set(value) {
+            field = value
+            sessions.redrawAll()
+        }
+
+    /** The terminals' colour scheme for the current settings. */
+    fun terminalPalette(): TerminalPalette =
+        if (settings.settings.value.darkTerminals(systemDark)) TerminalPalette.Dark else TerminalPalette.Light
+
+    // Git
+    private val git = GitCliWorktrees()
+
+    // Projects (each has its own canvas; canvas use cases act on the active one)
+    val projects = ProjectStore(JsonProjectRepository(), events, scope)
+    val addProject = AddProject(projects, git)
+    val switchProject = SwitchProject(projects)
+    val updateProjectSettings = UpdateProjectSettings(projects)
+    val removeProject = RemoveProject(projects)
+
+    // Project MCP servers, written to one config file per project for the agents started there
+    private val mcpConfigFiles = JsonMcpConfigFiles()
+    private val mcpConfigSync = McpConfigSync(projects, mcpConfigFiles) { apiServer.url?.let { AerieServer(it, apiSettings.token) } }
+    val addMcpServer = AddMcpServer(projects)
+    val updateMcpServer = UpdateMcpServer(projects)
+    val removeMcpServer = RemoveMcpServer(projects)
+
+    // Agent presets (one list for all projects)
+    val presets = PresetStore(JsonPresetRepository())
+    val createPreset = CreatePreset(presets)
+    val updatePreset = UpdatePreset(presets)
+    val deletePreset = DeletePreset(presets)
+
+    // Canvas
+    val createBoard = CreateBoard(projects)
+    val renameBoard = RenameBoard(projects)
+    val moveBoard = MoveBoard(projects)
+    val resizeBoard = ResizeBoard(projects)
+    val arrangeBoard = ArrangeBoard(projects)
+    val styleItems = StyleBoardItems(projects)
+    val setBoardRule = SetBoardRule(projects)
+    val setCanvasBackground = SetCanvasBackground(projects)
+    val backgroundPictures = FileBackgroundPictures()
+    val setCanvasPicture = SetCanvasPicture(projects, backgroundPictures)
+    val moveWorkspace = MoveWorkspace(projects)
+    val renameWorkspace = RenameWorkspace(projects)
+    val changeViewport = ChangeViewport(projects)
+
+    // Notes (sticky notes with checklists on the canvas)
+    val createNote = CreateNote(projects)
+    val moveNote = MoveNote(projects)
+    val resizeNote = ResizeNote(projects)
+    val editNoteText = EditNoteText(projects)
+    val deleteNote = DeleteNote(projects)
+    val addNoteItem = AddNoteItem(projects)
+    val convertNoteLine = ConvertNoteLine(projects)
+    val toggleNoteItem = ToggleNoteItem(projects)
+    val removeNoteItem = RemoveNoteItem(projects)
+    val linkNoteItem = LinkNoteItem(projects)
+
+    // Sessions
+    val sessions = SessionRegistry(PtyTerminalRuntime(::terminalPalette), events, clock, scope)
+    private val transcripts = FileTranscripts()
+    private val saveTranscripts = SaveTranscripts(sessions, transcripts)
+    val startSession: StartSession = StartSession(sessions, { apiServer.url?.let { mapOf("AERIE_API_URL" to it) } ?: emptyMap() }, transcripts)
+    val stopSession = StopSession(sessions, transcripts)
+    val sendInput = SendInput(sessions, clock)
+    val focusSession = FocusSession(sessions)
+    val scrollSession = ScrollSession(sessions)
+    val sendMouse = SendMouse(sessions)
+
+    // Workspaces (worktree + branch per workspace in git projects)
+    private val shellSyntax = if (ShellResolver.isWindows) ShellSyntax.PowerShell else ShellSyntax.Posix
+    private val worktreeSetup = WorktreeSetup(git, scope) { repo ->
+        projects.projects.value.projects.firstOrNull { it.repoPath == repo }?.copyIntoWorktrees ?: emptyList()
+    }
+    val createWorkspace = CreateWorkspace(
+        projects, presets, git, worktreeSetup, shellSyntax,
+        mcpConfigOf = mcpConfigFiles::pathOf,
+    )
+    val closeWorkspace = CloseWorkspace(projects, git, stopSession)
+    val deleteBoard = DeleteBoard(projects, closeWorkspace)
+    val retryWorkspaceSetup = RetryWorkspaceSetup(projects, worktreeSetup)
+    val listBranches = ListBranches(projects, git)
+    val listLeftovers = ListLeftovers(projects, git)
+    val removeLeftover = RemoveLeftover(listLeftovers, git)
+    private val checkWorkspaces = CheckWorkspacesOnLaunch(projects, worktreeSetup)
+
+    // Master terminal (one orchestrating agent per project, docked at the side)
+    val startMaster = StartMasterTerminal(projects, presets, sessions, startSession, shellSyntax, FileMasterBriefs(), mcpConfigFiles::masterPathOf)
+
+    // Windows (canvas windows, and terminals popped out of the canvas into their own windows)
+    val terminalWindows = TerminalWindows()
+    val openTerminalWindow = OpenTerminalWindow(projects, terminalWindows)
+    val closeTerminalWindow = CloseTerminalWindow(terminalWindows)
+    val canvasWindows = CanvasWindows(projects, switchProject)
+    val openCanvasWindow = OpenCanvasWindow(projects, canvasWindows)
+    val closeCanvasWindow = CloseCanvasWindow(canvasWindows)
+    val rememberWindows = RememberWindows(projects, canvasWindows, terminalWindows, JsonWindowLayoutRepository())
+
+    // Monitoring
+    val monitor = MonitorSessions(sessions, events, clock)
+
+    // Notifications
+    @Volatile var windowActive: Boolean = true
+    val notifyUser = NotifyUser(
+        events = events,
+        notifier = DesktopNotifier(),
+        clock = clock,
+        titleOf = { id ->
+            val several = projects.projects.value.projects.size > 1
+            projects.findWorkspace(id)?.let { (project, workspace) -> if (several) "${workspace.title} (${project.name})" else workspace.title }
+                ?: MasterTerminal.projectOf(id)?.let { projects.projects.value.find(it) }?.let { if (several) "Master (${it.name})" else "Master" }
+        },
+        isWatching = { id -> windowActive && (sessions.focused == id || id in sessions.docked) },
+    )
+
+    // Automation API (MCP) so Claude can drive the canvas
+    val apiSettings = ApiSettings()
+    val automation: AerieAutomation = AerieAutomation(
+        projects, presets, createPreset, updatePreset, deletePreset, updateProjectSettings, addMcpServer, updateMcpServer, removeMcpServer,
+        addProject, switchProject, listBranches, createBoard, renameBoard, deleteBoard, arrangeBoard, styleItems,
+        createNote, moveNote, resizeNote, editNoteText, deleteNote, addNoteItem, toggleNoteItem, removeNoteItem, linkNoteItem,
+        createWorkspace, closeWorkspace, retryWorkspaceSetup, moveWorkspace, renameWorkspace, sessions, startSession, sendInput,
+        monitor.statuses, setBoardRule, setCanvasBackground, setCanvasPicture, listLeftovers, removeLeftover, startMaster,
+        terminalWindows, openTerminalWindow, closeTerminalWindow, canvasWindows, openCanvasWindow, settings, updateSettings, clock,
+    )
+    val apiServer: McpHttpServer = McpHttpServer(McpTools(automation), apiSettings)
+
+    init {
+        apiServer.start()
+        mcpConfigSync.writeAll()
+        mcpConfigSync.attach(scope)
+        SessionsReactToCanvas(events, startSession, stopSession).attach(scope)
+        MasterReactsToProjects(events, stopSession).attach(scope)
+        monitor.attach(scope)
+        AutoBoards(events, projects).attach(scope)
+        canvasWindows.attach(scope)
+        rememberWindows.restore()
+        notifyUser.attach(scope, monitor.statuses)
+        checkWorkspaces(startTerminals = ::restoreSessions)
+        saveTranscripts.attach(scope)
+        // A new colour scheme shows at once, not only when a terminal prints something.
+        scope.launch { settings.settings.collect { sessions.redrawAll() } }
+    }
+
+    /**
+     * On launch, every saved workspace (in every project) whose code is in place gets its session (and command) started
+     * again, and so does every master terminal that was running when Aerie quit (it left its output behind).
+     */
+    private fun restoreSessions() {
+        projects.all().flatMap { it.second.canvas.value.allWorkspaces }.filter { it.canRun }.forEach { startSession(it.id, it.config.command, it.config.workingDirectory, it.config.environment, !it.config.resumesConversation) }
+        projects.projects.value.projects.filter { transcripts.load(MasterTerminal.idOf(it.id)) != null }.forEach { startMaster(it.id) }
+    }
+
+    fun shutdown() {
+        runCatching { rememberWindows.save() }.onFailure { System.err.println("Aerie: could not save the windows: ${it.message}") }
+        apiServer.stop()
+        projects.flush()
+        saveTranscripts()
+        stopSession.all()
+        scope.cancel()
+    }
+}
