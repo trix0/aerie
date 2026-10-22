@@ -4,3 +4,9 @@ build/
 *.iml
 out/
 .kotlin/
+
+# Installers are build output: never commit them (they are on the GitHub Actions run).
+*.msi
+*.dmg
+*.pkg
+*.exe
