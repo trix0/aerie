@@ -537,7 +537,7 @@ class AerieAutomation(
 
     /**
      * Creates a workspace in a board. In a git project it gets its own branch and worktree (made in the background:
-     * its setup is "preparing" until the terminal starts). [presetRef] null means the project's default preset;
+     * its setup is "preparing" until the terminal starts), or uses an [existingFolder] made outside Aerie. [presetRef] null means the project's default preset;
      * [command] replaces the preset's command line.
      */
     fun createWorkspace(
@@ -550,6 +550,7 @@ class AerieAutomation(
         baseBranch: String?,
         branchName: String?,
         workingDirectory: String?,
+        existingFolder: String?,
         projectRef: String?,
     ): Map<String, Any?> {
         val (project, board) = resolveBoard(boardRef, projectRef)
@@ -565,6 +566,7 @@ class AerieAutomation(
                 baseBranch = baseBranch,
                 name = branchName?.trim()?.removePrefix("aerie/"),
                 workingDirectory = workingDirectory?.takeIf { it.isNotBlank() } ?: board.defaultWorkingDirectory ?: "~",
+                existingFolder = existingFolder,
                 project = project.id,
             ),
         )

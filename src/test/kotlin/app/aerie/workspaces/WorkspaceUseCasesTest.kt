@@ -16,6 +16,7 @@ import app.aerie.canvas.domain.Workspace
 import app.aerie.canvas.domain.WorkspaceCode
 import app.aerie.canvas.domain.WorkspaceSetup
 import app.aerie.git.application.GitException
+import app.aerie.git.domain.Checkout
 import app.aerie.git.application.GitWorktrees
 import app.aerie.git.domain.WorkAtRisk
 import app.aerie.projects.application.AddProject
@@ -97,6 +98,12 @@ class WorkspaceUseCasesTest {
                 p.startsWith(repo.canonicalPath) -> repo.canonicalPath
                 else -> null
             }
+        }
+        /** The branch checked out in a folder of [worktrees] added by hand (made outside Aerie); default "trunk". */
+        val checkedOut = mutableMapOf<String, String?>()
+        override fun checkout(path: String): Checkout? {
+            val root = repoRoot(path) ?: return null
+            return Checkout(root, if (root in checkedOut) checkedOut[root] else "trunk", repo.canonicalPath)
         }
         override fun defaultBranch(repo: String) = "trunk"
         override fun localBranches(repo: String) = branches.toList()
@@ -335,6 +342,45 @@ class WorkspaceUseCasesTest {
         canvas.change { it.addWorkspace(board, id, "Theirs", TerminalConfig("claude", "~"), code = code) }
         setup.prepareInBackground(canvas, id)
         return id
+    }
+
+    /** A checkout at [path] made outside Aerie, on [branch]. */
+    private fun madeElsewhere(path: String, branch: String? = "ws/refund"): File {
+        val folder = File(root, path).apply { mkdirs() }
+        git.worktrees += folder.canonicalPath
+        git.checkedOut[folder.canonicalPath] = branch
+        return folder
+    }
+
+    @Test fun `an existing checkout can be adopted as an external workspace, in git and plain projects`() {
+        val folder = madeElsewhere("workspaces/refund/app")
+        val id = created("") { it.copy(existingFolder = folder.path) }
+        val adopted = workspace(id)
+        assertEquals("ws/refund", adopted.title)
+        assertEquals(WorkspaceCode(repoDir.canonicalPath, "ws/refund", "trunk", folder.canonicalPath, owner = CodeOwner.External), adopted.code)
+        assertEquals(folder.canonicalPath, adopted.config.workingDirectory)
+        assertEquals(WorkspaceSetup.Ready, adopted.setup)
+        assertTrue(git.calls.none { it.startsWith("add") || it.startsWith("checkout") }, "git calls: ${git.calls}")
+
+        val detached = madeElsewhere("workspaces/old/app", branch = null)
+        val inPlain = assertIs<CreateWorkspace.Result.Created>(
+            create(CreateWorkspace.Input(plainBoard, "Old", PresetLibrary.SHELL, project = plainProject, existingFolder = detached.path)),
+        ).id
+        assertEquals(CreateWorkspace.DETACHED, workspace(inPlain).code!!.branch)
+        assertEquals(CodeOwner.External, workspace(inPlain).code!!.owner)
+    }
+
+    @Test fun `adopting refuses folders that are missing, not checkouts, relative or already a workspace`() {
+        val folder = madeElsewhere("workspaces/refund/app")
+        created("First") { it.copy(existingFolder = folder.path) }
+        File(root, "plain").mkdirs()
+        val reasons = listOf(folder.path, File(root, "nope").path, File(root, "plain").path, "relative/app").map { path ->
+            assertIs<CreateWorkspace.Result.Failed>(create(CreateWorkspace.Input(board, "", PresetLibrary.SHELL, existingFolder = path))).reason
+        }
+        assertTrue("already is the workspace “First”" in reasons[0], reasons[0])
+        assertTrue("no folder" in reasons[1], reasons[1])
+        assertTrue("not a git checkout" in reasons[2], reasons[2])
+        assertTrue("not a full path" in reasons[3], reasons[3])
     }
 
     @Test fun `closing an external workspace removes it but never touches its folder or branch`() {

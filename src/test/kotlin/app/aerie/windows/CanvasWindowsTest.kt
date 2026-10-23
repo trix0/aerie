@@ -44,6 +44,7 @@ class CanvasWindowsTest {
         override fun repoRoot(path: String) = File(path).absolutePath
         override fun defaultBranch(repo: String) = "main"
         override fun localBranches(repo: String) = listOf("main")
+        override fun checkout(path: String) = error("not used")
         override fun addWorktree(repo: String, worktreePath: String, branch: String, base: String) = error("not used")
         override fun checkoutWorktree(repo: String, worktreePath: String, branch: String) = error("not used")
         override fun workAtRisk(repo: String, worktreePath: String, branch: String) = WorkAtRisk(emptyList(), emptyList())

@@ -40,6 +40,7 @@ import kotlinx.coroutines.withContext
  * Asks which agent preset a new workspace runs (the project's default unless [preset] is given) and its task, with
  * an optional title and an editable command line. In a git project it also asks which branch to start from and what
  * to call the new branch (made from the title until edited); in a plain project it asks for the folder instead.
+ * Either kind can use an existing checkout made outside Aerie instead (an external workspace, never deleted).
  */
 @Composable
 fun NewWorkspaceDialog(
@@ -62,18 +63,21 @@ fun NewWorkspaceDialog(
     var cwd by remember { mutableStateOf(target.defaultWorkingDirectory) }
     var base by remember { mutableStateOf<String?>(null) }
     var name by remember { mutableStateOf<String?>(null) } // null: follow the title
+    var existing by remember { mutableStateOf(false) } // a checkout made outside Aerie instead
+    var folder by remember { mutableStateOf("") }
     val branches by produceState<ListBranches.Result?>(null) { value = withContext(Dispatchers.IO) { loadBranches() } }
     LaunchedEffect(branches) { (branches as? ListBranches.Result.Branches)?.let { if (base == null) base = it.default } }
     val git = project.repoPath != null
     val focus = remember { FocusRequester() }
 
-    fun shownTitle() = title.ifBlank { CreateWorkspace.titleFrom(taskText) ?: chosen.name }
+    fun shownTitle() = title.ifBlank { CreateWorkspace.titleFrom(taskText) ?: if (existing) "The checked-out branch" else chosen.name }
     val submit = {
         onCreate(
             CreateWorkspace.Input(
                 target.id, title, chosen.id, taskText,
                 command = command.takeIf { it.trim() != chosen.command },
-                baseBranch = base, name = name, workingDirectory = cwd,
+                baseBranch = base.takeIf { !existing }, name = name, workingDirectory = cwd,
+                existingFolder = folder.takeIf { existing },
             ),
         )
     }
@@ -104,7 +108,15 @@ fun NewWorkspaceDialog(
             command, { command = it }, Modifier.fillMaxWidth(),
             label = { Text("Command (empty = plain shell)") }, singleLine = true,
         )
-        if (git) {
+        Picker("Code", listOf(false, true), existing, "", { if (it) "Existing checkout, made outside Aerie" else if (git) "New branch and worktree" else "Working directory" }) {
+            existing = it
+        }
+        if (existing) {
+            OutlinedTextField(
+                folder, { folder = it }, Modifier.fillMaxWidth(), label = { Text("Folder of the checkout") }, singleLine = true,
+                supportingText = { Text("Full path, e.g. one your repository's own setup script made. Closing the workspace never deletes it or its branch.") },
+            )
+        } else if (git) {
             when (val result = branches) {
                 null -> Text("Reading branches…", color = AerieColors.textMuted, fontSize = 12.sp)
                 is ListBranches.Result.Branches ->

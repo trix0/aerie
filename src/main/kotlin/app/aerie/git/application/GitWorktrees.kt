@@ -1,5 +1,6 @@
 package app.aerie.git.application
 
+import app.aerie.git.domain.Checkout
 import app.aerie.git.domain.WorkAtRisk
 
 /** A git command failed; [message] is git's own explanation. */
@@ -20,6 +21,9 @@ interface GitWorktrees {
     fun defaultBranch(repo: String): String?
 
     fun localBranches(repo: String): List<String>
+
+    /** What is checked out in the folder containing [path], or null if [path] is not inside a git checkout. */
+    fun checkout(path: String): Checkout?
 
     /** Creates [branch] from [base] and checks it out in a new worktree at [worktreePath]. */
     fun addWorktree(repo: String, worktreePath: String, branch: String, base: String)

@@ -1,6 +1,7 @@
 package app.aerie.git
 
 import app.aerie.git.application.GitException
+import app.aerie.git.domain.Checkout
 import app.aerie.git.infrastructure.GitCliWorktrees
 import java.io.File
 import java.nio.file.Files
@@ -183,5 +184,17 @@ class GitCliWorktreesTest {
         assertTrue(File(wt, "refund.kt").isFile)
         assertEquals("aerie/a", sh(wt, "branch", "--show-current").trim())
         assertFailsWith<GitException> { git.checkoutWorktree(repo.path, worktree("b"), "aerie/nope") }
+    }
+
+    @Test fun `a checkout knows its top folder, branch and main repository`() {
+        if (!gitInstalled) return
+        newRepo()
+        git.addWorktree(repo.path, worktree("a"), "aerie/a", "trunk")
+        val sub = File(worktree("a"), "src").apply { mkdirs() }
+        assertEquals(Checkout(File(worktree("a")).canonicalPath, "aerie/a", repo.canonicalPath), git.checkout(sub.path))
+        assertEquals(Checkout(repo.canonicalPath, "trunk", repo.canonicalPath), git.checkout(repo.path))
+        sh(repo, "checkout", "-q", "--detach")
+        assertNull(git.checkout(repo.path)!!.branch)
+        assertNull(git.checkout(root.path))
     }
 }

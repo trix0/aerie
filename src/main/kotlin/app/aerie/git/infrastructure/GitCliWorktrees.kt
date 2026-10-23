@@ -2,6 +2,7 @@ package app.aerie.git.infrastructure
 
 import app.aerie.git.application.GitException
 import app.aerie.git.application.GitWorktrees
+import app.aerie.git.domain.Checkout
 import app.aerie.git.domain.WorkAtRisk
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -30,6 +31,15 @@ class GitCliWorktrees(
 
     override fun localBranches(repo: String): List<String> =
         check(run(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads")).lines().filter { it.isNotBlank() }
+
+    override fun checkout(path: String): Checkout? {
+        val root = repoRoot(path) ?: return null
+        val branch = run(root, "symbolic-ref", "--quiet", "--short", "HEAD").takeIf { it.ok }?.out?.trim()?.takeIf { it.isNotEmpty() }
+        // The first worktree listed is always the main one.
+        val main = check(run(root, "worktree", "list", "--porcelain")).lineSequence()
+            .firstOrNull { it.startsWith("worktree ") }?.removePrefix("worktree ")?.let(::canonical) ?: root
+        return Checkout(root, branch, main)
+    }
 
     override fun addWorktree(repo: String, worktreePath: String, branch: String, base: String) {
         val start = when {

@@ -419,6 +419,12 @@ class McpTools(private val automation: AerieAutomation) {
                 Param("base_branch", "string", "Branch to start from (default: the project's base branch; see list_branches)"),
                 Param("branch_name", "string", "Name for the branch and folder instead of one made from the title, e.g. 'login-fix' (becomes aerie/login-fix)"),
                 Param("working_directory", "string", "Only for projects without git: folder to start in (default: the board's default, else home)"),
+                Param(
+                    "existing_folder", "string",
+                    "Full path of a git checkout made outside Aerie (e.g. by the repository's own setup script) to use instead of a new " +
+                        "branch and worktree, in any project. The workspace gets owner external: closing it never deletes that folder or branch. " +
+                        "branch_name is then ignored and base_branch only noted; the title defaults to the checked-out branch.",
+                ),
                 Param("env", "object", "Extra environment variables, e.g. {\"PORT\": \"3001\"}"),
                 project,
             ),
@@ -426,7 +432,8 @@ class McpTools(private val automation: AerieAutomation) {
             automation.createWorkspace(
                 a.string("board"), a.stringOrNull("title"), a.stringOrNull("preset"), a.stringOrNull("task"),
                 a.stringOrNull("command"), a.stringMap("env"),
-                a.stringOrNull("base_branch"), a.stringOrNull("branch_name"), a.stringOrNull("working_directory"), a.project,
+                a.stringOrNull("base_branch"), a.stringOrNull("branch_name"), a.stringOrNull("working_directory"),
+                a.stringOrNull("existing_folder"), a.project,
             )
         },
 

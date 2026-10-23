@@ -7,6 +7,7 @@ import app.aerie.agents.domain.Conversations
 import app.aerie.agents.domain.baseCommandLine
 import app.aerie.agents.domain.claudeStyle
 import app.aerie.agents.domain.commandLine
+import app.aerie.canvas.domain.CodeOwner
 import app.aerie.canvas.domain.TerminalConfig
 import app.aerie.canvas.domain.WorkspaceCode
 import app.aerie.git.application.GitException
@@ -23,7 +24,9 @@ import java.io.File
  * Use case: "New workspace" in a board of a project (the active one unless [Input.project] names another). In a git
  * project the workspace gets its own branch (`aerie/<name>`) and worktree (`<repo>.aerie-worktrees/<name>` next to
  * the repository); it shows Preparing while the worktree is created in the background. In a plain project it is an
- * ordinary terminal in [Input.workingDirectory]. Runs git briefly to pick a free name, so call it off the UI thread.
+ * ordinary terminal in [Input.workingDirectory]. With [Input.existingFolder] (any project) it uses a checkout made
+ * outside Aerie instead and is external: closing it never deletes that folder or branch. Runs git briefly to pick a
+ * free name, so call it off the UI thread.
  *
  * The terminal runs an agent preset (the project's default unless [Input.preset] names one). Its first start gets the
  * [Input.task] too, if the preset takes one, quoted for the user's shell ([shell]); restarts run the preset alone.
@@ -55,6 +58,12 @@ class CreateWorkspace(
         val name: String? = null,
         /** Only used in plain projects. */
         val workingDirectory: String = "~",
+        /**
+         * A git checkout made outside Aerie (e.g. by a repository's own setup script) to use instead of a new
+         * worktree, in any project: the workspace is [CodeOwner.External], so Aerie never deletes or recreates its
+         * folder or branch. A folder inside a checkout means that checkout's top folder. Null: the usual behaviour.
+         */
+        val existingFolder: String? = null,
         /** The project to create it in; null means the active one. */
         val project: ProjectId? = null,
     )
@@ -88,6 +97,17 @@ class CreateWorkspace(
             firstCommand = firstCommand.takeIf { it != command },
             resumesConversation = preset.claudeStyle,
         )
+        input.existingFolder?.trim()?.takeIf { it.isNotEmpty() }?.let { folder ->
+            val code = try {
+                adopt(folder, input.baseBranch?.trim()?.takeIf { it.isNotEmpty() } ?: project.baseBranch)
+            } catch (e: GitException) {
+                return Result.Failed(e.message ?: "git failed")
+            }
+            val title = input.title.trim().ifEmpty { titleFrom(input.task) ?: code.branch.takeIf { it != DETACHED } ?: File(code.worktreePath).name }
+            store.change { it.addWorkspace(input.boardId, id, title, config, code = code) }
+            setup.prepareInBackground(store, id) // only checks the folder: Aerie did not make it
+            return Result.Created(id)
+        }
         val title = input.title.trim().ifEmpty { titleFrom(input.task) ?: preset.name }
         val repo = project.repoPath
         if (repo == null) {
@@ -106,6 +126,18 @@ class CreateWorkspace(
         return Result.Created(id)
     }
 
+    /** The checkout at [path] as an external workspace's code. Refuses folders that are no checkout or already a workspace. */
+    private fun adopt(path: String, base: String?): WorkspaceCode {
+        val folder = if (path == "~" || path.startsWith("~/") || path.startsWith("~\\")) File(System.getProperty("user.home"), path.drop(1).trimStart('/', '\\')) else File(path)
+        if (!folder.isAbsolute) throw GitException("“$path” is not a full path: give the whole path of the folder.")
+        if (!folder.isDirectory) throw GitException("There is no folder ${folder.path}.")
+        val checkout = git.checkout(folder.path) ?: throw GitException("${folder.path} is not a git checkout.")
+        val taken = projects.all().flatMap { (p, store) -> store.canvas.value.allWorkspaces.map { p to it } }
+            .firstOrNull { (_, w) -> w.code?.let { File(it.worktreePath).canonicalPath == File(checkout.root).canonicalPath } == true }
+        if (taken != null) throw GitException("${checkout.root} already is the workspace “${taken.second.title}” in ${taken.first.name}.")
+        return WorkspaceCode(checkout.mainRepo, checkout.branch ?: DETACHED, base.orEmpty(), checkout.root, owner = CodeOwner.External)
+    }
+
     private fun codeFor(repo: String, name: String, base: String): WorkspaceCode {
         // Workspaces still preparing have no branch or folder yet, so count theirs as taken too.
         val ours = projects.all().flatMap { (_, store) -> store.canvas.value.allWorkspaces }.mapNotNull { it.code }
@@ -121,6 +153,9 @@ class CreateWorkspace(
 
     companion object {
         private const val TITLE_FROM_TASK_MAX = 40
+
+        /** The branch shown for an adopted checkout whose HEAD is detached. */
+        const val DETACHED = "HEAD"
 
         /** A title from the start of [task], cut at a word; null for a blank task. */
         fun titleFrom(task: String): String? {

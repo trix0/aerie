@@ -53,6 +53,7 @@ class ProjectUseCasesTest {
         override fun repoRoot(path: String) = root.takeIf { File(path).absolutePath.startsWith(it) }
         override fun defaultBranch(repo: String) = "trunk"
         override fun localBranches(repo: String) = listOf("trunk")
+        override fun checkout(path: String) = error("not used")
         override fun addWorktree(repo: String, worktreePath: String, branch: String, base: String) = error("not used")
         override fun checkoutWorktree(repo: String, worktreePath: String, branch: String) = error("not used")
         override fun workAtRisk(repo: String, worktreePath: String, branch: String) = WorkAtRisk(emptyList(), emptyList())
