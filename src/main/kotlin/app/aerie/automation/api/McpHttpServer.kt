@@ -155,7 +155,8 @@ class McpHttpServer(private val tools: McpTools, private val settings: ApiSettin
                 "Refer to projects, boards and workspaces by id or name. To run work: create_workspace with a title and a command " +
                 "(arguments included), then wait_for_terminal and read_terminal; answer prompts with send_input. A workspace " +
                 "with status NeedsInput is waiting for an answer. Before close_workspace, have its agent commit and push or " +
-                "open a pull request: closing deletes the branch. list_leftovers and remove_leftover clean up old aerie/ branches and " +
+                "open a pull request: closing deletes the branch (except for workspaces with owner external, made outside Aerie: " +
+                "closing only removes them from the canvas). list_leftovers and remove_leftover clean up old aerie/ branches and " +
                 "worktree folders no workspace uses."
     }
 }

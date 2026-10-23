@@ -34,6 +34,7 @@ import app.aerie.canvas.application.ResizeBoard
 import app.aerie.canvas.application.ResizeNote
 import app.aerie.canvas.application.StyleBoardItems
 import app.aerie.canvas.application.ToggleNoteItem
+import app.aerie.git.infrastructure.FileDeletionLog
 import app.aerie.git.infrastructure.GitCliWorktrees
 import app.aerie.master.application.MasterReactsToProjects
 import app.aerie.master.application.StartMasterTerminal
@@ -121,6 +122,7 @@ class AerieServices {
 
     // Git
     private val git = GitCliWorktrees()
+    private val deletions = FileDeletionLog(clock = clock)
 
     // Projects (each has its own canvas; canvas use cases act on the active one)
     val projects = ProjectStore(JsonProjectRepository(), events, scope)
@@ -189,12 +191,12 @@ class AerieServices {
         projects, presets, git, worktreeSetup, shellSyntax,
         mcpConfigOf = mcpConfigFiles::pathOf,
     )
-    val closeWorkspace = CloseWorkspace(projects, git, stopSession)
+    val closeWorkspace = CloseWorkspace(projects, git, stopSession, deletions)
     val deleteBoard = DeleteBoard(projects, closeWorkspace)
     val retryWorkspaceSetup = RetryWorkspaceSetup(projects, worktreeSetup)
     val listBranches = ListBranches(projects, git)
     val listLeftovers = ListLeftovers(projects, git)
-    val removeLeftover = RemoveLeftover(listLeftovers, git)
+    val removeLeftover = RemoveLeftover(listLeftovers, git, deletions)
     private val checkWorkspaces = CheckWorkspacesOnLaunch(projects, worktreeSetup)
 
     // Master terminal (one orchestrating agent per project, docked at the side)

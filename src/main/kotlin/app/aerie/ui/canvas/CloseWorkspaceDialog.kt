@@ -31,6 +31,7 @@ import kotlinx.coroutines.withContext
 /**
  * Confirms closing a workspace. For a git workspace it says that the worktree and branch will be deleted and lists
  * what would be lost (uncommitted files, commits only on its branch), so the user can ask the agent to push first.
+ * An external workspace (made outside Aerie) is only removed, and the dialog says its folder and branch stay.
  */
 @Composable
 fun CloseWorkspaceDialog(workspace: Workspace, loadWorkAtRisk: () -> WorkAtRisk, onDelete: () -> Unit, onCancel: () -> Unit) {
@@ -48,6 +49,12 @@ fun CloseWorkspaceDialog(workspace: Workspace, loadWorkAtRisk: () -> WorkAtRisk,
     DialogFrame("Close “${workspace.title}”?", onCancel, width = 520.dp) {
         if (code == null) {
             Text("Its terminal stops and the workspace is removed. The folder is left as it is.", color = AerieColors.textMuted, fontSize = 13.sp)
+        } else if (!code.ownedByAerie) {
+            Text(
+                "Its terminal stops and the workspace is removed. Its folder and branch ${code.branch} were made outside Aerie, " +
+                    "so they are left as they are.",
+                color = AerieColors.textMuted, fontSize = 13.sp,
+            )
         } else {
             Text(
                 "Its terminal stops and the worktree folder and branch ${code.branch} are deleted.",
@@ -69,9 +76,9 @@ fun CloseWorkspaceDialog(workspace: Workspace, loadWorkAtRisk: () -> WorkAtRisk,
             Spacer(Modifier.width(8.dp))
             Button(
                 onClick = onDelete,
-                enabled = code == null || risk != null,
+                enabled = code?.ownedByAerie != true || risk != null,
                 colors = ButtonDefaults.buttonColors(containerColor = AerieColors.error),
-            ) { Text(if (code == null) "Close" else "Delete") }
+            ) { Text(if (code?.ownedByAerie == true) "Delete" else "Close") }
         }
     }
 }

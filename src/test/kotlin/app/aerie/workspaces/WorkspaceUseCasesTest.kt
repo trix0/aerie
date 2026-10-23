@@ -10,7 +10,10 @@ import app.aerie.canvas.application.CanvasRepository
 import app.aerie.canvas.application.CreateBoard
 import app.aerie.canvas.domain.Canvas
 import app.aerie.canvas.domain.CanvasEvent
+import app.aerie.canvas.domain.CodeOwner
+import app.aerie.canvas.domain.TerminalConfig
 import app.aerie.canvas.domain.Workspace
+import app.aerie.canvas.domain.WorkspaceCode
 import app.aerie.canvas.domain.WorkspaceSetup
 import app.aerie.git.application.GitException
 import app.aerie.git.application.GitWorktrees
@@ -310,6 +313,74 @@ class WorkspaceUseCasesTest {
         assertEquals(listOf("remove refund-api", "delete aerie/refund-api"), git.calls.takeLast(2))
         assertNull(store.findWorkspace(id))
         assertFalse(File(worktrees, "refund-api").exists())
+    }
+
+    @Test fun `every deletion closing makes is logged with its reason`() {
+        val logged = mutableListOf<String>()
+        val logging = CloseWorkspace(store, git, StopSession(sessions)) { what, reason -> logged += "$what ($reason)" }
+        val id = created("Refund API")
+        val path = workspace(id).code!!.worktreePath
+        assertIs<CloseWorkspace.Result.Closed>(logging(id))
+        assertEquals(
+            listOf("worktree $path of ${repoDir.path} (closed workspace “Refund API”)", "branch aerie/refund-api in ${repoDir.path} (closed workspace “Refund API”)"),
+            logged,
+        )
+    }
+
+    /** A workspace on [branch] in [folder], made outside Aerie and adopted (as a repository's own setup script would). */
+    private fun external(folder: File, branch: String = "ws/refund"): TerminalId {
+        val id = TerminalId.new()
+        val code = WorkspaceCode(repoDir.path, branch, "trunk", folder.path, owner = CodeOwner.External)
+        val canvas = store.canvasOf(shop)!!
+        canvas.change { it.addWorkspace(board, id, "Theirs", TerminalConfig("claude", "~"), code = code) }
+        setup.prepareInBackground(canvas, id)
+        return id
+    }
+
+    @Test fun `closing an external workspace removes it but never touches its folder or branch`() {
+        val folder = File(root, "workspaces/refund/app").apply { mkdirs() }
+        File(folder, ".task-brief.md").writeText("brief")
+        git.worktrees += folder.canonicalPath
+        git.branches += "ws/refund"
+        git.risk = WorkAtRisk(listOf("?? .task-brief.md"))
+        val id = external(folder)
+        assertEquals(WorkspaceSetup.Ready, workspace(id).setup)
+        assertEquals(WorkAtRisk(), close.workAtRisk(id), "nothing is deleted, so nothing is at risk")
+
+        val logged = mutableListOf<String>()
+        val logging = CloseWorkspace(store, git, StopSession(sessions)) { what, _ -> logged += what }
+        assertEquals(CloseWorkspace.Result.Closed(), logging(id))
+        assertNull(store.findWorkspace(id))
+        assertTrue(File(folder, ".task-brief.md").isFile)
+        assertTrue("ws/refund" in git.branches)
+        assertTrue(git.calls.none { it.startsWith("remove") || it.startsWith("delete") }, "git calls: ${git.calls}")
+        assertTrue(logged.isEmpty())
+    }
+
+    @Test fun `an external workspace whose folder is gone is never recreated`() {
+        val id = external(File(root, "workspaces/gone/app"))
+        val setup = assertIs<WorkspaceSetup.Failed>(workspace(id).setup)
+        assertTrue("does not recreate" in setup.reason, setup.reason)
+        assertTrue(git.calls.none { it.startsWith("add") || it.startsWith("checkout") }, "git calls: ${git.calls}")
+        assertFalse(File(root, "workspaces/gone/app").exists())
+
+        assertTrue(retry(id))
+        assertIs<WorkspaceSetup.Failed>(workspace(id).setup)
+        assertFalse(File(root, "workspaces/gone/app").exists())
+    }
+
+    @Test fun `deleting a board leaves external workspaces' folders and branches alone`() {
+        val folder = File(root, "workspaces/refund/app").apply { mkdirs() }
+        git.worktrees += folder.canonicalPath
+        git.branches += "ws/refund"
+        val ours = created("Login")
+        external(folder)
+        assertEquals(listOf(ours), deleteBoard.workAtRisk(board, shop).map { it.workspace.id })
+
+        assertEquals(DeleteBoard.Result.Deleted(), deleteBoard(board, shop))
+        assertTrue(folder.isDirectory)
+        assertTrue("ws/refund" in git.branches)
+        assertTrue("remove login" in git.calls && "remove app" !in git.calls)
     }
 
     @Test fun `untracked files the same as the repository's own copy are not work at risk`() {

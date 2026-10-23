@@ -8,7 +8,22 @@ data class WorkspaceCode(
     /** The branch the workspace's branch was created from. */
     val baseBranch: String,
     val worktreePath: String,
-)
+    /** Who made the folder and branch, and so who may delete them. */
+    val owner: CodeOwner = CodeOwner.Aerie,
+) {
+    val ownedByAerie: Boolean get() = owner == CodeOwner.Aerie
+}
+
+/**
+ * Who a workspace's folder and branch belong to. Aerie deletes only what it created: closing an [External]
+ * workspace removes it from the canvas and leaves its folder and branch as they are.
+ */
+enum class CodeOwner {
+    /** Aerie created the worktree and branch; closing deletes them (after showing what would be lost). */
+    Aerie,
+    /** Made outside Aerie (e.g. by a repository's own setup script) and adopted; Aerie never deletes or recreates it. */
+    External,
+}
 
 /** How far a workspace is in getting its code ready. Only [Ready] workspaces run a terminal. */
 sealed interface WorkspaceSetup {

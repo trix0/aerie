@@ -159,7 +159,7 @@ fun WorkspaceView(
                         )
                         workspace.code?.let { code ->
                             BasicText(
-                                "⎇ ${code.branch}",
+                                "⎇ ${code.branch}" + if (code.ownedByAerie) "" else " · external",
                                 Modifier.weight(1f, fill = false),
                                 style = TextStyle(color = AerieColors.textMuted, fontSize = 11.sp),
                                 maxLines = 1,
@@ -207,10 +207,12 @@ fun WorkspaceView(
 @Composable
 private fun SetupPanel(workspace: Workspace, onRetry: () -> Unit, onRemove: () -> Unit, modifier: Modifier) {
     val code = workspace.code
+    val external = code?.ownedByAerie == false
     val (headline, detail) = when (val setup = workspace.setup) {
-        WorkspaceSetup.Preparing -> "Preparing the worktree…" to code?.let { "Branch ${it.branch} from ${it.baseBranch}" }
-        WorkspaceSetup.Missing -> "The worktree folder is gone" to code?.worktreePath
-        is WorkspaceSetup.Failed -> "Could not create the worktree" to setup.reason
+        WorkspaceSetup.Preparing -> (if (external) "Checking the folder…" else "Preparing the worktree…") to
+            code?.let { if (external) it.worktreePath else "Branch ${it.branch} from ${it.baseBranch}" }
+        WorkspaceSetup.Missing -> (if (external) "The folder is gone" else "The worktree folder is gone") to code?.worktreePath
+        is WorkspaceSetup.Failed -> (if (external) "Could not use the folder" else "Could not create the worktree") to setup.reason
         WorkspaceSetup.Ready -> return
     }
     Column(
@@ -228,7 +230,7 @@ private fun SetupPanel(workspace: Workspace, onRetry: () -> Unit, onRemove: () -
         }
         if (failed) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PillButton(if (workspace.setup == WorkspaceSetup.Missing) "Recreate" else "Retry", onRetry)
+                PillButton(if (workspace.setup == WorkspaceSetup.Missing && !external) "Recreate" else "Retry", onRetry)
                 PillButton("Remove", onRemove, AerieColors.error)
             }
         }

@@ -8,6 +8,7 @@ import app.aerie.canvas.domain.CanvasBackground
 import app.aerie.canvas.domain.Collect
 import app.aerie.canvas.domain.Canvas
 import app.aerie.canvas.domain.ChecklistItem
+import app.aerie.canvas.domain.CodeOwner
 import app.aerie.canvas.domain.Note
 import app.aerie.canvas.domain.NoteText
 import app.aerie.canvas.domain.Workspace
@@ -182,10 +183,13 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
     }
 
     private fun code(c: WorkspaceCode) =
-        mapOf("repo" to c.repoPath, "branch" to c.branch, "base" to c.baseBranch, "worktree" to c.worktreePath)
+        mapOf("repo" to c.repoPath, "branch" to c.branch, "base" to c.baseBranch, "worktree" to c.worktreePath, "owner" to c.owner.name.lowercase())
 
-    private fun codeOf(m: Map<*, *>) =
-        WorkspaceCode(m["repo"] as String, m["branch"] as String, m["base"] as String, m["worktree"] as String)
+    private fun codeOf(m: Map<*, *>) = WorkspaceCode(
+        m["repo"] as String, m["branch"] as String, m["base"] as String, m["worktree"] as String,
+        // Anything but "aerie" counts as external: Aerie must never delete a folder it is not sure it made.
+        owner = if (m["owner"] == null || m["owner"] == "aerie") CodeOwner.Aerie else CodeOwner.External,
+    )
 
     private fun setupName(s: WorkspaceSetup) = when (s) {
         WorkspaceSetup.Preparing -> "preparing"

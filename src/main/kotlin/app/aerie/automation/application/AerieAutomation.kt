@@ -580,11 +580,11 @@ class AerieAutomation(
 
     /**
      * Closes a workspace: stops its terminal and deletes its worktree and branch. Refuses while that would lose
-     * uncommitted files or commits only its branch has, unless [discardWork].
+     * uncommitted files or commits only its branch has, unless [discardWork]. External workspaces are only removed.
      */
     fun closeWorkspace(workspaceRef: String, discardWork: Boolean, projectRef: String?): Map<String, Any?> {
         val (_, _, workspace) = resolveWorkspace(workspaceRef, projectRef)
-        val code = workspace.code
+        val code = workspace.code?.takeIf { it.ownedByAerie }
         if (code != null && !discardWork) {
             val risk = try {
                 closeWorkspace.workAtRisk(workspace.id)
@@ -600,7 +600,11 @@ class AerieAutomation(
             }
         }
         return when (val result = closeWorkspace.invoke(workspace.id)) {
-            is CloseWorkspace.Result.Closed -> mapOf("closed" to workspace.title, "warning" to result.warning)
+            is CloseWorkspace.Result.Closed -> mapOf(
+                "closed" to workspace.title,
+                "warning" to result.warning,
+                "kept" to workspace.code?.takeIf { !it.ownedByAerie }?.let { "${it.worktreePath} (branch ${it.branch}): made outside Aerie, left as it is" },
+            )
             CloseWorkspace.Result.NotFound -> throw AutomationException("'${workspace.title}' no longer exists.")
             is CloseWorkspace.Result.Failed -> throw AutomationException("Could not close '${workspace.title}': ${result.reason}")
         }
@@ -951,6 +955,8 @@ class AerieAutomation(
             "collapsed" to workspace.collapsed,
             "branch" to workspace.code?.branch,
             "baseBranch" to workspace.code?.baseBranch,
+            // Who made its folder and branch: "aerie" (closing deletes them) or "external" (never deleted); null: plain.
+            "owner" to workspace.code?.owner?.name?.lowercase(),
             "setup" to setupName(workspace.setup),
             "ownWindow" to windows.isOpen(workspace.id),
         )

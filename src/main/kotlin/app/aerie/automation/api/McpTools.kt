@@ -527,7 +527,9 @@ class McpTools(private val automation: AerieAutomation) {
             "close_workspace",
             "Close a workspace: stop its terminal and delete its worktree and branch. Refused when that would lose work " +
                 "(uncommitted files, or commits that are on no other branch and not pushed); the refusal lists them. " +
-                "Ask the workspace's agent to commit and push or open a pull request first, or pass discard_work: true to delete anyway.",
+                "Ask the workspace's agent to commit and push or open a pull request first, or pass discard_work: true to delete anyway. " +
+                "A workspace with owner external (folder and branch made outside Aerie) is only removed from the canvas: " +
+                "its folder and branch are never deleted.",
             listOf(workspace(), Param("discard_work", "boolean", "Delete even if work would be lost (default false)"), project),
         ) { a -> automation.closeWorkspace(a.string("workspace"), a.bool("discard_work") ?: false, a.project) },
 

@@ -40,13 +40,20 @@ class WorktreeSetup(
         store.change { if (error == null) it.markWorkspaceReady(id) else it.markWorkspaceFailed(id, error) }
     }
 
-    /** Uses the folder if it already is the worktree (e.g. after a crash), else checks the branch out or creates it. */
+    /**
+     * Uses the folder if it already is the worktree (e.g. after a crash), else checks the branch out or creates it.
+     * An external workspace's folder is only checked: Aerie did not make it, so it never makes it again.
+     */
     private fun ensureWorktree(code: WorkspaceCode) {
         val folder = File(code.worktreePath)
         if (folder.isDirectory) {
             val root = git.repoRoot(folder.path)
             if (root != null && File(root).canonicalPath == folder.canonicalPath) return
+            if (!code.ownedByAerie) throw GitException("The folder ${folder.path} is no longer a git checkout.")
             throw GitException("The folder ${folder.path} already exists and is not this workspace's worktree. Move it away and retry.")
+        }
+        if (!code.ownedByAerie) {
+            throw GitException("The folder ${folder.path} is gone. It was made outside Aerie, so Aerie does not recreate it: set it up again the way it was made, then retry.")
         }
         if (code.branch in git.localBranches(code.repoPath)) {
             git.checkoutWorktree(code.repoPath, code.worktreePath, code.branch)

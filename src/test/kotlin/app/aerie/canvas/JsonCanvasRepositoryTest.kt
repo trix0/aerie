@@ -3,9 +3,11 @@ package app.aerie.canvas
 import app.aerie.canvas.domain.BoardRule
 import app.aerie.canvas.domain.Canvas
 import app.aerie.canvas.domain.CanvasBackground
+import app.aerie.canvas.domain.CodeOwner
 import app.aerie.canvas.domain.Collect
 import app.aerie.canvas.domain.TerminalConfig
 import app.aerie.canvas.domain.Tint
+import app.aerie.canvas.domain.WorkspaceCode
 import app.aerie.canvas.infrastructure.JsonCanvasRepository
 import app.aerie.shared.kernel.BoardId
 import app.aerie.shared.kernel.TerminalId
@@ -42,5 +44,25 @@ class JsonCanvasRepositoryTest {
         assertEquals(BoardRule(Collect.NeedsInput, sendBack = false), loaded.board(questions)!!.rule)
         assertEquals(running, loaded.findWorkspace(term)!!.second.cameFrom)
         assertEquals(CanvasBackground(CanvasBackground.Pattern.Grid, Tint.Teal, "bg_0123abcd.png"), loaded.background)
+    }
+
+    @Test fun `who owns a workspace's code round-trips, and an unknown owner counts as external`() {
+        val running = BoardId("a_running")
+        val ours = TerminalId("t_ours")
+        val theirs = TerminalId("t_theirs")
+        val code = WorkspaceCode("/repo", "aerie/a", "main", "/repo.aerie-worktrees/a")
+        val canvas = Canvas()
+            .createBoard(running, "Running", WorldPoint(0f, 0f)).canvas
+            .addWorkspace(running, ours, "Ours", TerminalConfig("claude", "~"), code = code).canvas
+            .addWorkspace(running, theirs, "Theirs", TerminalConfig("claude", "~"), code = code.copy(branch = "ws/b", owner = CodeOwner.External)).canvas
+
+        val file = File(dir, "canvas.json")
+        JsonCanvasRepository(file).save(canvas)
+        val loaded = JsonCanvasRepository(file).load()!!
+        assertEquals(CodeOwner.Aerie, loaded.findWorkspace(ours)!!.second.code!!.owner)
+        assertEquals(CodeOwner.External, loaded.findWorkspace(theirs)!!.second.code!!.owner)
+
+        file.writeText(file.readText().replace("\"owner\": \"aerie\"", "\"owner\": \"someone\""))
+        assertEquals(CodeOwner.External, JsonCanvasRepository(file).load()!!.findWorkspace(ours)!!.second.code!!.owner)
     }
 }

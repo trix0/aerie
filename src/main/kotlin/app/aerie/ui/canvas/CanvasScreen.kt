@@ -406,7 +406,8 @@ private fun menuEntries(
             when {
                 workspace.canRun -> MenuEntry.Item("Restart") { relaunch(services, canvas, id) }
                 setup is WorkspaceSetup.Failed -> MenuEntry.Item("Retry") { services.retryWorkspaceSetup(id) }
-                setup == WorkspaceSetup.Missing -> MenuEntry.Item("Recreate worktree") { services.retryWorkspaceSetup(id) }
+                setup == WorkspaceSetup.Missing ->
+                    MenuEntry.Item(if (workspace.code?.ownedByAerie == false) "Retry" else "Recreate worktree") { services.retryWorkspaceSetup(id) }
                 else -> null
             },
             MenuEntry.Item(if (workspace.code != null) "Close workspace…" else "Close terminal…", danger = true) { onCloseWorkspace(id) },
