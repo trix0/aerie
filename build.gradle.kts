@@ -62,8 +62,8 @@ compose.desktop {
             windows {
                 menuGroup = "Aerie"
                 upgradeUuid = "6c1f6a8e-2b5d-4c55-9a7e-4f0f6c3a9d21"
-                // Installs for the current user only: no administrator rights needed.
-                perUserInstall = true
+                // Installs for all users in Program Files (asks for administrator rights once, when installing).
+                perUserInstall = false
                 shortcut = true
                 iconFile.set(project.file("packaging/aerie.ico"))
             }
