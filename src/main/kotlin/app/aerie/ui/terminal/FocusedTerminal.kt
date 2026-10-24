@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,12 +75,15 @@ fun FocusedTerminal(
             StatusDot(status?.status, 12.dp)
             BasicText(workspace.title, style = TextStyle(color = AerieColors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold))
             status?.let { Chip(it.status.label, AerieColors.of(it.status)) }
+            // Only the folder, on one line: the command can be very long (agent options, a project's launch wrapper).
             BasicText(
-                workspace.config.command.ifBlank { "shell" } + " · " + workspace.config.workingDirectory,
+                workspace.config.workingDirectory.replace(System.getProperty("user.home"), "~"),
+                Modifier.weight(1f),
                 style = TextStyle(color = AerieColors.textMuted, fontSize = 12.sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.weight(1f))
-            BasicText("${primaryModifierLabel}Enter to go back", style = TextStyle(color = AerieColors.textMuted, fontSize = 12.sp))
+            BasicText("${primaryModifierLabel}Enter to go back", style = TextStyle(color = AerieColors.textMuted, fontSize = 12.sp), maxLines = 1)
             PillButton("Open in new window", onPopOut)
             PillButton("Back to board", onClose)
         }
