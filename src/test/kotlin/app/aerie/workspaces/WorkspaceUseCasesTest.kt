@@ -46,6 +46,10 @@ import app.aerie.workspaces.application.CheckWorkspacesOnLaunch
 import app.aerie.workspaces.application.CloseWorkspace
 import app.aerie.workspaces.application.CreateWorkspace
 import app.aerie.workspaces.application.DeleteBoard
+import app.aerie.workspaces.application.FindExternalWorkspaces
+import app.aerie.workspaces.application.ImportExternalWorkspaces
+import app.aerie.projects.application.SetExternalWorkspaces
+import app.aerie.projects.domain.ExternalWorkspaces
 import app.aerie.workspaces.application.ListBranches
 import app.aerie.workspaces.application.ListLeftovers
 import app.aerie.workspaces.application.RemoveLeftover
@@ -381,6 +385,53 @@ class WorkspaceUseCasesTest {
         assertTrue("no folder" in reasons[1], reasons[1])
         assertTrue("not a git checkout" in reasons[2], reasons[2])
         assertTrue("not a full path" in reasons[3], reasons[3])
+    }
+
+    private val find = FindExternalWorkspaces(store, git)
+    private val import = ImportExternalWorkspaces(find, create)
+
+    @Test fun `external workspaces are found by their marker file and imported once`() {
+        assertEquals(FindExternalWorkspaces.Result.NotSet, find(shop))
+        assertEquals(SetExternalWorkspaces.Result.Updated, SetExternalWorkspaces(store)(shop, ExternalWorkspaces("..\\sessions\\", ".marker", "app/")))
+        for (name in listOf("refund", "old", "broken")) File(root, "sessions/$name/.marker").apply { parentFile.mkdirs() }.writeText("")
+        val refund = madeElsewhere("sessions/refund/app")
+        File(root, "sessions/old/app").mkdirs()
+        File(root, "sessions/stray/app").mkdirs()
+
+        val listed = assertIs<FindExternalWorkspaces.Result.Listed>(find(shop))
+        assertEquals(listOf("broken", "old", "refund"), listed.workspaces.map { it.name })
+        val (broken, old, found) = listed.workspaces
+        assertTrue("no folder app" in broken.problem!!, broken.problem)
+        assertTrue("not a git checkout" in old.problem!!, old.problem)
+        assertEquals(refund.canonicalPath, found.checkout)
+        assertEquals("ws/refund", found.branch)
+        assertTrue(found.importable)
+
+        val imported = assertIs<ImportExternalWorkspaces.Result.Imported>(import(shop, board))
+        val (title, id) = imported.workspaces.single()
+        assertEquals("refund", title)
+        assertEquals("refund", workspace(id).title)
+        assertEquals(CodeOwner.External, workspace(id).code!!.owner)
+        assertEquals(setOf("broken", "old"), imported.skipped.keys)
+
+        assertEquals("refund", assertIs<FindExternalWorkspaces.Result.Listed>(find(shop)).workspaces.last().onCanvas)
+        val again = assertIs<ImportExternalWorkspaces.Result.Imported>(import(shop, board, listOf("Refund", "ghost")))
+        assertTrue(again.workspaces.isEmpty())
+        assertEquals(listOf("refund", "ghost"), again.skipped.keys.toList())
+    }
+
+    @Test fun `external workspace settings are cleaned, or refused without changing anything`() {
+        val set = SetExternalWorkspaces(store)
+        set(shop, ExternalWorkspaces(" sessions ", " .marker ", "./app"))
+        assertEquals(ExternalWorkspaces("sessions", ".marker", "app"), store.projects.value.find(shop)!!.externalWorkspaces)
+        for (bad in listOf(ExternalWorkspaces(" "), ExternalWorkspaces("s", "a/b"), ExternalWorkspaces("s", "", "../up"), ExternalWorkspaces("s", "", "C:/x"))) {
+            assertIs<SetExternalWorkspaces.Result.Refused>(set(shop, bad))
+        }
+        assertEquals(ExternalWorkspaces("sessions", ".marker", "app"), store.projects.value.find(shop)!!.externalWorkspaces)
+        set(shop, null)
+        assertNull(store.projects.value.find(shop)!!.externalWorkspaces)
+        set(plainProject, ExternalWorkspaces("relative"))
+        assertTrue("no repository" in assertIs<FindExternalWorkspaces.Result.Failed>(find(plainProject)).reason)
     }
 
     @Test fun `closing an external workspace removes it but never touches its folder or branch`() {

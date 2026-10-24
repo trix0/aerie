@@ -49,9 +49,11 @@ import app.aerie.projects.application.AddProject
 import app.aerie.projects.application.RemoveMcpServer
 import app.aerie.projects.application.UpdateMcpServer
 import app.aerie.projects.application.ProjectStore
+import app.aerie.projects.application.SetExternalWorkspaces
 import app.aerie.projects.application.SwitchProject
 import app.aerie.projects.application.UpdateProjectSettings
 import app.aerie.projects.domain.McpServer
+import app.aerie.projects.domain.ExternalWorkspaces
 import app.aerie.projects.domain.Project
 import app.aerie.sessions.application.SendInput
 import app.aerie.sessions.application.SessionRegistry
@@ -63,6 +65,8 @@ import app.aerie.shared.kernel.WorldPoint
 import app.aerie.shared.kernel.WorldSize
 import app.aerie.workspaces.application.CloseWorkspace
 import app.aerie.workspaces.application.CreateWorkspace
+import app.aerie.workspaces.application.FindExternalWorkspaces
+import app.aerie.workspaces.application.ImportExternalWorkspaces
 import app.aerie.workspaces.application.DeleteBoard
 import app.aerie.workspaces.application.ListBranches
 import app.aerie.workspaces.application.ListLeftovers
@@ -128,6 +132,9 @@ class AerieAutomation(
     private val setCanvasPicture: SetCanvasPicture,
     private val listLeftovers: ListLeftovers,
     private val removeLeftover: RemoveLeftover,
+    private val setExternalWorkspaces: SetExternalWorkspaces,
+    private val findExternalWorkspaces: FindExternalWorkspaces,
+    private val importExternalWorkspaces: ImportExternalWorkspaces,
     private val startMaster: StartMasterTerminal,
     private val windows: TerminalWindows,
     private val openTerminalWindow: OpenTerminalWindow,
@@ -350,6 +357,62 @@ class AerieAutomation(
             UpdateProjectSettings.Result.Updated -> Unit
         }
         return projectView(projects.projects.value.find(project.id)!!, store(project))
+    }
+
+    /** Sets where a project's workspaces made outside Aerie live ([folder] null or blank clears it). */
+    fun setExternalWorkspaces(folder: String?, marker: String?, startIn: String?, projectRef: String?): Map<String, Any?> {
+        val project = resolveProject(projectRef)
+        val settings = folder?.takeIf { it.isNotBlank() }?.let { ExternalWorkspaces(it, marker.orEmpty(), startIn.orEmpty()) }
+        when (val result = setExternalWorkspaces.invoke(project.id, settings)) {
+            is SetExternalWorkspaces.Result.Refused -> throw AutomationException(result.reason)
+            SetExternalWorkspaces.Result.NotFound -> throw AutomationException("Project '${project.name}' no longer exists.")
+            SetExternalWorkspaces.Result.Updated -> Unit
+        }
+        return projectView(projects.projects.value.find(project.id)!!, store(project))
+    }
+
+    /** The workspaces made outside Aerie in a project's workspaces folder, and which can be imported. */
+    fun listExternalWorkspaces(projectRef: String?): Map<String, Any?> {
+        val project = resolveProject(projectRef)
+        val listed = listed(project, findExternalWorkspaces.invoke(project.id))
+        return mapOf(
+            "project" to project.name,
+            "folder" to listed.folder,
+            "workspaces" to listed.workspaces.map {
+                mapOf(
+                    "name" to it.name, "folder" to it.folder, "checkout" to it.checkout, "branch" to it.branch,
+                    "importable" to it.importable, "workspace" to it.onCanvas, "problem" to it.problem,
+                )
+            },
+        )
+    }
+
+    /** Adds workspaces made outside Aerie to a board as external workspaces: [names], or all that can be. */
+    fun importExternalWorkspaces(boardRef: String, names: List<String>?, presetRef: String?, projectRef: String?): Map<String, Any?> {
+        val (project, board) = resolveBoard(boardRef, projectRef)
+        val preset = presetRef?.let { resolvePreset(it) }
+        return when (val result = importExternalWorkspaces.invoke(project.id, board.id, names?.takeIf { it.isNotEmpty() }, preset?.id)) {
+            is ImportExternalWorkspaces.Result.NotListed -> notListed(project, result.listing)
+            is ImportExternalWorkspaces.Result.Imported -> {
+                val canvas = store(project).canvas.value
+                mapOf(
+                    "imported" to result.workspaces.mapNotNull { (_, id) -> canvas.findWorkspace(id)?.second?.let { workspaceView(it) } },
+                    "skipped" to result.skipped.map { (name, reason) -> mapOf("name" to name, "reason" to reason) },
+                )
+            }
+        }
+    }
+
+    private fun listed(project: Project, result: FindExternalWorkspaces.Result): FindExternalWorkspaces.Result.Listed =
+        result as? FindExternalWorkspaces.Result.Listed ?: notListed(project, result)
+
+    private fun notListed(project: Project, result: FindExternalWorkspaces.Result): Nothing = when (result) {
+        is FindExternalWorkspaces.Result.Listed -> throw AutomationException("Could not import from ${result.folder}.")
+        FindExternalWorkspaces.Result.NotSet -> throw AutomationException(
+            "'${project.name}' does not say where its external workspaces are: call set_external_workspaces first.",
+        )
+        FindExternalWorkspaces.Result.ProjectNotFound -> throw AutomationException("Project '${project.name}' no longer exists.")
+        is FindExternalWorkspaces.Result.Failed -> throw AutomationException(result.reason)
     }
 
     // ----------------------------------------------------------------- queries
@@ -914,6 +977,7 @@ class AerieAutomation(
             "defaultPreset" to presets.library.value.resolve(project.defaultPresetId).name,
             "masterPreset" to MasterTerminal.presetFor(project, presets.library.value).name,
             "copyIntoWorktrees" to project.copyIntoWorktrees,
+            "externalWorkspaces" to project.externalWorkspaces?.let { mapOf("folder" to it.folder, "marker" to it.marker, "startIn" to it.startIn) },
             "boards" to store.canvas.value.boards.size,
             "workspaces" to workspaces.size,
             "summary" to StatusSummary.of(workspaces.map { statuses.value[it.id]?.status }).text,

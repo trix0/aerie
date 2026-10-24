@@ -198,6 +198,39 @@ class McpTools(private val automation: AerieAutomation) {
             listOf(Param("files", "array", "Paths relative to the repository, e.g. [\".env\", \".env.local\"]", required = true, itemType = "string"), project),
         ) { a -> automation.setWorktreeCopies(a.strings("files"), a.project) },
 
+        Tool(
+            "set_external_workspaces",
+            "Say where a project's workspaces made outside Aerie live (e.g. by the repository's own setup script), so " +
+                "list_external_workspaces can find them: every folder in `folder` that holds the `marker` file is one workspace, " +
+                "and its terminal starts in the checkout `start_in` inside it. Example: folder '.intempus-workspaces', marker " +
+                "'.intempus-workspace', start_in 'native-app-agent-context'. Omit folder (or pass '') to clear it.",
+            listOf(
+                Param("folder", "string", "Folder holding the workspace folders: relative to the project's repository (.. allowed), or a full path"),
+                Param("marker", "string", "File name every workspace folder holds (default: none, every folder counts)"),
+                Param("start_in", "string", "Path inside each workspace folder of the git checkout to start in (default: the workspace folder itself)"),
+                project,
+            ),
+        ) { a -> automation.setExternalWorkspaces(a.stringOrNull("folder"), a.stringOrNull("marker"), a.stringOrNull("start_in"), a.project) },
+
+        Tool(
+            "list_external_workspaces",
+            "List the workspaces made outside Aerie in a project's workspaces folder (see set_external_workspaces): name, " +
+                "the checkout the terminal starts in, its branch, and whether it can be imported (or which workspace already uses it).",
+            listOf(project),
+        ) { a -> automation.listExternalWorkspaces(a.project) },
+
+        Tool(
+            "import_external_workspaces",
+            "Add workspaces made outside Aerie (see list_external_workspaces) to a board, titled by their folder name. They " +
+                "get owner external: closing them only removes them from the canvas and never deletes their folders or branches.",
+            listOf(
+                Param("board", "string", "Board id or title to add them to", required = true),
+                Param("names", "array", "Names to import (default: every one that can be)", itemType = "string"),
+                Param("preset", "string", "Agent preset they run (default: the project's default preset)"),
+                project,
+            ),
+        ) { a -> automation.importExternalWorkspaces(a.string("board"), a.stringsOrNull("names"), a.stringOrNull("preset"), a.project) },
+
         // ------------------------------------------------------------- project MCP servers
 
         Tool(

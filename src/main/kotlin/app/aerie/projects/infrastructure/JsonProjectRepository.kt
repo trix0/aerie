@@ -3,6 +3,7 @@ package app.aerie.projects.infrastructure
 import app.aerie.canvas.application.CanvasRepository
 import app.aerie.canvas.infrastructure.JsonCanvasRepository
 import app.aerie.projects.application.ProjectRepository
+import app.aerie.projects.domain.ExternalWorkspaces
 import app.aerie.projects.domain.McpServer
 import app.aerie.projects.domain.Project
 import app.aerie.projects.domain.ProjectList
@@ -57,6 +58,7 @@ class JsonProjectRepository(private val dir: File = AppData.dir) : ProjectReposi
                 "shareAerie" to p.shareAerie,
                 "masterPreset" to p.masterPresetId?.value,
                 "copyIntoWorktrees" to p.copyIntoWorktrees,
+                "externalWorkspaces" to p.externalWorkspaces?.let { mapOf("folder" to it.folder, "marker" to it.marker, "startIn" to it.startIn) },
             )
         },
     )
@@ -75,6 +77,9 @@ class JsonProjectRepository(private val dir: File = AppData.dir) : ProjectReposi
                 shareAerie = p["shareAerie"] as? Boolean ?: false,
                 masterPresetId = (p["masterPreset"] as? String)?.let(::PresetId),
                 copyIntoWorktrees = (p["copyIntoWorktrees"] as? List<*>)?.map { it as String } ?: emptyList(),
+                externalWorkspaces = (p["externalWorkspaces"] as? Map<*, *>)?.let {
+                    ExternalWorkspaces(it["folder"] as String, it["marker"] as? String ?: "", it["startIn"] as? String ?: "")
+                },
             )
         }
         val active = ProjectId(m["activeProject"] as String).takeIf { id -> projects.any { it.id == id } } ?: projects.first().id

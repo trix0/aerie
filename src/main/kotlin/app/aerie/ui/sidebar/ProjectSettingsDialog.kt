@@ -23,6 +23,7 @@ import app.aerie.agents.domain.AgentPreset
 import app.aerie.agents.domain.McpInput
 import app.aerie.agents.domain.PresetLibrary
 import app.aerie.master.domain.MasterTerminal
+import app.aerie.projects.domain.ExternalWorkspaces
 import app.aerie.projects.domain.Project
 import app.aerie.ui.common.BranchPicker
 import app.aerie.ui.common.DialogFrame
@@ -33,8 +34,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * A project's name, the branch new workspaces start from, the files copied into their worktrees (e.g. `.env`), the agent
- * preset they run by default and the one its master terminal runs. "Remove from Aerie" forgets the project (after a second click); its repository, worktrees and branches stay on disk.
+ * A project's name, the branch new workspaces start from, the files copied into their worktrees (e.g. `.env`), where
+ * workspaces made outside Aerie live (to import them), the agent preset they run by default and the one its master terminal runs. "Remove from Aerie" forgets the project (after a second click); its repository, worktrees and branches stay on disk.
  */
 @Composable
 fun ProjectSettingsDialog(
@@ -43,7 +44,7 @@ fun ProjectSettingsDialog(
     canRemove: Boolean,
     loadBranches: () -> ListBranches.Result,
     /** Saves; returns why it could not (e.g. a file to copy outside the repository), or null when saved. */
-    onSave: (name: String, baseBranch: String?, defaultPreset: AgentPreset, masterPreset: AgentPreset, copies: List<String>) -> String?,
+    onSave: (name: String, baseBranch: String?, defaultPreset: AgentPreset, masterPreset: AgentPreset, copies: List<String>, external: ExternalWorkspaces?) -> String?,
     onRemove: () -> Unit,
     /** Opens the project's MCP servers (closing this dialog without saving). */
     onOpenMcpServers: () -> Unit,
@@ -54,10 +55,16 @@ fun ProjectSettingsDialog(
     var preset by remember { mutableStateOf(presets.resolve(project.defaultPresetId)) }
     var masterPreset by remember { mutableStateOf(MasterTerminal.presetFor(project, presets)) }
     var copies by remember { mutableStateOf(project.copyIntoWorktrees.joinToString(", ")) }
+    var externalFolder by remember { mutableStateOf(project.externalWorkspaces?.folder.orEmpty()) }
+    var marker by remember { mutableStateOf(project.externalWorkspaces?.marker.orEmpty()) }
+    var startIn by remember { mutableStateOf(project.externalWorkspaces?.startIn.orEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmRemove by remember { mutableStateOf(false) }
     val branches by produceState<ListBranches.Result?>(null) { value = withContext(Dispatchers.IO) { loadBranches() } }
-    val submit = { error = onSave(name, base, preset, masterPreset, copies.split(',').map { it.trim() }.filter { it.isNotEmpty() }) }
+    val submit = {
+        val external = externalFolder.takeIf { it.isNotBlank() }?.let { ExternalWorkspaces(it, marker, startIn) }
+        error = onSave(name, base, preset, masterPreset, copies.split(',').map { it.trim() }.filter { it.isNotEmpty() }, external)
+    }
 
     DialogFrame("Project settings", onCancel, submit, width = 500.dp) {
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
@@ -79,8 +86,24 @@ fun ProjectSettingsDialog(
                 supportingText = { Text("Files git does not track that workspaces need, relative to the repository; comma-separated, * allowed in the name.") },
                 isError = error != null,
             )
-            error?.let { Text(it, color = AerieColors.error, fontSize = 12.sp) }
         }
+        Text("Workspaces made outside Aerie (e.g. by the repository's own setup script), to import:", color = AerieColors.textMuted, fontSize = 12.sp)
+        OutlinedTextField(
+            externalFolder, { externalFolder = it; error = null }, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Folder they are in") }, placeholder = { Text(".intempus-workspaces") },
+            supportingText = { Text("Relative to the repository, or a full path. Empty: none.") },
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                marker, { marker = it; error = null }, Modifier.weight(1f), singleLine = true,
+                label = { Text("Marker file") }, placeholder = { Text(".intempus-workspace") },
+            )
+            OutlinedTextField(
+                startIn, { startIn = it; error = null }, Modifier.weight(1f), singleLine = true,
+                label = { Text("Start in") }, placeholder = { Text("native-app-agent-context") },
+            )
+        }
+        error?.let { Text(it, color = AerieColors.error, fontSize = 12.sp) }
         Picker("New workspaces run", presets.presets, preset, "Pick a preset", { it.name }) { preset = it }
         Picker("The master terminal runs", presets.presets, masterPreset, "Pick a preset", { it.name }) { masterPreset = it }
         if (masterPreset.mcpInput == McpInput.None) {

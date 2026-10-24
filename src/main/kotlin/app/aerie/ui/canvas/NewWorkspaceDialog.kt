@@ -32,6 +32,7 @@ import app.aerie.ui.common.DialogFrame
 import app.aerie.ui.common.Picker
 import app.aerie.ui.common.AerieColors
 import app.aerie.workspaces.application.CreateWorkspace
+import app.aerie.workspaces.application.FindExternalWorkspaces
 import app.aerie.workspaces.application.ListBranches
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -40,7 +41,8 @@ import kotlinx.coroutines.withContext
  * Asks which agent preset a new workspace runs (the project's default unless [preset] is given) and its task, with
  * an optional title and an editable command line. In a git project it also asks which branch to start from and what
  * to call the new branch (made from the title until edited); in a plain project it asks for the folder instead.
- * Either kind can use an existing checkout made outside Aerie instead (an external workspace, never deleted).
+ * Either kind can use an existing checkout made outside Aerie instead (an external workspace, never deleted), picked
+ * from the project's external workspaces folder when it has one.
  */
 @Composable
 fun NewWorkspaceDialog(
@@ -48,6 +50,8 @@ fun NewWorkspaceDialog(
     project: Project,
     presets: PresetLibrary,
     loadBranches: () -> ListBranches.Result,
+    /** The workspaces made outside Aerie in the project's external workspaces folder. */
+    loadExternal: () -> FindExternalWorkspaces.Result,
     onCreate: (CreateWorkspace.Input) -> Unit,
     onCancel: () -> Unit,
     preset: AgentPreset = presets.resolve(project.defaultPresetId),
@@ -67,6 +71,12 @@ fun NewWorkspaceDialog(
     var folder by remember { mutableStateOf("") }
     val branches by produceState<ListBranches.Result?>(null) { value = withContext(Dispatchers.IO) { loadBranches() } }
     LaunchedEffect(branches) { (branches as? ListBranches.Result.Branches)?.let { if (base == null) base = it.default } }
+    val external by produceState(emptyList<FindExternalWorkspaces.Found>(), existing) {
+        if (existing && project.externalWorkspaces != null) {
+            val listed = withContext(Dispatchers.IO) { loadExternal() } as? FindExternalWorkspaces.Result.Listed
+            value = listed?.workspaces.orEmpty().filter { it.importable }
+        }
+    }
     val git = project.repoPath != null
     val focus = remember { FocusRequester() }
 
@@ -112,6 +122,13 @@ fun NewWorkspaceDialog(
             existing = it
         }
         if (existing) {
+            if (external.isNotEmpty()) {
+                Picker("Made outside Aerie", external, external.firstOrNull { it.checkout == folder }, "Pick one, or type its folder below",
+                    { "${it.name} · ${it.branch ?: "detached"}" }) {
+                    folder = it.checkout
+                    if (title.isBlank()) title = it.name
+                }
+            }
             OutlinedTextField(
                 folder, { folder = it }, Modifier.fillMaxWidth(), label = { Text("Folder of the checkout") }, singleLine = true,
                 supportingText = { Text("Full path, e.g. one your repository's own setup script made. Closing the workspace never deletes it or its branch.") },

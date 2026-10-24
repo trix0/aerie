@@ -48,6 +48,7 @@ import app.aerie.projects.application.AerieServer
 import app.aerie.projects.application.UpdateMcpServer
 import app.aerie.projects.application.ProjectStore
 import app.aerie.projects.application.RemoveProject
+import app.aerie.projects.application.SetExternalWorkspaces
 import app.aerie.projects.application.SwitchProject
 import app.aerie.projects.application.UpdateProjectSettings
 import app.aerie.projects.infrastructure.JsonMcpConfigFiles
@@ -72,6 +73,8 @@ import app.aerie.shared.kernel.Clock
 import app.aerie.workspaces.application.CheckWorkspacesOnLaunch
 import app.aerie.workspaces.application.CloseWorkspace
 import app.aerie.workspaces.application.CreateWorkspace
+import app.aerie.workspaces.application.FindExternalWorkspaces
+import app.aerie.workspaces.application.ImportExternalWorkspaces
 import app.aerie.workspaces.application.DeleteBoard
 import app.aerie.workspaces.application.ListBranches
 import app.aerie.workspaces.application.ListLeftovers
@@ -197,6 +200,9 @@ class AerieServices {
     val listBranches = ListBranches(projects, git)
     val listLeftovers = ListLeftovers(projects, git)
     val removeLeftover = RemoveLeftover(listLeftovers, git, deletions)
+    val setExternalWorkspaces = SetExternalWorkspaces(projects)
+    val findExternalWorkspaces = FindExternalWorkspaces(projects, git)
+    val importExternalWorkspaces = ImportExternalWorkspaces(findExternalWorkspaces, createWorkspace)
     private val checkWorkspaces = CheckWorkspacesOnLaunch(projects, worktreeSetup)
 
     // Master terminal (one orchestrating agent per project, docked at the side)
@@ -235,7 +241,8 @@ class AerieServices {
         addProject, switchProject, listBranches, createBoard, renameBoard, deleteBoard, arrangeBoard, styleItems,
         createNote, moveNote, resizeNote, editNoteText, deleteNote, addNoteItem, toggleNoteItem, removeNoteItem, linkNoteItem,
         createWorkspace, closeWorkspace, retryWorkspaceSetup, moveWorkspace, renameWorkspace, sessions, startSession, sendInput,
-        monitor.statuses, setBoardRule, setCanvasBackground, setCanvasPicture, listLeftovers, removeLeftover, startMaster,
+        monitor.statuses, setBoardRule, setCanvasBackground, setCanvasPicture, listLeftovers, removeLeftover,
+        setExternalWorkspaces, findExternalWorkspaces, importExternalWorkspaces, startMaster,
         terminalWindows, openTerminalWindow, closeTerminalWindow, canvasWindows, openCanvasWindow, settings, updateSettings, clock,
     )
     val apiServer: McpHttpServer = McpHttpServer(McpTools(automation), apiSettings)

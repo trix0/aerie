@@ -23,6 +23,8 @@ data class Project(
     val masterPresetId: PresetId? = null,
     /** Untracked files copied into every new worktree, e.g. `.env` (see [WorktreeCopies]). */
     val copyIntoWorktrees: List<String> = emptyList(),
+    /** Where workspaces made outside Aerie live, so they can be imported; null: not set. */
+    val externalWorkspaces: ExternalWorkspaces? = null,
 ) {
     fun mcpServer(name: String): McpServer? = mcpServers.firstOrNull { it.name.equals(name, ignoreCase = true) }
 }
@@ -92,6 +94,9 @@ data class ProjectList(val projects: List<Project>, val activeId: ProjectId) {
             p.copy(mcpServers = if (old == null) p.mcpServers + clean else p.mcpServers.map { if (it == old) clean else it })
         }
     }
+
+    /** Sets where project [id]'s external workspaces live ([settings] already cleaned, see [ExternalWorkspaces.clean]); null clears it. */
+    fun setExternalWorkspaces(id: ProjectId, settings: ExternalWorkspaces?): ProjectList = map(id) { it.copy(externalWorkspaces = settings) }
 
     fun removeMcpServer(id: ProjectId, name: String): ProjectList =
         map(id) { p -> p.copy(mcpServers = p.mcpServers.filterNot { it.name.equals(name, ignoreCase = true) }) }

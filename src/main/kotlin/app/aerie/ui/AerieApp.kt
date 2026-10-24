@@ -39,6 +39,7 @@ import app.aerie.workspaces.application.DeleteBoard
 import app.aerie.master.domain.MasterTerminal
 import app.aerie.monitoring.domain.SessionStatus
 import app.aerie.projects.application.AddProject
+import app.aerie.projects.application.SetExternalWorkspaces
 import app.aerie.projects.application.UpdateProjectSettings
 import app.aerie.canvas.domain.Board
 import app.aerie.canvas.domain.Canvas
@@ -309,6 +310,7 @@ fun AerieApp(services: AerieServices, windowId: Int, onQuit: () -> Unit) {
                     presets = presets,
                     preset = presets.resolve(adding.preset ?: shown.defaultPresetId),
                     loadBranches = { services.listBranches(shownId) },
+                    loadExternal = { services.findExternalWorkspaces(shownId) },
                     task = adding.task,
                     boards = if (adding.item != null) canvas.boards else listOf(board),
                     onCreate = { input ->
@@ -357,7 +359,9 @@ fun AerieApp(services: AerieServices, windowId: Int, onQuit: () -> Unit) {
                     presets = presets,
                     canRemove = projects.canRemove(project.id),
                     loadBranches = { services.listBranches(project.id) },
-                    onSave = { name, baseBranch, defaultPreset, masterPreset, copies ->
+                    onSave = { name, baseBranch, defaultPreset, masterPreset, copies, external ->
+                        val refused = services.setExternalWorkspaces(project.id, external) as? SetExternalWorkspaces.Result.Refused
+                        if (refused != null) return@ProjectSettingsDialog refused.reason
                         val result = services.updateProjectSettings(
                             project.id, name, baseBranch, defaultPreset.id, masterPreset = masterPreset.id,
                             copyIntoWorktrees = copies.takeIf { project.repoPath != null },
