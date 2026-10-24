@@ -216,8 +216,41 @@ class NoteTest {
         val c = canvas()
         val original = c.linkNoteItem(note, first, term).canvas.setNoteItemDone(note, second, true).canvas
             .editNoteBlock(note, c.n().blocks.first().id, "Line \"one\"\nline two").canvas
+            .setNoteTitle(note, "Release").canvas.setNoteItemDetails(note, second, "Docs", "Write the\nuser guide").canvas
+            .bringToFront(board)
         JsonCanvasRepository(file).save(original)
         assertEquals(original, JsonCanvasRepository(file).load())
+    }
+
+    @Test fun `a note has a one-line title`() {
+        val c = canvas().setNoteTitle(note, "  Release\nplan ").canvas
+        assertEquals("Release plan", c.n().title)
+        assertEquals("", c.setNoteTitle(note, "   ").canvas.n().title)
+    }
+
+    @Test fun `a task has a description, kept when the note's content is rewritten, and given to its agent`() {
+        val c = canvas().setNoteItemDetails(note, second, "User docs", "Cover install\nand upgrade").canvas
+        val item = c.n().item(second)!!
+        assertEquals("User docs", item.text)
+        assertEquals("User docs\n\nCover install\nand upgrade", item.task)
+        assertEquals("Refund API", c.n().item(first)!!.task)
+        assertEquals("User docs", c.setNoteItemDetails(note, second, "  ", "x").canvas.n().item(second)!!.text, "a blank title keeps the old one")
+
+        val rewritten = c.setNoteContent(note, "Ideas\n- [x] User docs\n- [ ] New").canvas.n()
+        assertEquals("Cover install\nand upgrade", rewritten.items.first { it.text == "User docs" }.description)
+    }
+
+    @Test fun `boards and notes share one stacking order`() {
+        val c = canvas()
+        val boardLayer = c.board(board)!!.layer
+        assertTrue(c.n().layer > boardLayer, "a new note goes on top")
+        val raised = c.bringToFront(board)
+        assertTrue(raised.board(board)!!.layer > raised.n().layer, "a touched board comes above the note")
+        assertEquals(raised, raised.bringToFront(board), "already on top: nothing changes")
+        val back = raised.bringNoteToFront(note)
+        assertTrue(back.n().layer > back.board(board)!!.layer)
+        val other = NoteId("n_2")
+        assertTrue(back.createNote(other, WorldPoint(0f, 0f)).canvas.note(other)!!.layer > back.n().layer)
     }
 
     // Use cases

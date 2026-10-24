@@ -236,7 +236,7 @@ fun AerieApp(services: AerieServices, windowId: Int, onQuit: () -> Unit) {
                                 if (board == null) {
                                     notice = "Create a board first: workspaces live in boards."
                                 } else {
-                                    addingTo = AddingWorkspace(board.id, null, item.text, NoteItemRef(noteId, item.id))
+                                    addingTo = AddingWorkspace(board.id, null, item.task, NoteItemRef(noteId, item.id), title = item.text)
                                 }
                             },
                             showBoard = showBoard,
@@ -312,6 +312,7 @@ fun AerieApp(services: AerieServices, windowId: Int, onQuit: () -> Unit) {
                     loadBranches = { services.listBranches(shownId) },
                     loadExternal = { services.findExternalWorkspaces(shownId) },
                     task = adding.task,
+                    initialTitle = adding.title,
                     boards = if (adding.item != null) canvas.boards else listOf(board),
                     onCreate = { input ->
                         addingTo = null
@@ -458,10 +459,16 @@ fun AerieApp(services: AerieServices, windowId: Int, onQuit: () -> Unit) {
 }
 
 /**
- * The New workspace dialog is open for [board], with [preset] picked (null: the project's default) and [task] filled
- * in. When it was opened from a checklist [item], that item gets linked to the new workspace.
+ * The New workspace dialog is open for [board], with [preset] picked (null: the project's default) and [task] and
+ * [title] filled in. When it was opened from a checklist [item], that item gets linked to the new workspace.
  */
-private data class AddingWorkspace(val board: BoardId, val preset: PresetId?, val task: String = "", val item: NoteItemRef? = null)
+private data class AddingWorkspace(
+    val board: BoardId,
+    val preset: PresetId?,
+    val task: String = "",
+    val item: NoteItemRef? = null,
+    val title: String = "",
+)
 
 private val MASTER_MAX_WIDTH = 1400.dp
 

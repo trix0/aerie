@@ -6,7 +6,7 @@ import app.aerie.shared.kernel.BoardId
 import app.aerie.shared.kernel.ProjectId
 import app.aerie.shared.kernel.WorldPoint
 
-/** Use case: the user drags a board by its header. Its workspaces move with it; edges snap to nearby boards. */
+/** Use case: the user drags a board by its header. Its workspaces move with it; edges snap to nearby boards and notes. */
 class MoveBoard(private val canvases: Canvases) {
 
     /**
@@ -17,7 +17,7 @@ class MoveBoard(private val canvases: Canvases) {
         var guides = emptyList<SnapGuide>()
         canvases.of(project)?.change { canvas ->
             val board = canvas.board(id) ?: return@change app.aerie.canvas.domain.CanvasChange.none(canvas)
-            val others = canvas.boards.filter { it.id != id }.map { it.bounds }
+            val others = canvas.boards.filter { it.id != id }.map { it.bounds } + canvas.notes.map { it.bounds }
             val snap = Snapping.move(board.bounds.movedTo(rawOrigin), others, threshold)
             guides = snap.guides
             canvas.moveBoard(id, snap.rect.origin)

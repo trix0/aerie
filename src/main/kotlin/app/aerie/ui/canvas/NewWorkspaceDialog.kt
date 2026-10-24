@@ -57,6 +57,8 @@ fun NewWorkspaceDialog(
     onCancel: () -> Unit,
     preset: AgentPreset = presets.resolve(project.defaultPresetId),
     task: String = "",
+    /** The title filled in (e.g. a checklist item's); empty: made from the task. */
+    initialTitle: String = "",
     /** Boards to choose from (e.g. when starting a note's checklist item); the picker shows when there is more than one. */
     boards: List<Board> = listOf(board),
 ) {
@@ -64,7 +66,7 @@ fun NewWorkspaceDialog(
     var chosen by remember { mutableStateOf(preset) }
     var command by remember { mutableStateOf(preset.command) }
     var taskText by remember { mutableStateOf(task) }
-    var title by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf(initialTitle) }
     var cwd by remember { mutableStateOf(target.defaultWorkingDirectory) }
     var base by remember { mutableStateOf<String?>(null) }
     var name by remember { mutableStateOf<String?>(null) } // null: follow the title

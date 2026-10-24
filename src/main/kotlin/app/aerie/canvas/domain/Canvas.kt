@@ -68,6 +68,8 @@ data class Board(
     val tint: Tint? = null,
     /** Null for an ordinary board; else it collects workspaces by itself. */
     val rule: BoardRule? = null,
+    /** Stacking order shared with notes: higher draws on top (see [Canvas.bringToFront]). */
+    val layer: Int = 0,
 ) {
     /** A workspace's rectangle in canvas coordinates. */
     fun worldRectOf(workspace: Workspace) =
@@ -207,7 +209,7 @@ data class Canvas(
         boards.lastOrNull { it.id != except && point in it.bounds }
 
     fun createBoard(id: BoardId, title: String, at: WorldPoint, size: WorldSize = Board.DEFAULT_SIZE): CanvasChange {
-        val board = Board(id, cleanTitle(title, "New board"), WorldRect(at.x, at.y, size.width, size.height))
+        val board = Board(id, cleanTitle(title, "New board"), WorldRect(at.x, at.y, size.width, size.height), layer = topLayer + 1)
         return CanvasChange(copy(boards = boards + board), listOf(CanvasEvent.BoardCreated(id)))
     }
 
@@ -393,10 +395,18 @@ data class Canvas(
         return copy(boards = boards - board).unlinkItems(removed.toSet(), listOf(CanvasEvent.BoardRemoved(id, removed)))
     }
 
-    /** Brings a board to the front so it draws above the others. */
+    /** The highest layer of all boards and notes (0 on an empty canvas). */
+    val topLayer: Int get() = maxOf(boards.maxOfOrNull { it.layer } ?: 0, notes.maxOfOrNull { it.layer } ?: 0)
+
+    /** Whether [layer] is the only one at the top, so the item already draws above every board and note. */
+    private fun aloneOnTop(layer: Int) = layer == topLayer && (boards.count { it.layer == layer } + notes.count { it.layer == layer }) == 1
+
+    /** Brings a board to the front so it draws above the other boards and the notes. */
     fun bringToFront(id: BoardId): Canvas {
         val board = board(id) ?: return this
-        return if (boards.last() == board) this else copy(boards = boards - board + board)
+        if (aloneOnTop(board.layer) && boards.last() == board) return this
+        val raised = board.copy(layer = if (aloneOnTop(board.layer)) board.layer else topLayer + 1)
+        return copy(boards = boards - board + raised)
     }
 
     /**
@@ -492,7 +502,7 @@ data class Canvas(
     fun createNote(id: NoteId, at: WorldPoint, content: String = "", size: WorldSize = Note.DEFAULT_SIZE): CanvasChange {
         require(note(id) == null) { "Note $id already on the canvas" }
         val bounds = WorldRect(at.x, at.y, maxOf(size.width, Note.MIN_SIZE.width), maxOf(size.height, Note.MIN_SIZE.height))
-        val note = Note(id, bounds).withContent(content)
+        val note = Note(id, bounds, layer = topLayer + 1).withContent(content)
         return CanvasChange(copy(notes = notes + note), listOf(CanvasEvent.NoteCreated(id)))
     }
 
@@ -517,11 +527,16 @@ data class Canvas(
     /** Changes the text of one block (free text or an item). */
     fun editNoteBlock(noteId: NoteId, blockId: NoteItemId, text: String): CanvasChange = updateNote(noteId) { it.editBlock(blockId, text) }
 
-    /** Brings a note to the front so it draws above the other notes. */
+    /** Brings a note to the front so it draws above the other notes and the boards. */
     fun bringNoteToFront(id: NoteId): Canvas {
         val note = note(id) ?: return this
-        return if (notes.last() == note) this else copy(notes = notes - note + note)
+        if (aloneOnTop(note.layer) && notes.last() == note) return this
+        val raised = note.copy(layer = if (aloneOnTop(note.layer)) note.layer else topLayer + 1)
+        return copy(notes = notes - note + raised)
     }
+
+    /** Names a note (shown in its header); blank removes the title. */
+    fun setNoteTitle(id: NoteId, title: String): CanvasChange = updateNote(id) { it.copy(title = Note.cleanTitle(title)) }
 
     fun removeNote(id: NoteId): CanvasChange {
         val note = note(id) ?: return CanvasChange.none(this)
@@ -555,6 +570,12 @@ data class Canvas(
 
     fun setNoteItemDone(noteId: NoteId, itemId: NoteItemId, done: Boolean): CanvasChange =
         updateItem(noteId, itemId) { it.copy(done = done) }
+
+    /** Sets a task's title (its line in the note) and its longer description. A blank title keeps the old one. */
+    fun setNoteItemDetails(noteId: NoteId, itemId: NoteItemId, title: String, description: String): CanvasChange =
+        updateItem(noteId, itemId) { item ->
+            item.copy(text = Note.cleanItemText(title).ifEmpty { item.text }, description = description.trim().take(Note.MAX_TEXT))
+        }
 
     /** Removes a block (usually an item); a linked workspace is not touched. */
     fun removeNoteBlock(noteId: NoteId, blockId: NoteItemId): CanvasChange = updateNoteDroppingLinks(noteId) { it.removeBlock(blockId) }

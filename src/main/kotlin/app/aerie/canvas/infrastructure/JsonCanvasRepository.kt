@@ -64,6 +64,7 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                 "layout" to a.layout.name,
                 "tint" to a.tint?.name,
                 "rule" to a.rule?.let { mapOf("collect" to it.collect.name, "sendBack" to it.sendBack) },
+                "layer" to a.layer,
                 "workspaces" to a.workspaces.map { c ->
                     mapOf(
                         "id" to c.id.value,
@@ -93,11 +94,14 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
             mapOf(
                 "id" to n.id.value,
                 "rect" to rect(n.bounds),
+                "title" to n.title,
+                "layer" to n.layer,
                 "blocks" to n.blocks.map { b ->
                     when (b) {
                         is NoteText -> mapOf("id" to b.id.value, "text" to b.text)
                         is ChecklistItem -> mapOf(
                             "id" to b.id.value, "item" to true, "text" to b.text, "done" to b.done, "workspace" to b.workspace?.value,
+                            "description" to b.description,
                         )
                     }
                 },
@@ -118,6 +122,7 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                     bounds = rectOf(a["rect"] as Map<*, *>),
                     defaultWorkingDirectory = a["defaultCwd"] as? String ?: "~",
                     layout = BoardLayout.entries.firstOrNull { it.name == a["layout"] } ?: BoardLayout.Grid,
+                    layer = (a["layer"] as? Number)?.toInt() ?: 0,
                     tint = Tint.entries.firstOrNull { it.name == a["tint"] },
                     rule = (a["rule"] as? Map<*, *>)?.let { r ->
                         Collect.entries.firstOrNull { it.name == r["collect"] }?.let { BoardRule(it, r["sendBack"] as? Boolean ?: true) }
@@ -164,6 +169,8 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                 Note(
                     id = id,
                     bounds = bounds,
+                    title = n["title"] as? String ?: "",
+                    layer = (n["layer"] as? Number)?.toInt() ?: 0,
                     blocks = blocks.map { it as Map<*, *> }.map { b ->
                         val id = NoteItemId(b["id"] as String)
                         if (b["item"] == true) {
@@ -172,6 +179,7 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                                 text = b["text"] as String,
                                 done = b["done"] as? Boolean ?: false,
                                 workspace = (b["workspace"] as? String)?.let(::TerminalId),
+                                description = b["description"] as? String ?: "",
                             )
                         } else {
                             NoteText(id, b["text"] as String)

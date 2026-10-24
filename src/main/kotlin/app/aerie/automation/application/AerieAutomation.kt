@@ -20,6 +20,8 @@ import app.aerie.canvas.application.CreateBoard
 import app.aerie.canvas.application.CreateNote
 import app.aerie.canvas.application.DeleteNote
 import app.aerie.canvas.application.EditNoteText
+import app.aerie.canvas.application.EditNoteItemDetails
+import app.aerie.canvas.application.RenameNote
 import app.aerie.canvas.application.LinkNoteItem
 import app.aerie.canvas.application.MoveNote
 import app.aerie.canvas.application.MoveWorkspace
@@ -113,6 +115,8 @@ class AerieAutomation(
     private val moveNote: MoveNote,
     private val resizeNote: ResizeNote,
     private val editNoteText: EditNoteText,
+    private val renameNote: RenameNote,
+    private val editNoteItemDetails: EditNoteItemDetails,
     private val deleteNote: DeleteNote,
     private val addNoteItem: AddNoteItem,
     private val toggleNoteItem: ToggleNoteItem,
@@ -537,18 +541,20 @@ class AerieAutomation(
     // ----------------------------------------------------------------- notes
 
     /** Puts a sticky note on the canvas, at (x, y) or next to everything else, with optional checklist [items]. */
-    fun createNote(text: String, items: List<String>, x: Float?, y: Float?, width: Float?, height: Float?, projectRef: String?): Map<String, Any?> {
+    fun createNote(title: String?, text: String, items: List<String>, x: Float?, y: Float?, width: Float?, height: Float?, projectRef: String?): Map<String, Any?> {
         val project = resolveProject(projectRef)
         val at = if (x != null && y != null) WorldPoint(x, y) else null
         val id = createNote.invoke(at, text, project.id) ?: throw AutomationException("Could not create the note.")
+        if (!title.isNullOrBlank()) renameNote.invoke(id, title, project.id)
         items.forEach { addNoteItem.invoke(id, it, project = project.id) }
         if (width != null || height != null) resizeNoteTo(id, width, height, project)
         return noteView(project, id)
     }
 
     /** Changes a note's text, position or size; only the given values change. */
-    fun updateNote(noteRef: String, text: String?, x: Float?, y: Float?, width: Float?, height: Float?, projectRef: String?): Map<String, Any?> {
+    fun updateNote(noteRef: String, title: String?, text: String?, x: Float?, y: Float?, width: Float?, height: Float?, projectRef: String?): Map<String, Any?> {
         val (project, note) = resolveNote(noteRef, projectRef)
+        if (title != null) renameNote.invoke(note.id, title, project.id)
         if (text != null) editNoteText.replaceAll(note.id, text, project.id)
         if (x != null || y != null) moveNote.invoke(note.id, WorldPoint(x ?: note.bounds.x, y ?: note.bounds.y), project.id)
         if (width != null || height != null) resizeNoteTo(note.id, width, height, project)
@@ -561,20 +567,22 @@ class AerieAutomation(
         return mapOf("deleted" to note.id.value)
     }
 
-    fun addNoteItem(noteRef: String, text: String, index: Int?, projectRef: String?): Map<String, Any?> {
+    fun addNoteItem(noteRef: String, text: String, description: String?, index: Int?, projectRef: String?): Map<String, Any?> {
         val (project, note) = resolveNote(noteRef, projectRef)
-        addNoteItem.invoke(note.id, text, index, project.id) ?: throw AutomationException("An item needs some text.")
+        val id = addNoteItem.invoke(note.id, text, index, project.id) ?: throw AutomationException("An item needs some text.")
+        if (!description.isNullOrBlank()) editNoteItemDetails.invoke(note.id, id, text, description, project.id)
         return noteView(project, note.id)
     }
 
-    /** Changes an item's text and/or tick. */
-    fun updateNoteItem(noteRef: String, itemRef: String, text: String?, done: Boolean?, projectRef: String?): Map<String, Any?> {
+    /** Changes an item's text, description and/or tick. */
+    fun updateNoteItem(noteRef: String, itemRef: String, text: String?, description: String?, done: Boolean?, projectRef: String?): Map<String, Any?> {
         val (project, note) = resolveNote(noteRef, projectRef)
         val item = resolveItem(note, itemRef)
         if (text != null) {
             if (text.isBlank()) throw AutomationException("An item needs some text; use remove_note_item to remove it.")
             editNoteText.invoke(note.id, item.id, text, project.id)
         }
+        if (description != null) editNoteItemDetails.invoke(note.id, item.id, text ?: item.text, description, project.id)
         if (done != null) toggleNoteItem.invoke(note.id, item.id, done, project.id)
         return noteView(project, note.id)
     }
@@ -946,10 +954,13 @@ class AerieAutomation(
         val notes = store(project).canvas.value.notes
         val r = ref.trim()
         notes.firstOrNull { it.id.value == r }?.let { return project to it }
-        val note = pick(notes, r, "note") { it.content.lineSequence().first() }
-            ?: throw AutomationException(noMatch(notes, r, "note", "Notes in '${project.name}'") { "'${it.content.lineSequence().first().take(40)}' (${it.id.value})" })
+        val note = pick(notes, r, "note") { noteName(it) }
+            ?: throw AutomationException(noMatch(notes, r, "note", "Notes in '${project.name}'") { "'${noteName(it).take(40)}' (${it.id.value})" })
         return project to note
     }
+
+    /** What a note is called: its title, else its first line. */
+    private fun noteName(note: Note) = note.title.ifBlank { note.content.lineSequence().first() }
 
     /** A checklist item by id or by (part of) its text. */
     private fun resolveItem(note: Note, ref: String): ChecklistItem {
@@ -1086,6 +1097,7 @@ class AerieAutomation(
 
     private fun noteView(canvas: Canvas, note: Note): Map<String, Any?> = mapOf(
         "id" to note.id.value,
+        "title" to note.title,
         "content" to note.content,
         "x" to note.bounds.x,
         "y" to note.bounds.y,
@@ -1095,6 +1107,7 @@ class AerieAutomation(
             mapOf(
                 "id" to item.id.value,
                 "text" to item.text,
+                "description" to item.description,
                 "done" to item.done,
                 "workspace" to item.workspace?.let { canvas.findWorkspace(it)?.second }?.let { w ->
                     mapOf("id" to w.id.value, "title" to w.title, "status" to (statuses.value[w.id]?.status?.name ?: "Starting"))

@@ -384,6 +384,7 @@ class McpTools(private val automation: AerieAutomation) {
             "Put a sticky note on the canvas: free text with checklist items anywhere in it. Notes lie freely on the canvas, not " +
                 "inside boards. Placed to the right of everything else unless x/y are given. Returns the note with its item ids.",
             listOf(
+                Param("title", "string", "Shown in the note's header, e.g. 'Release checklist'"),
                 Param("text", "string", "The note's content, several lines allowed; lines like \"- [ ] task\" or \"- [x] done\" become checklist items"),
                 Param("items", "array", "More checklist items added at the end, one line each, e.g. [\"Fix login\", \"Add tests\"]", itemType = "string"),
                 Param("x", "number", "Optional canvas x position"),
@@ -394,17 +395,18 @@ class McpTools(private val automation: AerieAutomation) {
             ),
         ) { a ->
             automation.createNote(
-                a.stringOrNull("text").orEmpty(), a.strings("items"),
+                a.stringOrNull("title"), a.stringOrNull("text").orEmpty(), a.strings("items"),
                 a.number("x")?.toFloat(), a.number("y")?.toFloat(), a.number("width")?.toFloat(), a.number("height")?.toFloat(), a.project,
             )
         },
 
         Tool(
             "update_note",
-            "Change a note's content, position or size; only the given values change. get_canvas shows each note's content " +
+            "Change a note's title, content, position or size; only the given values change. get_canvas shows each note's content " +
                 "(items as \"- [ ] text\" lines) and its item ids.",
             listOf(
                 note,
+                Param("title", "string", "New title ('' removes it)"),
                 Param("text", "string", "Replaces the whole content, written like get_canvas shows it; items whose text stays keep their id and link"),
                 Param("x", "number", "New canvas x position"),
                 Param("y", "number", "New canvas y position"),
@@ -414,7 +416,7 @@ class McpTools(private val automation: AerieAutomation) {
             ),
         ) { a ->
             automation.updateNote(
-                a.string("note"), a.stringOrNull("text"),
+                a.string("note"), a.stringOrNull("title"), a.stringOrNull("text"),
                 a.number("x")?.toFloat(), a.number("y")?.toFloat(), a.number("width")?.toFloat(), a.number("height")?.toFloat(), a.project,
             )
         },
@@ -425,14 +427,21 @@ class McpTools(private val automation: AerieAutomation) {
         ) { a -> automation.deleteNote(a.string("note"), a.project) },
 
         Tool(
-            "add_note_item", "Add a line to a note's checklist, at the end or at index (0 = first).",
-            listOf(note, Param("text", "string", "The item's text (one line)", required = true), Param("index", "integer", "Position to insert at"), project),
-        ) { a -> automation.addNoteItem(a.string("note"), a.string("text"), a.number("index")?.toInt(), a.project) },
+            "add_note_item", "Add a task to a note's checklist, at the end or at index (0 = first).",
+            listOf(
+                note, Param("text", "string", "The task's title (one line)", required = true),
+                Param("description", "string", "More about the task, several lines allowed; given to an agent started from it"),
+                Param("index", "integer", "Position to insert at"), project,
+            ),
+        ) { a -> automation.addNoteItem(a.string("note"), a.string("text"), a.stringOrNull("description"), a.number("index")?.toInt(), a.project) },
 
         Tool(
-            "update_note_item", "Change a checklist item's text, or tick / untick it.",
-            listOf(note, item, Param("text", "string", "New text"), Param("done", "boolean", "Ticked or not"), project),
-        ) { a -> automation.updateNoteItem(a.string("note"), a.string("item"), a.stringOrNull("text"), a.bool("done"), a.project) },
+            "update_note_item", "Change a checklist item's title or description, or tick / untick it.",
+            listOf(
+                note, item, Param("text", "string", "New title"), Param("description", "string", "New description ('' removes it)"),
+                Param("done", "boolean", "Ticked or not"), project,
+            ),
+        ) { a -> automation.updateNoteItem(a.string("note"), a.string("item"), a.stringOrNull("text"), a.stringOrNull("description"), a.bool("done"), a.project) },
 
         Tool(
             "remove_note_item", "Remove a line from a note's checklist. A linked workspace is not touched.",

@@ -152,10 +152,12 @@ fun Minimap(
     modifier: Modifier,
     boards: List<Board>,
     highlighted: Set<app.aerie.shared.kernel.BoardId>,
+    /** Notes on the canvas, drawn in the note colour. */
+    notes: List<WorldRect> = emptyList(),
     visible: WorldRect,
     onCenterOn: (WorldPoint) -> Unit,
 ) {
-    val world = remember(boards, visible) { unionOf(boards.map { it.bounds } + visible).inflate(120f) }
+    val world = remember(boards, notes, visible) { unionOf(boards.map { it.bounds } + notes + visible).inflate(120f) }
     val currentWorld by rememberUpdatedState(world)
     val center by rememberUpdatedState(onCenterOn)
 
@@ -191,6 +193,10 @@ fun Minimap(
                 val color = a.tint?.let(AerieColors::tint) ?: AerieColors.textMuted
                 drawRect(color.copy(alpha = 0.35f), o, sz)
                 if (a.id in highlighted) drawRect(AerieColors.needsInput, o, sz, style = Stroke(2.dp.toPx()))
+            }
+            for (n in notes) {
+                val (o, sz) = r(n)
+                drawRect(AerieColors.note.copy(alpha = 0.8f), o, sz)
             }
             val (vo, vs) = r(visible)
             drawRect(AerieColors.accent, vo, vs, style = Stroke(1.5f.dp.toPx()))

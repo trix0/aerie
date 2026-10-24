@@ -84,6 +84,10 @@ class NoteActions(
     val onResize: (WorldRect, Edges, Float, Float) -> Unit,
     val onGestureEnd: () -> Unit,
     val onFront: () -> Unit,
+    /** Typing in the note's title. */
+    val onRename: (String) -> Unit,
+    /** Opens a task's details (title and description). */
+    val onOpenDetails: (ChecklistItem) -> Unit,
     /** Typing in a text block or an item. */
     val onEditBlock: (NoteItemId, String) -> Unit,
     /** Turns line n of a text block (with its current text) into an item. */
@@ -106,9 +110,10 @@ class NoteActions(
 private data class Caret(val block: NoteItemId, val isItem: Boolean, val text: String, val line: Int, val offset: Int)
 
 /**
- * A sticky note: free text with checklist items anywhere in it. Header: drag to move, "☐ Task" turns the current line
- * into an item (or back), "• List" toggles a bullet, ✕ deletes. Items linked to a workspace show its live status
- * instead of a tick box. Resize from any edge or corner.
+ * A sticky note: an optional title, then free text with checklist items (tasks) anywhere in it. Header: drag to move,
+ * "☐ Task" turns the current line into an item (or back), "• List" toggles a bullet, ✕ deletes. Items linked to a
+ * workspace show its live status instead of a tick box; "Details" (or ≡ on one that has a description) opens a task's
+ * title and description. Resize from any edge or corner.
  */
 @Composable
 fun NoteView(
@@ -213,6 +218,10 @@ fun NoteView(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                NoteTitle(note.title, current.onRename) {
+                    val first = currentNote.blocks.first()
+                    focusRequest = NoteCursor(first.id, 0)
+                }
                 val keys = BlockKeys(
                     onCaret = { caret = it },
                     focusRequest = focusRequest,
@@ -254,6 +263,33 @@ fun NoteView(
             onStart = { startRect = currentNote.bounds; current.onFront() },
             onDrag = { edges, dx, dy -> current.onResize(startRect, edges, dx, dy) },
             onEnd = { current.onGestureEnd() },
+        )
+    }
+}
+
+/**
+ * The note's title, one line in bold above its content. Saved as typed; Enter goes on to the content ([onDone]).
+ * It follows the saved title when that changes for another reason (the API).
+ */
+@Composable
+private fun NoteTitle(saved: String, onRename: (String) -> Unit, onDone: () -> Unit) {
+    var text by remember { mutableStateOf(saved) }
+    if (Note.cleanTitle(text) != saved) text = saved
+    Box(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+        if (text.isEmpty()) BasicText("Title", style = titleStyle.copy(color = AerieColors.noteMuted))
+        BasicTextField(
+            value = text,
+            onValueChange = { new ->
+                val line = new.replace('\n', ' ')
+                text = line
+                if (Note.cleanTitle(line) != saved) onRename(line)
+            },
+            modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
+                if (e.type == KeyEventType.KeyDown && e.key == Key.Enter) { onDone(); true } else false
+            },
+            singleLine = true,
+            textStyle = titleStyle,
+            cursorBrush = SolidColor(AerieColors.accent),
         )
     }
 }
@@ -475,7 +511,16 @@ private fun ChecklistRow(
             ),
             cursorBrush = SolidColor(AerieColors.accent),
         )
+        if (item.description.isNotBlank() && !hovered) {
+            // The task has a description: say so, and open it on click.
+            BasicText(
+                "≡",
+                Modifier.clip(RoundedCornerShape(4.dp)).onPrimaryClick { actions.onOpenDetails(item) }.padding(horizontal = 4.dp),
+                style = TextStyle(color = AerieColors.noteMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+            )
+        }
         if (hovered) {
+            if (item.text.isNotBlank()) SmallAction("Details", AerieColors.textMuted) { actions.onOpenDetails(item) }
             if (workspace == null) {
                 if (item.text.isNotBlank()) SmallAction("Start", AerieColors.accent) { actions.onStartItem(item) }
             } else {
@@ -556,6 +601,7 @@ private fun SmallAction(label: String, color: Color, onClick: () -> Unit) {
 }
 
 private val noteTextStyle = TextStyle(color = AerieColors.text, fontSize = 13.sp, lineHeight = 18.sp)
+private val titleStyle get() = TextStyle(color = AerieColors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
 private const val HEADER_HEIGHT = 30
 private const val BULLET = "• "
 private val CHECKBOX_PREFIXES = listOf("[] ", "[ ] ")

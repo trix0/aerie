@@ -8,7 +8,7 @@ import app.aerie.shared.kernel.BoardId
 import app.aerie.shared.kernel.ProjectId
 import app.aerie.shared.kernel.WorldRect
 
-/** Use case: the user drags any edge or corner of a board. Moving edges snap to nearby boards. */
+/** Use case: the user drags any edge or corner of a board. Moving edges snap to nearby boards and notes. */
 class ResizeBoard(private val canvases: Canvases) {
 
     /**
@@ -21,7 +21,7 @@ class ResizeBoard(private val canvases: Canvases) {
             val board = canvas.board(id) ?: return@change CanvasChange.none(canvas)
             val min = board.minimumSize
             val raw = edges.resize(start, dx, dy, min.width, min.height)
-            val others = canvas.boards.filter { it.id != id }.map { it.bounds }
+            val others = canvas.boards.filter { it.id != id }.map { it.bounds } + canvas.notes.map { it.bounds }
             val snap = Snapping.resize(raw, edges, others, threshold, min.width, min.height)
             guides = snap.guides
             canvas.setBoardBounds(id, snap.rect)

@@ -63,8 +63,10 @@ import app.aerie.monitoring.domain.SessionStatus
 import app.aerie.monitoring.domain.StatusInfo
 import app.aerie.sessions.application.SessionHandle
 import app.aerie.canvas.domain.ChecklistItem
+import app.aerie.canvas.domain.Note
 import app.aerie.shared.kernel.BoardId
 import app.aerie.shared.kernel.NoteId
+import app.aerie.shared.kernel.NoteItemId
 import app.aerie.shared.kernel.PresetId
 import app.aerie.shared.kernel.ProjectId
 import app.aerie.shared.kernel.TerminalId
@@ -124,6 +126,8 @@ fun CanvasScreen(
     var newBoardId by remember { mutableStateOf<BoardId?>(null) }
     var draggingWorkspace by remember { mutableStateOf<TerminalId?>(null) }
     var menu by remember { mutableStateOf<CanvasMenu?>(null) }
+    // The task whose details are open (a checklist item of a note).
+    var taskDetails by remember { mutableStateOf<Pair<NoteId, NoteItemId>?>(null) }
     var lastPress by remember { mutableStateOf(Offset.Zero) }
     var guides by remember { mutableStateOf(emptyList<SnapGuide>()) }
 
@@ -214,7 +218,7 @@ fun CanvasScreen(
         canvas.boards.forEach { board ->
             key(board.id.value) {
                 val holdsDraggedWorkspace = board.workspaces.any { it.id == draggingWorkspace }
-                WorldItem(board.bounds, viewport, Modifier.zIndex(if (holdsDraggedWorkspace) 10f else 0f)) {
+                WorldItem(board.bounds, viewport, Modifier.zIndex(if (holdsDraggedWorkspace) DRAGGING_Z else board.layer.toFloat())) {
                     BoardView(
                         board = board,
                         statuses = statuses,
@@ -250,11 +254,11 @@ fun CanvasScreen(
             }
         }
 
-        // Notes lie above the boards, back to front.
+        // Notes and boards share one stacking order (their layer): whichever was touched last is on top.
         val workspacesById = canvas.allWorkspaces.associateBy { it.id }
         canvas.notes.forEach { note ->
             key(note.id.value) {
-                WorldItem(note.bounds, viewport, Modifier.zIndex(5f)) {
+                WorldItem(note.bounds, viewport, Modifier.zIndex(note.layer.toFloat())) {
                     NoteView(
                         note = note,
                         workspaces = workspacesById,
@@ -263,7 +267,9 @@ fun CanvasScreen(
                             onDragTo = { origin -> guides = services.moveNote.dragTo(note.id, origin, snapThreshold, project = project) },
                             onResize = { start, edges, dx, dy -> guides = services.resizeNote.drag(note.id, start, edges, dx, dy, snapThreshold, project = project) },
                             onGestureEnd = { guides = emptyList() },
-                            onFront = { if (canvas.notes.lastOrNull()?.id != note.id) services.moveNote.bringToFront(note.id, project = project) },
+                            onFront = { services.moveNote.bringToFront(note.id, project = project) },
+                            onRename = { services.renameNote(note.id, it, project = project) },
+                            onOpenDetails = { taskDetails = note.id to it.id },
                             onEditBlock = { block, text -> services.editNoteText(note.id, block, text, project = project) },
                             onLineToItem = { block, text, line -> services.convertNoteLine.toItem(note.id, block, text, line, project = project) },
                             onItemToText = { services.convertNoteLine.toText(note.id, it, project = project) },
@@ -283,7 +289,7 @@ fun CanvasScreen(
 
         // Snap guides while dragging or resizing a canvas.
         if (guides.isNotEmpty()) {
-            Canvas(Modifier.fillMaxSize()) {
+            Canvas(Modifier.fillMaxSize().zIndex(OVERLAY_Z)) {
                 for (g in guides) {
                     fun sx(x: Float) = (x * viewport.zoom + viewport.panX) * density
                     fun sy(y: Float) = (y * viewport.zoom + viewport.panY) * density
@@ -310,10 +316,10 @@ fun CanvasScreen(
                 onStartAgent = { canvas.boards.firstOrNull()?.let { onAddWorkspace(it.id, null) } },
                 onShowShortcuts = onShowShortcuts,
                 onHide = { services.updateSettings { it.copy(showGetStarted = false) } },
-                modifier = if (emptyCanvas) Modifier.align(Alignment.Center) else Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 56.dp),
+                modifier = (if (emptyCanvas) Modifier.align(Alignment.Center) else Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 56.dp)).zIndex(OVERLAY_Z),
             )
         } else if (emptyCanvas) {
-            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.align(Alignment.Center).zIndex(OVERLAY_Z), horizontalAlignment = Alignment.CenterHorizontally) {
                 BasicText("Right-click anywhere (or “+ New board” on the left) to create a board", style = TextStyle(color = AerieColors.text, fontSize = 18.sp))
                 BasicText(
                     "Boards are your steps — e.g. Running, Questions, Review. Add terminals inside them.",
@@ -323,7 +329,8 @@ fun CanvasScreen(
             }
         }
 
-        Column(Modifier.align(Alignment.TopStart).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // The canvas controls stay above every board and note.
+        Column(Modifier.align(Alignment.TopStart).zIndex(OVERLAY_Z).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ZoomControls(
                 modifier = Modifier,
                 onZoomIn = { viewport = viewport.zoomedAt(screenW / 2f, screenH / 2f, 1.2f) },
@@ -333,26 +340,27 @@ fun CanvasScreen(
             ToolControls(Modifier, masterShown, masterStatus, onToggleMaster)
         }
 
-        if (canvas.boards.isNotEmpty()) {
+        if (!emptyCanvas) {
             val waitingBoards = canvas.boards.filter { a -> a.workspaces.any { statuses[it.id]?.status == SessionStatus.NeedsInput } }.map { it.id }.toSet()
             Minimap(
-                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).zIndex(OVERLAY_Z).padding(16.dp),
                 boards = canvas.boards,
                 highlighted = waitingBoards,
+                notes = canvas.notes.map { it.bounds },
                 visible = WorldRect(-viewport.panX / viewport.zoom, -viewport.panY / viewport.zoom, screenW / viewport.zoom, screenH / viewport.zoom),
                 onCenterOn = { centerOn(it) },
             )
         }
 
         Hud(
-            modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
+            modifier = Modifier.align(Alignment.BottomStart).zIndex(OVERLAY_Z).padding(16.dp),
             claudeCommand = services.apiServer.url?.let { services.apiSettings.claudeCodeCommand(it) },
         )
 
         val waiting = canvas.allWorkspaces.filter { statuses[it.id]?.status == SessionStatus.NeedsInput }
         if (waiting.isNotEmpty()) {
             Row(
-                Modifier.align(Alignment.TopEnd).padding(16.dp).swallowPointer().clip(RoundedCornerShape(8.dp))
+                Modifier.align(Alignment.TopEnd).zIndex(OVERLAY_Z).padding(16.dp).swallowPointer().clip(RoundedCornerShape(8.dp))
                     .background(AerieColors.needsInput.copy(alpha = 0.18f)).padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -365,8 +373,29 @@ fun CanvasScreen(
             }
         }
 
+        taskDetails?.let { (noteId, itemId) -> canvas.note(noteId)?.item(itemId) }?.let { item ->
+            val noteId = taskDetails!!.first
+            Box(Modifier.fillMaxSize().zIndex(OVERLAY_Z)) {
+                TaskDetailsDialog(
+                    item = item,
+                    onSave = { title, description ->
+                        services.editNoteItemDetails(noteId, item.id, title, description, project = project)
+                        taskDetails = null
+                    },
+                    onSaveAndStart = if (item.workspace != null) null else { title, description ->
+                        services.editNoteItemDetails(noteId, item.id, title, description, project = project)
+                        taskDetails = null
+                        onStartNoteItem(noteId, item.copy(text = Note.cleanItemText(title).ifEmpty { item.text }, description = description.trim()))
+                    },
+                    onCancel = { taskDetails = null },
+                )
+            }
+        }
+
         menu?.let { m ->
-            ContextMenu(m.screen, menuEntries(m, canvas, services, project, onAddWorkspace, onManagePresets, onCloseWorkspace, onDeleteBoard, onOpenTerminal, onPopOutTerminal, { menu = it }) { newBoardId = it }) { menu = null }
+            Box(Modifier.fillMaxSize().zIndex(OVERLAY_Z)) {
+                ContextMenu(m.screen, menuEntries(m, canvas, services, project, onAddWorkspace, onManagePresets, onCloseWorkspace, onDeleteBoard, onOpenTerminal, onPopOutTerminal, { menu = it }) { newBoardId = it }) { menu = null }
+            }
         }
     }
 }
@@ -572,4 +601,10 @@ private const val GRID_STEP = 24f
 private const val SCROLL_SPEED = 40f
 private const val SNAP_PX = 10f
 private const val FIT_MARGIN = 60f
+
+/** Above every board and note (their layers count up from 0): a board holding the workspace being dragged. */
+private const val DRAGGING_Z = 1e9f
+
+/** Above that: the canvas controls, minimap, hints and menus. */
+private const val OVERLAY_Z = 2e9f
 

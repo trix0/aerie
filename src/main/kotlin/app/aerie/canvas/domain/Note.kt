@@ -16,15 +16,20 @@ sealed interface NoteBlock {
 data class NoteText(override val id: NoteItemId, override val text: String = "") : NoteBlock
 
 /**
- * One line of a note's checklist. A linked item ([workspace] set) only shows that workspace's live status;
- * it never ticks itself. Its text may be empty while the user is typing it.
+ * One line of a note's checklist: a task. Its [text] is its title, one line; [description] says more (any number of
+ * lines, shown in its details). A linked item ([workspace] set) only shows that workspace's live status; it never
+ * ticks itself. Its text may be empty while the user is typing it.
  */
 data class ChecklistItem(
     override val id: NoteItemId,
     override val text: String,
     val done: Boolean = false,
     val workspace: TerminalId? = null,
-) : NoteBlock
+    val description: String = "",
+) : NoteBlock {
+    /** What an agent started from this task is asked to do: the title, then the description. */
+    val task: String get() = if (description.isBlank()) text else "$text\n\n$description"
+}
 
 /** Where the text cursor belongs after a change: in [block], [offset] characters in. */
 data class NoteCursor(val block: NoteItemId, val offset: Int)
@@ -38,6 +43,10 @@ data class Note(
     val id: NoteId,
     val bounds: WorldRect,
     val blocks: List<NoteBlock> = listOf(NoteText(NoteItemId("${id.value}_text"))),
+    /** Shown in the header; blank: none. */
+    val title: String = "",
+    /** Stacking order shared with boards: higher draws on top. */
+    val layer: Int = 0,
 ) {
     val items: List<ChecklistItem> get() = blocks.filterIsInstance<ChecklistItem>()
 
@@ -191,5 +200,10 @@ data class Note(
 
         /** Items are one line each. */
         fun cleanItemText(text: String) = text.replace(LINE_BREAKS, " ").trim().take(MAX_ITEM_TEXT)
+
+        /** Titles are one line too. */
+        fun cleanTitle(title: String) = title.replace(LINE_BREAKS, " ").trim().take(MAX_TITLE)
+
+        const val MAX_TITLE = 120
     }
 }
