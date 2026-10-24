@@ -112,8 +112,8 @@ private data class Caret(val block: NoteItemId, val isItem: Boolean, val text: S
 /**
  * A sticky note: an optional title, then free text with checklist items (tasks) anywhere in it. Header: drag to move,
  * "☐ Task" turns the current line into an item (or back), "• List" toggles a bullet, ✕ deletes. Items linked to a
- * workspace show its live status instead of a tick box; "Details" (or ≡ on one that has a description) opens a task's
- * title and description. Resize from any edge or corner.
+ * workspace show its live status instead of a tick box; ≡ next to every task (highlighted when it has a description)
+ * opens its title and description. Resize from any edge or corner.
  */
 @Composable
 fun NoteView(
@@ -511,16 +511,23 @@ private fun ChecklistRow(
             ),
             cursorBrush = SolidColor(AerieColors.accent),
         )
-        if (item.description.isNotBlank() && !hovered) {
-            // The task has a description: say so, and open it on click.
+        if (item.text.isNotBlank()) {
+            // Always there, so the details are easy to find; brighter when the task has a description.
+            val hasDescription = item.description.isNotBlank()
             BasicText(
-                "≡",
-                Modifier.clip(RoundedCornerShape(4.dp)).onPrimaryClick { actions.onOpenDetails(item) }.padding(horizontal = 4.dp),
-                style = TextStyle(color = AerieColors.noteMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                if (hovered) "≡ Details" else "≡",
+                Modifier.clip(RoundedCornerShape(4.dp))
+                    .background(if (hasDescription) AerieColors.accent.copy(alpha = 0.18f) else Color.Transparent)
+                    .onPrimaryClick { actions.onOpenDetails(item) }
+                    .padding(horizontal = 4.dp),
+                style = TextStyle(
+                    color = if (hasDescription) AerieColors.accent else AerieColors.noteMuted,
+                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                ),
+                maxLines = 1,
             )
         }
         if (hovered) {
-            if (item.text.isNotBlank()) SmallAction("Details", AerieColors.textMuted) { actions.onOpenDetails(item) }
             if (workspace == null) {
                 if (item.text.isNotBlank()) SmallAction("Start", AerieColors.accent) { actions.onStartItem(item) }
             } else {
