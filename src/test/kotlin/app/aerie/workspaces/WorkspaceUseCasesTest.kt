@@ -15,6 +15,7 @@ import app.aerie.canvas.domain.TerminalConfig
 import app.aerie.canvas.domain.Workspace
 import app.aerie.canvas.domain.WorkspaceCode
 import app.aerie.canvas.domain.WorkspaceSetup
+import app.aerie.git.application.DeletionLog
 import app.aerie.git.application.GitException
 import app.aerie.git.domain.Checkout
 import app.aerie.git.application.GitWorktrees
@@ -56,6 +57,7 @@ import app.aerie.workspaces.application.RemoveLeftover
 import app.aerie.git.domain.Leftover
 import app.aerie.workspaces.application.RetryWorkspaceSetup
 import app.aerie.workspaces.application.WorktreeSetup
+import app.aerie.workspaces.application.WorkspaceScript
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -328,7 +330,7 @@ class WorkspaceUseCasesTest {
 
     @Test fun `every deletion closing makes is logged with its reason`() {
         val logged = mutableListOf<String>()
-        val logging = CloseWorkspace(store, git, StopSession(sessions)) { what, reason -> logged += "$what ($reason)" }
+        val logging = CloseWorkspace(store, git, StopSession(sessions), deletions = DeletionLog { what, reason -> logged += "$what ($reason)" })
         val id = created("Refund API")
         val path = workspace(id).code!!.worktreePath
         assertIs<CloseWorkspace.Result.Closed>(logging(id))
@@ -420,11 +422,106 @@ class WorkspaceUseCasesTest {
         assertEquals(listOf("refund", "ghost"), again.skipped.keys.toList())
     }
 
+    /** Runs nothing: answers with [answer] and records what it was asked to run, and where. */
+    private class FakeScript(val answer: (String) -> WorkspaceScript.Outcome) : WorkspaceScript {
+        val ran = mutableListOf<Pair<String, String>>()
+        override fun run(command: String, workingDirectory: String): WorkspaceScript.Outcome {
+            ran += command to workingDirectory
+            return answer(command)
+        }
+    }
+
+    private val sessionScript = ExternalWorkspaces(
+        "../sessions", ".marker", "app",
+        create = "./session new {slug} --no-launch", launch = "{repo}/session launch {slug} -- {command}", remove = "./session remove {slug}",
+    )
+
+    /** A script like a repository's `./session`: `new` makes `sessions/<slug>/app` on `ws/<slug>`, `remove` deletes it. */
+    private val script = FakeScript { line ->
+        val slug = line.split(' ')[2]
+        when (line.split(' ')[1]) {
+            "new" -> madeElsewhere("sessions/$slug/app", "ws/$slug")
+            "remove" -> File(root, "sessions/$slug").deleteRecursively()
+        }
+        WorkspaceScript.Outcome(0, "done")
+    }
+
+    private fun scripted(by: WorkspaceScript = script): CreateWorkspace {
+        val setup = WorktreeSetup(
+            git, scope, Dispatchers.Unconfined,
+            scriptOf = { repo -> store.projects.value.projects.first { it.repoPath == repo }.externalWorkspaces }, script = by,
+        )
+        return CreateWorkspace(store, presets, git, setup, ShellSyntax.Posix)
+    }
+
+    @Test fun `the project's script makes new workspaces and the agent starts through its launch command`() {
+        SetExternalWorkspaces(store)(shop, sessionScript)
+        val id = assertIs<CreateWorkspace.Result.Created>(scripted()(CreateWorkspace.Input(board, "Refund API", PresetLibrary.CLAUDE_CODE, task = "fix it"))).id
+
+        val made = workspace(id)
+        assertEquals(listOf("./session new refund-api --no-launch" to repoDir.path), script.ran)
+        assertEquals(WorkspaceSetup.Ready, made.setup)
+        assertEquals(WorkspaceCode(repoDir.path, "ws/refund-api", "", File(root, "sessions/refund-api/app").path, CodeOwner.External, slug = "refund-api"), made.code)
+        val launch = "'${repoDir.path}'/session launch refund-api -- "
+        assertTrue(made.config.command.startsWith(launch) && " || $launch" in made.config.command, made.config.command)
+        assertTrue(made.config.firstCommand!!.startsWith(launch) && made.config.firstCommand!!.endsWith(" 'fix it'"), made.config.firstCommand)
+
+        val second = assertIs<CreateWorkspace.Result.Created>(scripted()(CreateWorkspace.Input(board, "Refund API", PresetLibrary.SHELL))).id
+        assertEquals("refund-api-2", workspace(second).code!!.slug)
+        assertEquals("", workspace(second).config.command, "a plain shell needs no launcher")
+        val own = assertIs<CreateWorkspace.Result.Created>(scripted()(CreateWorkspace.Input(board, "Mine", PresetLibrary.SHELL, byScript = false))).id
+        assertEquals("aerie/mine", workspace(own).code!!.branch)
+        assertIs<CreateWorkspace.Result.Failed>(scripted()(CreateWorkspace.Input(plainBoard, "X", PresetLibrary.SHELL, project = plainProject, byScript = true)))
+    }
+
+    @Test fun `when the script fails the workspace shows why and Retry runs it again`() {
+        SetExternalWorkspaces(store)(shop, sessionScript)
+        var fail = true
+        val flaky = FakeScript { line -> if (fail) WorkspaceScript.Outcome(2, "Setting up…\nfatal: no branch ws-base\n") else script.answer(line) }
+        val creating = scripted(flaky)
+        val id = assertIs<CreateWorkspace.Result.Created>(creating(CreateWorkspace.Input(board, "Refund", PresetLibrary.SHELL))).id
+        val failed = assertIs<WorkspaceSetup.Failed>(workspace(id).setup)
+        assertTrue("(exit 2)" in failed.reason && "fatal: no branch ws-base" in failed.reason, failed.reason)
+
+        fail = false
+        val retrying = WorktreeSetup(
+            git, scope, Dispatchers.Unconfined,
+            scriptOf = { repo -> store.projects.value.projects.first { it.repoPath == repo }.externalWorkspaces }, script = flaky,
+        )
+        assertTrue(RetryWorkspaceSetup(store, retrying)(id))
+        assertEquals(WorkspaceSetup.Ready, workspace(id).setup)
+        assertEquals("ws/refund", workspace(id).code!!.branch)
+    }
+
+    @Test fun `closing can remove a workspace with the project's script, otherwise its folders stay`() {
+        SetExternalWorkspaces(store)(shop, sessionScript)
+        val closing = CloseWorkspace(store, git, StopSession(sessions), script = script)
+        val kept = assertIs<CreateWorkspace.Result.Created>(scripted()(CreateWorkspace.Input(board, "Kept", PresetLibrary.SHELL))).id
+        val removed = assertIs<CreateWorkspace.Result.Created>(scripted()(CreateWorkspace.Input(board, "Gone", PresetLibrary.SHELL))).id
+        val adopted = external(madeElsewhere("elsewhere/app"))
+
+        assertEquals("./session remove gone", closing.removeCommand(removed))
+        assertNull(closing.removeCommand(adopted))
+        assertIs<CloseWorkspace.Result.Failed>(closing(adopted, removeWithScript = true))
+
+        assertEquals(CloseWorkspace.Result.Closed(), closing(kept))
+        assertTrue(File(root, "sessions/kept/app").isDirectory)
+        assertEquals(CloseWorkspace.Result.Closed(), closing(removed, removeWithScript = true))
+        assertEquals("./session remove gone" to repoDir.path, script.ran.last())
+        assertFalse(File(root, "sessions/gone").exists())
+        assertNull(store.findWorkspace(removed))
+    }
+
     @Test fun `external workspace settings are cleaned, or refused without changing anything`() {
         val set = SetExternalWorkspaces(store)
         set(shop, ExternalWorkspaces(" sessions ", " .marker ", "./app"))
         assertEquals(ExternalWorkspaces("sessions", ".marker", "app"), store.projects.value.find(shop)!!.externalWorkspaces)
-        for (bad in listOf(ExternalWorkspaces(" "), ExternalWorkspaces("s", "a/b"), ExternalWorkspaces("s", "", "../up"), ExternalWorkspaces("s", "", "C:/x"))) {
+        val refused = listOf(
+            ExternalWorkspaces(" "), ExternalWorkspaces("s", "a/b"), ExternalWorkspaces("s", "", "../up"), ExternalWorkspaces("s", "", "C:/x"),
+            ExternalWorkspaces("s", create = "./session new"), ExternalWorkspaces("s", remove = "./session rm"),
+            ExternalWorkspaces("s", launch = "./session launch {slug}"),
+        )
+        for (bad in refused) {
             assertIs<SetExternalWorkspaces.Result.Refused>(set(shop, bad))
         }
         assertEquals(ExternalWorkspaces("sessions", ".marker", "app"), store.projects.value.find(shop)!!.externalWorkspaces)
@@ -445,7 +542,7 @@ class WorkspaceUseCasesTest {
         assertEquals(WorkAtRisk(), close.workAtRisk(id), "nothing is deleted, so nothing is at risk")
 
         val logged = mutableListOf<String>()
-        val logging = CloseWorkspace(store, git, StopSession(sessions)) { what, _ -> logged += what }
+        val logging = CloseWorkspace(store, git, StopSession(sessions), deletions = DeletionLog { what, _ -> logged += what })
         assertEquals(CloseWorkspace.Result.Closed(), logging(id))
         assertNull(store.findWorkspace(id))
         assertTrue(File(folder, ".task-brief.md").isFile)
@@ -494,7 +591,7 @@ class WorkspaceUseCasesTest {
     @Test fun `a new worktree gets the project's files to copy`() {
         File(repoDir, ".env").writeText("SECRET=1")
         UpdateProjectSettings(store)(shop, copyIntoWorktrees = listOf(".env"))
-        val copying = WorktreeSetup(git, scope, Dispatchers.Unconfined) { repo -> store.projects.value.projects.first { it.repoPath == repo }.copyIntoWorktrees }
+        val copying = WorktreeSetup(git, scope, Dispatchers.Unconfined, copiesFor = { repo -> store.projects.value.projects.first { it.repoPath == repo }.copyIntoWorktrees })
         val id = assertIs<CreateWorkspace.Result.Created>(
             CreateWorkspace(store, presets, git, copying, ShellSyntax.Posix)(CreateWorkspace.Input(board, "Copies", PresetLibrary.SHELL)),
         ).id

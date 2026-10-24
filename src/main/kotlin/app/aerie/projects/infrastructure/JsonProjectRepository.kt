@@ -58,7 +58,12 @@ class JsonProjectRepository(private val dir: File = AppData.dir) : ProjectReposi
                 "shareAerie" to p.shareAerie,
                 "masterPreset" to p.masterPresetId?.value,
                 "copyIntoWorktrees" to p.copyIntoWorktrees,
-                "externalWorkspaces" to p.externalWorkspaces?.let { mapOf("folder" to it.folder, "marker" to it.marker, "startIn" to it.startIn) },
+                "externalWorkspaces" to p.externalWorkspaces?.let {
+                    mapOf(
+                        "folder" to it.folder, "marker" to it.marker, "startIn" to it.startIn,
+                        "create" to it.create, "launch" to it.launch, "remove" to it.remove,
+                    )
+                },
             )
         },
     )
@@ -78,7 +83,10 @@ class JsonProjectRepository(private val dir: File = AppData.dir) : ProjectReposi
                 masterPresetId = (p["masterPreset"] as? String)?.let(::PresetId),
                 copyIntoWorktrees = (p["copyIntoWorktrees"] as? List<*>)?.map { it as String } ?: emptyList(),
                 externalWorkspaces = (p["externalWorkspaces"] as? Map<*, *>)?.let {
-                    ExternalWorkspaces(it["folder"] as String, it["marker"] as? String ?: "", it["startIn"] as? String ?: "")
+                    ExternalWorkspaces(
+                        it["folder"] as String, it["marker"] as? String ?: "", it["startIn"] as? String ?: "",
+                        it["create"] as? String ?: "", it["launch"] as? String ?: "", it["remove"] as? String ?: "",
+                    )
                 },
             )
         }

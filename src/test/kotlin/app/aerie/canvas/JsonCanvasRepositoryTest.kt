@@ -17,6 +17,7 @@ import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class JsonCanvasRepositoryTest {
     private val dir = Files.createTempDirectory("aerie-canvas").toFile()
@@ -54,13 +55,15 @@ class JsonCanvasRepositoryTest {
         val canvas = Canvas()
             .createBoard(running, "Running", WorldPoint(0f, 0f)).canvas
             .addWorkspace(running, ours, "Ours", TerminalConfig("claude", "~"), code = code).canvas
-            .addWorkspace(running, theirs, "Theirs", TerminalConfig("claude", "~"), code = code.copy(branch = "ws/b", owner = CodeOwner.External)).canvas
+            .addWorkspace(running, theirs, "Theirs", TerminalConfig("claude", "~"), code = code.copy(branch = "ws/b", owner = CodeOwner.External, slug = "b")).canvas
 
         val file = File(dir, "canvas.json")
         JsonCanvasRepository(file).save(canvas)
         val loaded = JsonCanvasRepository(file).load()!!
         assertEquals(CodeOwner.Aerie, loaded.findWorkspace(ours)!!.second.code!!.owner)
         assertEquals(CodeOwner.External, loaded.findWorkspace(theirs)!!.second.code!!.owner)
+        assertEquals("b", loaded.findWorkspace(theirs)!!.second.code!!.slug)
+        assertNull(loaded.findWorkspace(ours)!!.second.code!!.slug)
 
         file.writeText(file.readText().replace("\"owner\": \"aerie\"", "\"owner\": \"someone\""))
         assertEquals(CodeOwner.External, JsonCanvasRepository(file).load()!!.findWorkspace(ours)!!.second.code!!.owner)

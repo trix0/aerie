@@ -14,6 +14,7 @@ import app.aerie.git.application.GitException
 import app.aerie.git.application.GitWorktrees
 import app.aerie.git.domain.WorkspaceNaming
 import app.aerie.projects.application.ProjectStore
+import app.aerie.projects.domain.ExternalWorkspaces
 import app.aerie.shared.kernel.BoardId
 import app.aerie.shared.kernel.PresetId
 import app.aerie.shared.kernel.ProjectId
@@ -25,8 +26,10 @@ import java.io.File
  * project the workspace gets its own branch (`aerie/<name>`) and worktree (`<repo>.aerie-worktrees/<name>` next to
  * the repository); it shows Preparing while the worktree is created in the background. In a plain project it is an
  * ordinary terminal in [Input.workingDirectory]. With [Input.existingFolder] (any project) it uses a checkout made
- * outside Aerie instead and is external: closing it never deletes that folder or branch. Runs git briefly to pick a
- * free name, so call it off the UI thread.
+ * outside Aerie instead and is external: closing it never deletes that folder or branch. When the project has a
+ * workspace script with a create command, the script makes it instead (Preparing until it is done; see
+ * [Input.byScript]) and the agent starts through the script's launch command. Runs git briefly to pick a free name,
+ * so call it off the UI thread.
  *
  * The terminal runs an agent preset (the project's default unless [Input.preset] names one). Its first start gets the
  * [Input.task] too, if the preset takes one, quoted for the user's shell ([shell]); restarts run the preset alone.
@@ -64,6 +67,11 @@ class CreateWorkspace(
          * folder or branch. A folder inside a checkout means that checkout's top folder. Null: the usual behaviour.
          */
         val existingFolder: String? = null,
+        /**
+         * Whether the project's own script makes it (see `ExternalWorkspaces.create`), under the slug of [name] (else
+         * [title]): true or false, or null for "when the project has a create command". Ignored with [existingFolder].
+         */
+        val byScript: Boolean? = null,
         /** The project to create it in; null means the active one. */
         val project: ProjectId? = null,
     )
@@ -88,16 +96,34 @@ class CreateWorkspace(
         val mcpConfig = mcpConfigOf(project.id)
         // A Claude Code style agent keeps one conversation: restarts and relaunches of Aerie continue it.
         val conversation = Conversations.idFor(id.value)
-        val command = preset.baseCommandLine(shell, mcpConfig, conversation)
-        val firstCommand = preset.commandLine(input.task, shell, mcpConfig, conversation)
-        val config = TerminalConfig(
-            command = command,
-            workingDirectory = input.workingDirectory.trim(),
-            environment = preset.environment + input.environment,
-            firstCommand = firstCommand.takeIf { it != command },
-            resumesConversation = preset.claudeStyle,
-        )
-        input.existingFolder?.trim()?.takeIf { it.isNotEmpty() }?.let { folder ->
+        fun configWith(wrap: (String) -> String = { it }): TerminalConfig {
+            val command = preset.baseCommandLine(shell, mcpConfig, conversation, wrap)
+            val firstCommand = preset.commandLine(input.task, shell, mcpConfig, conversation, wrap)
+            return TerminalConfig(
+                command = command,
+                workingDirectory = input.workingDirectory.trim(),
+                environment = preset.environment + input.environment,
+                firstCommand = firstCommand.takeIf { it != command },
+                resumesConversation = preset.claudeStyle,
+            )
+        }
+        val existing = input.existingFolder?.trim()?.takeIf { it.isNotEmpty() }
+        val script = project.externalWorkspaces?.takeIf { it.canCreate }
+        if (existing == null && (input.byScript ?: (script != null))) {
+            val repo = project.repoPath
+            if (script == null || repo == null) {
+                return Result.Failed("${project.name} has no create command: set one in the project's settings (workspaces made outside Aerie).")
+            }
+            val title = input.title.trim().ifEmpty { titleFrom(input.task) ?: preset.name }
+            val code = scriptCodeFor(repo, script, input.name?.takeIf { it.isNotBlank() } ?: title)
+                ?: return Result.Failed("“${script.folder}” is not a folder Aerie can use: check the project's settings.")
+            val config = configWith { script.launchLine(it, code.slug!!, repo, shell) }
+            store.change { it.addWorkspace(input.boardId, id, title, config, code = code) }
+            setup.prepareInBackground(store, id) // runs the create command, then the terminal starts
+            return Result.Created(id)
+        }
+        val config = configWith()
+        existing?.let { folder ->
             val code = try {
                 adopt(folder, input.baseBranch?.trim()?.takeIf { it.isNotEmpty() } ?: project.baseBranch)
             } catch (e: GitException) {
@@ -136,6 +162,18 @@ class CreateWorkspace(
             .firstOrNull { (_, w) -> w.code?.let { File(it.worktreePath).canonicalPath == File(checkout.root).canonicalPath } == true }
         if (taken != null) throw GitException("${checkout.root} already is the workspace “${taken.second.title}” in ${taken.first.name}.")
         return WorkspaceCode(checkout.mainRepo, checkout.branch ?: DETACHED, base.orEmpty(), checkout.root, owner = CodeOwner.External)
+    }
+
+    /**
+     * The code of a workspace [script] makes: a free slug made from [name] (not a folder in the workspaces folder yet,
+     * nor another workspace's slug) and the checkout it will make. Its branch is known once it is made.
+     */
+    private fun scriptCodeFor(repo: String, script: ExternalWorkspaces, name: String): WorkspaceCode? {
+        val folder = FindExternalWorkspaces.resolve(script.folder, repo) ?: return null
+        val slugs = projects.all().flatMap { (_, store) -> store.canvas.value.allWorkspaces }.mapNotNull { it.code?.slug }
+        val slug = WorkspaceNaming.pick(name, takenBranches = emptySet(), takenFolders = folder.list().orEmpty().toSet() + slugs)
+        val checkout = FindExternalWorkspaces.resolve(script.checkoutOf(slug), repo) ?: return null
+        return WorkspaceCode(repo, "", "", checkout.path, owner = CodeOwner.External, slug = slug)
     }
 
     private fun codeFor(repo: String, name: String, base: String): WorkspaceCode {

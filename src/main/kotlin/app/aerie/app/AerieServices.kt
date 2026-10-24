@@ -81,6 +81,8 @@ import app.aerie.workspaces.application.ListLeftovers
 import app.aerie.workspaces.application.RemoveLeftover
 import app.aerie.workspaces.application.RetryWorkspaceSetup
 import app.aerie.workspaces.application.WorktreeSetup
+import app.aerie.workspaces.infrastructure.ShellWorkspaceScript
+import app.aerie.sessions.domain.InheritedEnvironment
 import app.aerie.windows.application.CanvasWindows
 import app.aerie.windows.application.CloseCanvasWindow
 import app.aerie.windows.application.CloseTerminalWindow
@@ -187,14 +189,20 @@ class AerieServices {
 
     // Workspaces (worktree + branch per workspace in git projects)
     private val shellSyntax = if (ShellResolver.isWindows) ShellSyntax.PowerShell else ShellSyntax.Posix
-    private val worktreeSetup = WorktreeSetup(git, scope) { repo ->
-        projects.projects.value.projects.firstOrNull { it.repoPath == repo }?.copyIntoWorktrees ?: emptyList()
-    }
+    private val workspaceScript = ShellWorkspaceScript(ShellResolver.shellCommand(), InheritedEnvironment::clean)
+    private fun projectOfRepo(repo: String) = projects.projects.value.projects.firstOrNull { it.repoPath == repo }
+    private val worktreeSetup = WorktreeSetup(
+        git, scope,
+        copiesFor = { repo -> projectOfRepo(repo)?.copyIntoWorktrees ?: emptyList() },
+        scriptOf = { repo -> projectOfRepo(repo)?.externalWorkspaces },
+        script = workspaceScript,
+        syntax = shellSyntax,
+    )
     val createWorkspace = CreateWorkspace(
         projects, presets, git, worktreeSetup, shellSyntax,
         mcpConfigOf = mcpConfigFiles::pathOf,
     )
-    val closeWorkspace = CloseWorkspace(projects, git, stopSession, deletions)
+    val closeWorkspace = CloseWorkspace(projects, git, stopSession, deletions, workspaceScript, shellSyntax)
     val deleteBoard = DeleteBoard(projects, closeWorkspace)
     val retryWorkspaceSetup = RetryWorkspaceSetup(projects, worktreeSetup)
     val listBranches = ListBranches(projects, git)

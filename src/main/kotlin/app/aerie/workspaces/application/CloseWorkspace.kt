@@ -1,5 +1,6 @@
 package app.aerie.workspaces.application
 
+import app.aerie.agents.domain.ShellSyntax
 import app.aerie.canvas.domain.WorkspaceSetup
 import app.aerie.git.application.DeletionLog
 import app.aerie.git.application.GitException
@@ -13,7 +14,8 @@ import java.io.File
 /**
  * Use case: close a workspace (in any project). The UI first shows [workAtRisk] and asks; on confirm the terminal
  * stops and the worktree and branch are deleted, uncommitted files included, each deletion recorded in the
- * [DeletionLog]. Plain and external workspaces (folder and branch not made by Aerie) are only removed from the canvas.
+ * [DeletionLog]. Plain and external workspaces (folder and branch not made by Aerie) are only removed from the canvas,
+ * unless the project's own script made the workspace and the user asks to run the script's remove command too.
  * Runs git, so call it off the UI thread.
  */
 class CloseWorkspace(
@@ -21,6 +23,8 @@ class CloseWorkspace(
     private val git: GitWorktrees,
     private val stopSession: StopSession,
     private val deletions: DeletionLog = DeletionLog.None,
+    private val script: WorkspaceScript = WorkspaceScript.None,
+    private val syntax: ShellSyntax = ShellSyntax.Posix,
 ) {
     sealed interface Result {
         /** [warning] says what could not be cleaned up (e.g. the branch is checked out elsewhere and was kept). */
@@ -53,9 +57,28 @@ class CloseWorkspace(
         }
     }
 
-    operator fun invoke(id: TerminalId): Result {
+    /**
+     * The project's remove command for a workspace its script made (e.g. `./session remove refund-api`), which
+     * closing may run; null when there is none.
+     */
+    fun removeCommand(id: TerminalId): String? {
+        val (project, workspace) = projects.findWorkspace(id) ?: return null
+        val code = workspace.code ?: return null
+        return code.slug?.let { project.externalWorkspaces?.removeLine(it, code.repoPath, syntax) }
+    }
+
+    /** Closes [id]; with [removeWithScript] a workspace the project's script made is removed by its remove command first. */
+    operator fun invoke(id: TerminalId, removeWithScript: Boolean = false): Result {
         val (project, workspace) = projects.findWorkspace(id) ?: return Result.NotFound
         val store = projects.canvasOf(project.id) ?: return Result.NotFound
+        if (removeWithScript) {
+            val line = removeCommand(id) ?: return Result.Failed("“${workspace.title}” was not made by the project's script, or the project has no remove command.")
+            if (workspace.setup == WorkspaceSetup.Preparing) return Result.Failed("The script is still making it. Try again once it is done.")
+            stopSession(id) // its process must let go of the folders first
+            val outcome = script.run(line, workspace.code!!.repoPath)
+            if (!outcome.ok) return Result.Failed(outcome.failure(line))
+            deletions.deleted("workspace ${workspace.code.slug} (${workspace.code.worktreePath}) by running “$line”", "closed workspace “${workspace.title}”")
+        }
         val code = workspace.code?.takeIf { it.ownedByAerie }
         var warning: String? = null
         if (code != null) {

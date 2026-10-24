@@ -203,14 +203,26 @@ class McpTools(private val automation: AerieAutomation) {
             "Say where a project's workspaces made outside Aerie live (e.g. by the repository's own setup script), so " +
                 "list_external_workspaces can find them: every folder in `folder` that holds the `marker` file is one workspace, " +
                 "and its terminal starts in the checkout `start_in` inside it. Example: folder '.intempus-workspaces', marker " +
-                "'.intempus-workspace', start_in 'native-app-agent-context'. Omit folder (or pass '') to clear it.",
+                "'.intempus-workspace', start_in 'native-app-agent-context'. With a `create` command the script also makes new " +
+                "workspaces: create_workspace runs it in the repository (setup 'preparing' meanwhile), expects " +
+                "<folder>/<slug>/<start_in> afterwards and starts the agent through `launch`; close_workspace can run `remove`. " +
+                "Commands are run by the user's shell and may use {slug}, {repo} (the repository folder) and, in launch, {command}. " +
+                "Replaces all six settings; omit folder (or pass '') to clear them.",
             listOf(
                 Param("folder", "string", "Folder holding the workspace folders: relative to the project's repository (.. allowed), or a full path"),
                 Param("marker", "string", "File name every workspace folder holds (default: none, every folder counts)"),
                 Param("start_in", "string", "Path inside each workspace folder of the git checkout to start in (default: the workspace folder itself)"),
+                Param("create", "string", "Makes workspace {slug} without starting an agent, e.g. './session new {slug} --no-launch' (default: none)"),
+                Param("launch", "string", "Runs the agent inside workspace {slug}, e.g. '{repo}/session launch {slug} -- {command}' (default: the agent runs directly)"),
+                Param("remove", "string", "Deletes workspace {slug}, e.g. './session remove {slug}' (default: none)"),
                 project,
             ),
-        ) { a -> automation.setExternalWorkspaces(a.stringOrNull("folder"), a.stringOrNull("marker"), a.stringOrNull("start_in"), a.project) },
+        ) { a ->
+            automation.setExternalWorkspaces(
+                a.stringOrNull("folder"), a.stringOrNull("marker"), a.stringOrNull("start_in"),
+                a.stringOrNull("create"), a.stringOrNull("launch"), a.stringOrNull("remove"), a.project,
+            )
+        },
 
         Tool(
             "list_external_workspaces",
@@ -458,6 +470,11 @@ class McpTools(private val automation: AerieAutomation) {
                         "branch and worktree, in any project. The workspace gets owner external: closing it never deletes that folder or branch. " +
                         "branch_name is then ignored and base_branch only noted; the title defaults to the checked-out branch.",
                 ),
+                Param(
+                    "by_script", "boolean",
+                    "Let the project's own script make it (its create command, see set_external_workspaces) under the slug of " +
+                        "branch_name, else the title; base_branch is then up to the script. Default: true when the project has a create command.",
+                ),
                 Param("env", "object", "Extra environment variables, e.g. {\"PORT\": \"3001\"}"),
                 project,
             ),
@@ -466,7 +483,7 @@ class McpTools(private val automation: AerieAutomation) {
                 a.string("board"), a.stringOrNull("title"), a.stringOrNull("preset"), a.stringOrNull("task"),
                 a.stringOrNull("command"), a.stringMap("env"),
                 a.stringOrNull("base_branch"), a.stringOrNull("branch_name"), a.stringOrNull("working_directory"),
-                a.stringOrNull("existing_folder"), a.project,
+                a.stringOrNull("existing_folder"), a.bool("by_script"), a.project,
             )
         },
 
@@ -569,9 +586,15 @@ class McpTools(private val automation: AerieAutomation) {
                 "(uncommitted files, or commits that are on no other branch and not pushed); the refusal lists them. " +
                 "Ask the workspace's agent to commit and push or open a pull request first, or pass discard_work: true to delete anyway. " +
                 "A workspace with owner external (folder and branch made outside Aerie) is only removed from the canvas: " +
-                "its folder and branch are never deleted.",
-            listOf(workspace(), Param("discard_work", "boolean", "Delete even if work would be lost (default false)"), project),
-        ) { a -> automation.closeWorkspace(a.string("workspace"), a.bool("discard_work") ?: false, a.project) },
+                "its folder and branch are never deleted by Aerie. One the project's script made (it has a slug) can be " +
+                "removed by the script's remove command with remove_with_script: true.",
+            listOf(
+                workspace(),
+                Param("discard_work", "boolean", "Delete even if work would be lost (default false)"),
+                Param("remove_with_script", "boolean", "Also run the project's remove command for it, e.g. './session remove <slug>' (default false)"),
+                project,
+            ),
+        ) { a -> automation.closeWorkspace(a.string("workspace"), a.bool("discard_work") ?: false, a.bool("remove_with_script") ?: false, a.project) },
 
         // ------------------------------------------------------------- cleanup
 

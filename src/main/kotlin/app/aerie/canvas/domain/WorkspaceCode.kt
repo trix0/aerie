@@ -4,12 +4,18 @@ package app.aerie.canvas.domain
 data class WorkspaceCode(
     /** The main repository the worktree belongs to. */
     val repoPath: String,
+    /** Blank while the project's script is still making the workspace (see [slug]). */
     val branch: String,
     /** The branch the workspace's branch was created from. */
     val baseBranch: String,
     val worktreePath: String,
     /** Who made the folder and branch, and so who may delete them. */
     val owner: CodeOwner = CodeOwner.Aerie,
+    /**
+     * The name the project's own script made this workspace under (always [CodeOwner.External]): the script makes it
+     * again when its folder is missing and may remove it when it is closed. Null for every other workspace.
+     */
+    val slug: String? = null,
 ) {
     val ownedByAerie: Boolean get() = owner == CodeOwner.Aerie
 }

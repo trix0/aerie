@@ -159,7 +159,7 @@ fun WorkspaceView(
                         )
                         workspace.code?.let { code ->
                             BasicText(
-                                "⎇ ${code.branch}" + if (code.ownedByAerie) "" else " · external",
+                                "⎇ ${code.branch.ifEmpty { code.slug.orEmpty() }}" + if (code.ownedByAerie) "" else if (code.slug != null) " · by script" else " · external",
                                 Modifier.weight(1f, fill = false),
                                 style = TextStyle(color = AerieColors.textMuted, fontSize = 11.sp),
                                 maxLines = 1,
@@ -209,10 +209,10 @@ private fun SetupPanel(workspace: Workspace, onRetry: () -> Unit, onRemove: () -
     val code = workspace.code
     val external = code?.ownedByAerie == false
     val (headline, detail) = when (val setup = workspace.setup) {
-        WorkspaceSetup.Preparing -> (if (external) "Checking the folder…" else "Preparing the worktree…") to
+        WorkspaceSetup.Preparing -> (if (code?.slug != null) "The repository's script is making it…" else if (external) "Checking the folder…" else "Preparing the worktree…") to
             code?.let { if (external) it.worktreePath else "Branch ${it.branch} from ${it.baseBranch}" }
         WorkspaceSetup.Missing -> (if (external) "The folder is gone" else "The worktree folder is gone") to code?.worktreePath
-        is WorkspaceSetup.Failed -> (if (external) "Could not use the folder" else "Could not create the worktree") to setup.reason
+        is WorkspaceSetup.Failed -> (if (code?.slug != null) "The script could not make it" else if (external) "Could not use the folder" else "Could not create the worktree") to setup.reason
         WorkspaceSetup.Ready -> return
     }
     Column(

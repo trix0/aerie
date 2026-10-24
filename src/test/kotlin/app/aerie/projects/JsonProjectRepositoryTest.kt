@@ -29,7 +29,7 @@ class JsonProjectRepositoryTest {
     @Test fun `the project list round-trips`() {
         val a = ProjectId("p_a")
         val b = ProjectId("p_b")
-        val list = ProjectList(listOf(Project(a, "Default"), Project(b, "shop", "C:/code/shop", "trunk", PresetId("ps_claude"), masterPresetId = PresetId("ps_codex"), copyIntoWorktrees = listOf(".env", "certs"), externalWorkspaces = ExternalWorkspaces("../sessions", ".marker", "app"))), b)
+        val list = ProjectList(listOf(Project(a, "Default"), Project(b, "shop", "C:/code/shop", "trunk", PresetId("ps_claude"), masterPresetId = PresetId("ps_codex"), copyIntoWorktrees = listOf(".env", "certs"), externalWorkspaces = ExternalWorkspaces("../sessions", ".marker", "app", "./session new {slug}", "{repo}/session launch {slug} -- {command}", "./session remove {slug}"))), b)
         val repo = JsonProjectRepository(dir)
         repo.save(list)
         assertEquals(list, JsonProjectRepository(dir).load())

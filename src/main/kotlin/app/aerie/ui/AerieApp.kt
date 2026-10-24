@@ -401,11 +401,12 @@ fun AerieApp(services: AerieServices, windowId: Int, onQuit: () -> Unit) {
                 CloseWorkspaceDialog(
                     workspace = workspace,
                     loadWorkAtRisk = { services.closeWorkspace.workAtRisk(workspace.id) },
-                    onDelete = {
+                    removeCommand = services.closeWorkspace.removeCommand(workspace.id),
+                    onDelete = { removeWithScript ->
                         closing = null
                         if (focused == workspace.id) close()
                         scope.launch {
-                            notice = when (val result = withContext(Dispatchers.IO) { services.closeWorkspace(workspace.id) }) {
+                            notice = when (val result = withContext(Dispatchers.IO) { services.closeWorkspace(workspace.id, removeWithScript) }) {
                                 is CloseWorkspace.Result.Closed -> result.warning
                                 CloseWorkspace.Result.NotFound -> null
                                 is CloseWorkspace.Result.Failed -> "Could not close “${workspace.title}”: ${result.reason}"

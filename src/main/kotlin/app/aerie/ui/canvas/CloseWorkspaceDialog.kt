@@ -11,11 +11,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -34,7 +39,15 @@ import kotlinx.coroutines.withContext
  * An external workspace (made outside Aerie) is only removed, and the dialog says its folder and branch stay.
  */
 @Composable
-fun CloseWorkspaceDialog(workspace: Workspace, loadWorkAtRisk: () -> WorkAtRisk, onDelete: () -> Unit, onCancel: () -> Unit) {
+fun CloseWorkspaceDialog(
+    workspace: Workspace,
+    loadWorkAtRisk: () -> WorkAtRisk,
+    /** The project's remove command for a workspace its script made, offered as an option; null: none. */
+    removeCommand: String?,
+    onDelete: (removeWithScript: Boolean) -> Unit,
+    onCancel: () -> Unit,
+) {
+    var removeWithScript by remember { mutableStateOf(false) }
     val code = workspace.code
     val risk by produceState<Result<WorkAtRisk>?>(null) {
         value = withContext(Dispatchers.IO) {
@@ -52,9 +65,18 @@ fun CloseWorkspaceDialog(workspace: Workspace, loadWorkAtRisk: () -> WorkAtRisk,
         } else if (!code.ownedByAerie) {
             Text(
                 "Its terminal stops and the workspace is removed. Its folder and branch ${code.branch} were made outside Aerie, " +
-                    "so they are left as they are.",
+                    "so they are left as they are" + if (removeCommand != null) " unless you remove it with the project's script." else ".",
                 color = AerieColors.textMuted, fontSize = 13.sp,
             )
+            if (removeCommand != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(removeWithScript, { removeWithScript = it })
+                    Column {
+                        Text("Also remove it with the project's script", color = AerieColors.text, fontSize = 13.sp)
+                        Text(removeCommand, color = AerieColors.textMuted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                    }
+                }
+            }
         } else {
             Text(
                 "Its terminal stops and the worktree folder and branch ${code.branch} are deleted.",
@@ -75,10 +97,10 @@ fun CloseWorkspaceDialog(workspace: Workspace, loadWorkAtRisk: () -> WorkAtRisk,
             TextButton(onClick = onCancel) { Text("Cancel") }
             Spacer(Modifier.width(8.dp))
             Button(
-                onClick = onDelete,
+                onClick = { onDelete(removeWithScript) },
                 enabled = code?.ownedByAerie != true || risk != null,
                 colors = ButtonDefaults.buttonColors(containerColor = AerieColors.error),
-            ) { Text(if (code?.ownedByAerie == true) "Delete" else "Close") }
+            ) { Text(if (code?.ownedByAerie == true || removeWithScript) "Delete" else "Close") }
         }
     }
 }

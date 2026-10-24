@@ -58,15 +58,18 @@ fun ProjectSettingsDialog(
     var externalFolder by remember { mutableStateOf(project.externalWorkspaces?.folder.orEmpty()) }
     var marker by remember { mutableStateOf(project.externalWorkspaces?.marker.orEmpty()) }
     var startIn by remember { mutableStateOf(project.externalWorkspaces?.startIn.orEmpty()) }
+    var create by remember { mutableStateOf(project.externalWorkspaces?.create.orEmpty()) }
+    var launch by remember { mutableStateOf(project.externalWorkspaces?.launch.orEmpty()) }
+    var remove by remember { mutableStateOf(project.externalWorkspaces?.remove.orEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmRemove by remember { mutableStateOf(false) }
     val branches by produceState<ListBranches.Result?>(null) { value = withContext(Dispatchers.IO) { loadBranches() } }
     val submit = {
-        val external = externalFolder.takeIf { it.isNotBlank() }?.let { ExternalWorkspaces(it, marker, startIn) }
+        val external = externalFolder.takeIf { it.isNotBlank() }?.let { ExternalWorkspaces(it, marker, startIn, create, launch, remove) }
         error = onSave(name, base, preset, masterPreset, copies.split(',').map { it.trim() }.filter { it.isNotEmpty() }, external)
     }
 
-    DialogFrame("Project settings", onCancel, submit, width = 500.dp) {
+    DialogFrame("Project settings", onCancel, submit, width = 500.dp, scrollable = true) {
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
         if (project.repoPath == null) {
             Text("No repository: workspaces here are plain terminals without their own branch.", color = AerieColors.textMuted, fontSize = 12.sp)
@@ -101,6 +104,28 @@ fun ProjectSettingsDialog(
             OutlinedTextField(
                 startIn, { startIn = it; error = null }, Modifier.weight(1f), singleLine = true,
                 label = { Text("Start in") }, placeholder = { Text("native-app-agent-context") },
+            )
+        }
+        if (project.repoPath != null && externalFolder.isNotBlank()) {
+            Text(
+                "Optional: let the repository's script make new workspaces too. Run in the repository by your shell; " +
+                    "{slug} is the workspace's name, {repo} the repository folder, {command} the agent's command line.",
+                color = AerieColors.textMuted, fontSize = 12.sp,
+            )
+            OutlinedTextField(
+                create, { create = it; error = null }, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("Create command") }, placeholder = { Text("./session new {slug} --no-launch") },
+                supportingText = { Text("Makes the workspace without starting an agent. Empty: New workspace makes Aerie's own worktree.") },
+            )
+            OutlinedTextField(
+                launch, { launch = it; error = null }, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("Launch command") }, placeholder = { Text("{repo}/session launch {slug} -- {command}") },
+                supportingText = { Text("Starts the agent inside the workspace, on every start and restart. Empty: the agent starts directly.") },
+            )
+            OutlinedTextField(
+                remove, { remove = it; error = null }, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("Remove command") }, placeholder = { Text("./session remove {slug}") },
+                supportingText = { Text("Offered when closing a workspace the script made.") },
             )
         }
         error?.let { Text(it, color = AerieColors.error, fontSize = 12.sp) }

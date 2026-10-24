@@ -1,6 +1,8 @@
 package app.aerie.ui.common
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +36,8 @@ fun DialogFrame(
     onCancel: () -> Unit,
     onSubmit: (() -> Unit)? = null,
     width: Dp = 460.dp,
+    /** Scrolls when taller than the window (for long forms; their content must not fill the height). */
+    scrollable: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(
@@ -53,6 +57,7 @@ fun DialogFrame(
                         else -> false
                     }
                 }
+                .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

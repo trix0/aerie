@@ -183,12 +183,16 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
     }
 
     private fun code(c: WorkspaceCode) =
-        mapOf("repo" to c.repoPath, "branch" to c.branch, "base" to c.baseBranch, "worktree" to c.worktreePath, "owner" to c.owner.name.lowercase())
+        mapOf(
+            "repo" to c.repoPath, "branch" to c.branch, "base" to c.baseBranch, "worktree" to c.worktreePath,
+            "owner" to c.owner.name.lowercase(), "slug" to c.slug,
+        )
 
     private fun codeOf(m: Map<*, *>) = WorkspaceCode(
         m["repo"] as String, m["branch"] as String, m["base"] as String, m["worktree"] as String,
         // Anything but "aerie" counts as external: Aerie must never delete a folder it is not sure it made.
         owner = if (m["owner"] == null || m["owner"] == "aerie") CodeOwner.Aerie else CodeOwner.External,
+        slug = m["slug"] as? String,
     )
 
     private fun setupName(s: WorkspaceSetup) = when (s) {

@@ -13,12 +13,18 @@ enum class ShellSyntax {
  * The line that starts [this] preset without a task (restarts, and relaunches of Aerie, run this one). When the preset
  * takes MCP servers ([McpInput.ClaudeConfigFile]) and [mcpConfig] names the project's config file, `--mcp-config
  * <file>` is added. A Claude Code style preset given a [conversation] id continues that conversation (`--resume`), or
- * starts it under that id if it does not exist yet (Claude was closed before the first message).
+ * starts it under that id if it does not exist yet (Claude was closed before the first message). [wrap] puts each
+ * command that is tried in a launcher (e.g. a repository's own script that loads the workspace's environment first).
  */
-fun AgentPreset.baseCommandLine(syntax: ShellSyntax, mcpConfig: String? = null, conversation: String? = null): String {
-    if (!claudeStyle || conversation == null) return line(syntax, mcpConfig, session = "")
-    val resume = line(syntax, mcpConfig, " --resume $conversation")
-    val fresh = line(syntax, mcpConfig, " --session-id $conversation")
+fun AgentPreset.baseCommandLine(
+    syntax: ShellSyntax,
+    mcpConfig: String? = null,
+    conversation: String? = null,
+    wrap: (String) -> String = { it },
+): String {
+    if (!claudeStyle || conversation == null) return wrap(line(syntax, mcpConfig, session = ""))
+    val resume = wrap(line(syntax, mcpConfig, " --resume $conversation"))
+    val fresh = wrap(line(syntax, mcpConfig, " --session-id $conversation"))
     return when (syntax) {
         ShellSyntax.Posix -> "$resume || $fresh"
         ShellSyntax.PowerShell -> "$resume; if (\$LASTEXITCODE) { $fresh }"
@@ -30,15 +36,22 @@ fun AgentPreset.baseCommandLine(syntax: ShellSyntax, mcpConfig: String? = null, 
  * preset takes one ([TaskInput.LastArgument]) and it is not blank; it is quoted so the shell passes it as one argument,
  * word for word. A Claude Code style preset given a [conversation] id starts that conversation (`--session-id`), so
  * later starts can continue it. After options (`--mcp-config` takes several values) a `--` comes before the task.
+ * [wrap] as in [baseCommandLine].
  */
-fun AgentPreset.commandLine(task: String, syntax: ShellSyntax, mcpConfig: String? = null, conversation: String? = null): String {
+fun AgentPreset.commandLine(
+    task: String,
+    syntax: ShellSyntax,
+    mcpConfig: String? = null,
+    conversation: String? = null,
+    wrap: (String) -> String = { it },
+): String {
     val first = line(syntax, mcpConfig, conversation?.takeIf { claudeStyle }?.let { " --session-id $it" }.orEmpty())
     val text = ShellQuoting.oneLine(task)
     if (taskInput == TaskInput.None || text.isEmpty() || command.isBlank()) {
-        return if (claudeStyle && conversation != null) first else baseCommandLine(syntax, mcpConfig)
+        return if (claudeStyle && conversation != null) wrap(first) else baseCommandLine(syntax, mcpConfig, wrap = wrap)
     }
     val separator = if (first != command.trim()) " -- " else " "
-    return first + separator + ShellQuoting.quote(text, syntax)
+    return wrap(first + separator + ShellQuoting.quote(text, syntax))
 }
 
 /** Claude Code style: a preset that takes MCP servers the way Claude Code does also takes its session options. */

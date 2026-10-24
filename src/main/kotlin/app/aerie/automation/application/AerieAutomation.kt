@@ -360,9 +360,19 @@ class AerieAutomation(
     }
 
     /** Sets where a project's workspaces made outside Aerie live ([folder] null or blank clears it). */
-    fun setExternalWorkspaces(folder: String?, marker: String?, startIn: String?, projectRef: String?): Map<String, Any?> {
+    fun setExternalWorkspaces(
+        folder: String?,
+        marker: String?,
+        startIn: String?,
+        create: String?,
+        launch: String?,
+        remove: String?,
+        projectRef: String?,
+    ): Map<String, Any?> {
         val project = resolveProject(projectRef)
-        val settings = folder?.takeIf { it.isNotBlank() }?.let { ExternalWorkspaces(it, marker.orEmpty(), startIn.orEmpty()) }
+        val settings = folder?.takeIf { it.isNotBlank() }?.let {
+            ExternalWorkspaces(it, marker.orEmpty(), startIn.orEmpty(), create.orEmpty(), launch.orEmpty(), remove.orEmpty())
+        }
         when (val result = setExternalWorkspaces.invoke(project.id, settings)) {
             is SetExternalWorkspaces.Result.Refused -> throw AutomationException(result.reason)
             SetExternalWorkspaces.Result.NotFound -> throw AutomationException("Project '${project.name}' no longer exists.")
@@ -614,6 +624,7 @@ class AerieAutomation(
         branchName: String?,
         workingDirectory: String?,
         existingFolder: String?,
+        byScript: Boolean?,
         projectRef: String?,
     ): Map<String, Any?> {
         val (project, board) = resolveBoard(boardRef, projectRef)
@@ -630,6 +641,7 @@ class AerieAutomation(
                 name = branchName?.trim()?.removePrefix("aerie/"),
                 workingDirectory = workingDirectory?.takeIf { it.isNotBlank() } ?: board.defaultWorkingDirectory ?: "~",
                 existingFolder = existingFolder,
+                byScript = byScript,
                 project = project.id,
             ),
         )
@@ -645,9 +657,10 @@ class AerieAutomation(
 
     /**
      * Closes a workspace: stops its terminal and deletes its worktree and branch. Refuses while that would lose
-     * uncommitted files or commits only its branch has, unless [discardWork]. External workspaces are only removed.
+     * uncommitted files or commits only its branch has, unless [discardWork]. External workspaces are only removed,
+     * unless [removeWithScript] runs the project's remove command on one its script made.
      */
-    fun closeWorkspace(workspaceRef: String, discardWork: Boolean, projectRef: String?): Map<String, Any?> {
+    fun closeWorkspace(workspaceRef: String, discardWork: Boolean, removeWithScript: Boolean, projectRef: String?): Map<String, Any?> {
         val (_, _, workspace) = resolveWorkspace(workspaceRef, projectRef)
         val code = workspace.code?.takeIf { it.ownedByAerie }
         if (code != null && !discardWork) {
@@ -664,11 +677,16 @@ class AerieAutomation(
                 )
             }
         }
-        return when (val result = closeWorkspace.invoke(workspace.id)) {
+        val removeCommand = closeWorkspace.removeCommand(workspace.id)
+        return when (val result = closeWorkspace.invoke(workspace.id, removeWithScript)) {
             is CloseWorkspace.Result.Closed -> mapOf(
                 "closed" to workspace.title,
                 "warning" to result.warning,
-                "kept" to workspace.code?.takeIf { !it.ownedByAerie }?.let { "${it.worktreePath} (branch ${it.branch}): made outside Aerie, left as it is" },
+                "removedBy" to removeCommand?.takeIf { removeWithScript },
+                "kept" to workspace.code?.takeIf { !it.ownedByAerie && !removeWithScript }?.let {
+                    "${it.worktreePath} (branch ${it.branch}): made outside Aerie, left as it is" +
+                        (removeCommand?.let { line -> "; remove_with_script: true would run “$line”" } ?: "")
+                },
             )
             CloseWorkspace.Result.NotFound -> throw AutomationException("'${workspace.title}' no longer exists.")
             is CloseWorkspace.Result.Failed -> throw AutomationException("Could not close '${workspace.title}': ${result.reason}")
@@ -977,7 +995,12 @@ class AerieAutomation(
             "defaultPreset" to presets.library.value.resolve(project.defaultPresetId).name,
             "masterPreset" to MasterTerminal.presetFor(project, presets.library.value).name,
             "copyIntoWorktrees" to project.copyIntoWorktrees,
-            "externalWorkspaces" to project.externalWorkspaces?.let { mapOf("folder" to it.folder, "marker" to it.marker, "startIn" to it.startIn) },
+            "externalWorkspaces" to project.externalWorkspaces?.let {
+                mapOf(
+                    "folder" to it.folder, "marker" to it.marker, "startIn" to it.startIn,
+                    "create" to it.create, "launch" to it.launch, "remove" to it.remove,
+                )
+            },
             "boards" to store.canvas.value.boards.size,
             "workspaces" to workspaces.size,
             "summary" to StatusSummary.of(workspaces.map { statuses.value[it.id]?.status }).text,
@@ -1023,6 +1046,8 @@ class AerieAutomation(
             "baseBranch" to workspace.code?.baseBranch,
             // Who made its folder and branch: "aerie" (closing deletes them) or "external" (never deleted); null: plain.
             "owner" to workspace.code?.owner?.name?.lowercase(),
+            // The name the project's own script made it under (see set_external_workspaces); null: not made by it.
+            "slug" to workspace.code?.slug,
             "setup" to setupName(workspace.setup),
             "ownWindow" to windows.isOpen(workspace.id),
         )

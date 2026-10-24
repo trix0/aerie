@@ -328,11 +328,16 @@ data class Canvas(
     /** Collapses a workspace to its title bar or opens it again; grid boards re-tidy so the space is reclaimed. */
     fun setWorkspaceCollapsed(id: TerminalId, collapsed: Boolean): CanvasChange = updateWorkspace(id) { it.copy(collapsed = collapsed) }
 
-    /** The worktree is in place (created, or recreated after going missing): the terminal may start. */
-    fun markWorkspaceReady(id: TerminalId): CanvasChange {
+    /**
+     * The worktree is in place (created, or recreated after going missing): the terminal may start. [branch], when
+     * given, is the branch found checked out there (a project's script picks its own).
+     */
+    fun markWorkspaceReady(id: TerminalId, branch: String? = null): CanvasChange {
         val (_, workspace) = findWorkspace(id) ?: return CanvasChange.none(this)
         if (workspace.setup != WorkspaceSetup.Preparing && workspace.setup != WorkspaceSetup.Missing) return CanvasChange.none(this)
-        val change = updateWorkspace(id) { it.copy(setup = WorkspaceSetup.Ready) }
+        val change = updateWorkspace(id) { w ->
+            w.copy(setup = WorkspaceSetup.Ready, code = w.code?.let { c -> branch?.let { c.copy(branch = it) } ?: c })
+        }
         val firstStart = workspace.setup == WorkspaceSetup.Preparing
         return change.copy(events = listOf(CanvasEvent.WorkspaceReady(change.canvas.findWorkspace(id)!!.second, firstStart)))
     }

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.aerie.agents.domain.AgentPreset
 import app.aerie.agents.domain.PresetLibrary
+import app.aerie.agents.domain.ShellSyntax
 import app.aerie.agents.domain.TaskInput
 import app.aerie.canvas.domain.Board
 import app.aerie.git.domain.WorkspaceNaming
@@ -67,7 +68,9 @@ fun NewWorkspaceDialog(
     var cwd by remember { mutableStateOf(target.defaultWorkingDirectory) }
     var base by remember { mutableStateOf<String?>(null) }
     var name by remember { mutableStateOf<String?>(null) } // null: follow the title
-    var existing by remember { mutableStateOf(false) } // a checkout made outside Aerie instead
+    val script = project.externalWorkspaces?.takeIf { it.canCreate && project.repoPath != null }
+    var code by remember { mutableStateOf(if (script != null) CodeChoice.Script else CodeChoice.Own) }
+    val existing = code == CodeChoice.Existing
     var folder by remember { mutableStateOf("") }
     val branches by produceState<ListBranches.Result?>(null) { value = withContext(Dispatchers.IO) { loadBranches() } }
     LaunchedEffect(branches) { (branches as? ListBranches.Result.Branches)?.let { if (base == null) base = it.default } }
@@ -86,13 +89,14 @@ fun NewWorkspaceDialog(
             CreateWorkspace.Input(
                 target.id, title, chosen.id, taskText,
                 command = command.takeIf { it.trim() != chosen.command },
-                baseBranch = base.takeIf { !existing }, name = name, workingDirectory = cwd,
+                baseBranch = base.takeIf { code == CodeChoice.Own }, name = name, workingDirectory = cwd,
                 existingFolder = folder.takeIf { existing },
+                byScript = code == CodeChoice.Script,
             ),
         )
     }
 
-    DialogFrame(if (git) "New workspace in “${target.title}”" else "New terminal in “${target.title}”", onCancel, submit, width = 500.dp) {
+    DialogFrame(if (git) "New workspace in “${target.title}”" else "New terminal in “${target.title}”", onCancel, submit, width = 500.dp, scrollable = true) {
         if (boards.size > 1) {
             Picker("Board", boards, target, "Pick a board", { it.title }) {
                 if (cwd == target.defaultWorkingDirectory) cwd = it.defaultWorkingDirectory
@@ -118,8 +122,15 @@ fun NewWorkspaceDialog(
             command, { command = it }, Modifier.fillMaxWidth(),
             label = { Text("Command (empty = plain shell)") }, singleLine = true,
         )
-        Picker("Code", listOf(false, true), existing, "", { if (it) "Existing checkout, made outside Aerie" else if (git) "New branch and worktree" else "Working directory" }) {
-            existing = it
+        val choices = listOfNotNull(CodeChoice.Script.takeIf { script != null }, CodeChoice.Own, CodeChoice.Existing)
+        Picker("Code", choices, code, "", {
+            when (it) {
+                CodeChoice.Script -> "New, made by the repository's script"
+                CodeChoice.Own -> if (git) "New branch and worktree" else "Working directory"
+                CodeChoice.Existing -> "Existing checkout, made outside Aerie"
+            }
+        }) {
+            code = it
         }
         if (existing) {
             if (external.isNotEmpty()) {
@@ -132,6 +143,12 @@ fun NewWorkspaceDialog(
             OutlinedTextField(
                 folder, { folder = it }, Modifier.fillMaxWidth(), label = { Text("Folder of the checkout") }, singleLine = true,
                 supportingText = { Text("Full path, e.g. one your repository's own setup script made. Closing the workspace never deletes it or its branch.") },
+            )
+        } else if (code == CodeChoice.Script && script != null) {
+            OutlinedTextField(
+                name ?: WorkspaceNaming.slug(shownTitle()), { name = it }, Modifier.fillMaxWidth(),
+                label = { Text("Name") }, singleLine = true,
+                supportingText = { Text("Runs: ${script.createLine(WorkspaceNaming.slug(name ?: shownTitle()), project.repoPath!!, ShellSyntax.Posix)}") },
             )
         } else if (git) {
             when (val result = branches) {
@@ -157,4 +174,14 @@ fun NewWorkspaceDialog(
         }
     }
     LaunchedEffect(Unit) { focus.requestFocus() }
+}
+
+/** How a new workspace gets its code. */
+private enum class CodeChoice {
+    /** The project's own script makes it (its create command). */
+    Script,
+    /** Aerie's own branch and worktree in a git project; a working directory in a plain one. */
+    Own,
+    /** A checkout made outside Aerie. */
+    Existing,
 }
