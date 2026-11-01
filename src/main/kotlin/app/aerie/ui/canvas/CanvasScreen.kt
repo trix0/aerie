@@ -101,6 +101,8 @@ fun CanvasScreen(
     /** Name of the project's default preset, shown on each board's "+ …" button. */
     defaultAgent: String,
     onOpenTerminal: (TerminalId) -> Unit,
+    /** The keyboard selector's workspace (arrow keys after leaving a terminal); null: none. Kept on screen. */
+    selectedWorkspace: TerminalId?,
     onPopOutTerminal: (TerminalId) -> Unit,
     onAddWorkspace: (BoardId, PresetId?) -> Unit,
     onManagePresets: () -> Unit,
@@ -175,6 +177,17 @@ fun CanvasScreen(
         value = pictureName?.let { name -> withContext(Dispatchers.IO) { loadPicture(services, name) } }
     }
 
+    // The selector moved to a workspace off screen (or partly): bring it to the middle, at the same zoom.
+    LaunchedEffect(selectedWorkspace) {
+        val id = selectedWorkspace ?: return@LaunchedEffect
+        val (board, workspace) = canvas.findWorkspace(id) ?: return@LaunchedEffect
+        val r = board.worldRectOf(workspace)
+        val left = r.x * viewport.zoom + viewport.panX
+        val top = r.y * viewport.zoom + viewport.panY
+        val inView = left >= 0 && top >= 0 && left + r.width * viewport.zoom <= screenW && top + r.height * viewport.zoom <= screenH
+        if (!inView) centerOn(WorldPoint(r.x + r.width / 2, r.y + r.height / 2))
+    }
+
     LaunchedEffect(viewport) {
         delay(400)
         services.changeViewport(viewport, project = project)
@@ -239,6 +252,7 @@ fun CanvasScreen(
                             else -> BoardDrop.Available
                         },
                         holdsDragged = holdsDraggedWorkspace,
+                        selected = selectedWorkspace,
                         actions = BoardActions(
                             onDragTo = { origin -> guides = services.moveBoard.dragTo(board.id, origin, snapThreshold, project = project) },
                             onResize = { start, edges, dx, dy -> guides = services.resizeBoard.drag(board.id, start, edges, dx, dy, snapThreshold, project = project) },
@@ -370,6 +384,16 @@ fun CanvasScreen(
             modifier = Modifier.align(Alignment.BottomStart).zIndex(OVERLAY_Z).padding(16.dp),
             claudeCommand = services.apiServer.url?.let { services.apiSettings.claudeCodeCommand(it) },
         )
+
+        selectedWorkspace?.let { canvas.findWorkspace(it)?.second }?.let { chosen ->
+            BasicText(
+                "“${chosen.title}” · ←↑↓→ choose · Enter open · Esc done",
+                Modifier.align(Alignment.TopCenter).zIndex(OVERLAY_Z).padding(16.dp).clip(RoundedCornerShape(8.dp))
+                    .background(AerieColors.accent.copy(alpha = 0.18f)).padding(horizontal = 12.dp, vertical = 8.dp),
+                style = TextStyle(color = AerieColors.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
+            )
+        }
 
         val waiting = canvas.allWorkspaces.filter { statuses[it.id]?.status == SessionStatus.NeedsInput }
         if (waiting.isNotEmpty()) {

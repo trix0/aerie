@@ -40,7 +40,8 @@ fun shortcutGroups(): List<ShortcutGroup> {
             "Open terminal",
             "Maximised, in its own window, or the master panel after a click into it. Every other key goes to the program, Esc included.",
             listOf(
-                Shortcut("${p}Enter", "Back to the board (maximised terminal)"),
+                Shortcut("${p}Enter", "Back to the board (maximised terminal); it stays selected"),
+                Shortcut("← ↑ ↓ →  then  Enter", "On the board after that: choose another workspace, open it (Esc: done)"),
                 Shortcut("${p}Shift+M", "Hide the master panel (while it has the keyboard)"),
                 Shortcut(if (isMac) "⌘C" else "Ctrl+C", if (isMac) "Copy the selection" else "Copy the selection; without one it stops the program, as usual"),
                 Shortcut(if (isMac) "⌘C" else "Ctrl+Shift+C", "Copy the selection").takeIf { !isMac },

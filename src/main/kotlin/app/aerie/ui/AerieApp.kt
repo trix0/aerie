@@ -43,6 +43,8 @@ import app.aerie.projects.application.SetExternalWorkspaces
 import app.aerie.projects.application.UpdateProjectSettings
 import app.aerie.canvas.domain.Board
 import app.aerie.canvas.domain.Canvas
+import app.aerie.canvas.domain.Direction
+import app.aerie.canvas.domain.workspaceToward
 import app.aerie.shared.kernel.BoardId
 import app.aerie.shared.kernel.NoteId
 import app.aerie.shared.kernel.NoteItemId
@@ -98,6 +100,8 @@ fun AerieApp(services: AerieServices, windowId: Int, onQuit: () -> Unit) {
         }
     }
     var focused by remember { mutableStateOf<TerminalId?>(null) }
+    // The keyboard selector on the canvas: after leaving a terminal (Cmd/Ctrl+Enter) the arrows move it, Enter opens.
+    var selected by remember { mutableStateOf<TerminalId?>(null) }
     var addingTo by remember { mutableStateOf<AddingWorkspace?>(null) }
     var managingPresets by remember { mutableStateOf(false) }
     var showingSettings by remember { mutableStateOf(false) }
@@ -156,10 +160,13 @@ fun AerieApp(services: AerieServices, windowId: Int, onQuit: () -> Unit) {
             windows.bringToFront(it)
         } else {
             focused = it
+            selected = null
             masterKeys = false
         }
     }
     val close: () -> Unit = {
+        // The terminal just left stays selected, so the arrow keys can go on from it.
+        selected = focused?.takeIf { id -> canvas.findWorkspace(id) != null }
         focused = null
         services.focusSession.unfocus()
     }
@@ -174,8 +181,28 @@ fun AerieApp(services: AerieServices, windowId: Int, onQuit: () -> Unit) {
         Box(
             Modifier.fillMaxSize().onPreviewKeyEvent { e ->
                 val primary = if (isMac) e.isMetaPressed else e.isCtrlPressed
+                val arrow = when (e.key) {
+                    Key.DirectionLeft -> Direction.Left
+                    Key.DirectionRight -> Direction.Right
+                    Key.DirectionUp -> Direction.Up
+                    Key.DirectionDown -> Direction.Down
+                    else -> null
+                }
+                val current = selected?.takeIf { canvas.findWorkspace(it) != null }
                 when {
                     focused != null || e.type != KeyEventType.KeyDown -> false
+                    // Selector: arrows move it between workspaces (across boards), Enter opens, Esc ends it.
+                    current != null && arrow != null && !primary -> {
+                        canvas.workspaceToward(current, arrow)?.let { selected = it }
+                        true
+                    }
+                    current != null && e.key == Key.Enter && !primary -> { open(current); true }
+                    current != null && e.key == Key.Escape -> { selected = null; true }
+                    // On the canvas, Cmd/Ctrl+Enter starts the selector too (on the first workspace).
+                    primary && e.key == Key.Enter -> {
+                        selected = current ?: canvas.allWorkspaces.firstOrNull()?.id
+                        true
+                    }
                     primary && e.key == Key.J -> {
                         canvas.allWorkspaces.firstOrNull { statuses[it.id]?.status == SessionStatus.NeedsInput }?.let { open(it.id) }
                         true
@@ -192,7 +219,10 @@ fun AerieApp(services: AerieServices, windowId: Int, onQuit: () -> Unit) {
                 // Any press gives the keyboard back; a press into the master terminal takes it again (Main pass, later).
                 awaitPointerEventScope {
                     while (true) {
-                        if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) masterKeys = false
+                        if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) {
+                            masterKeys = false
+                            selected = null // the mouse takes over from the keyboard selector
+                        }
                     }
                 }
             },
@@ -223,6 +253,7 @@ fun AerieApp(services: AerieServices, windowId: Int, onQuit: () -> Unit) {
                             now = now,
                             defaultAgent = presets.resolve(shown.defaultPresetId).name,
                             onOpenTerminal = open,
+                            selectedWorkspace = selected,
                             onPopOutTerminal = popOut,
                             onAddWorkspace = { board, preset -> addingTo = AddingWorkspace(board, preset) },
                             onManagePresets = { managingPresets = true },

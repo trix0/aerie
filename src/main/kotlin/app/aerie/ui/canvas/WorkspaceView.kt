@@ -77,6 +77,8 @@ fun WorkspaceView(
     inOwnWindow: Boolean,
     /** Being closed right now: says so instead of its status, and cannot be closed again. */
     deleting: Boolean,
+    /** Chosen with the arrow keys (Enter opens it): a thick accent outline. */
+    selected: Boolean,
     onOpen: () -> Unit,
     onDrag: (Offset) -> Unit,
     onDragEnd: () -> Unit,
@@ -100,13 +102,14 @@ fun WorkspaceView(
     val tint = workspace.tint?.let(AerieColors::tint)
     val shape = RoundedCornerShape(10.dp)
     val borderColor = when {
+        selected -> AerieColors.accent
         s == SessionStatus.NeedsInput -> AerieColors.needsInput
         s == SessionStatus.Error -> AerieColors.error
         setup is WorkspaceSetup.Failed || setup == WorkspaceSetup.Missing -> AerieColors.error.copy(alpha = 0.6f)
         s == SessionStatus.Working -> AerieColors.working.copy(alpha = 0.55f)
         else -> tint?.copy(alpha = 0.6f) ?: AerieColors.workspaceBorder
     }
-    val borderWidth = if (s == SessionStatus.NeedsInput || s == SessionStatus.Error) 2.dp else 1.dp
+    val borderWidth = if (selected) 4.dp else if (s == SessionStatus.NeedsInput || s == SessionStatus.Error) 2.dp else 1.dp
 
     Column(
         Modifier

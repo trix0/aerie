@@ -95,6 +95,8 @@ fun BoardView(
     drop: BoardDrop,
     /** One of this board's workspaces is being dragged: it must show outside the board too. */
     holdsDragged: Boolean,
+    /** The keyboard selector's workspace, if it is in this board. */
+    selected: TerminalId?,
     actions: BoardActions,
 ) {
     val density = LocalDensity.current.density
@@ -233,6 +235,7 @@ fun BoardView(
                         now = now,
                         inOwnWindow = ownWindows.any { it.terminal == workspace.id },
                         deleting = workspace.id in deleting,
+                        selected = workspace.id == selected,
                         onOpen = { current.onOpenTerminal(workspace.id) },
                         onDrag = { delta ->
                             drag += delta
