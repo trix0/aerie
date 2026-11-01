@@ -10,6 +10,7 @@ import app.aerie.automation.api.McpHttpServer
 import app.aerie.automation.api.McpTools
 import app.aerie.automation.application.AerieAutomation
 import app.aerie.automation.application.SyncAutomation
+import app.aerie.sync.application.ChangeSyncPassword
 import app.aerie.sync.application.ConnectSync
 import app.aerie.sync.application.PushState
 import app.aerie.sync.application.RestoreState
@@ -283,6 +284,7 @@ class AerieServices {
         saveTranscripts()
     }
     val restoreState = RestoreState(syncStore, stateFiles, snapshotCodec, syncCipher, syncRemote)
+    val changeSyncPassword = ChangeSyncPassword(syncStore, syncCipher, pushState)
     private val syncAutomation = SyncAutomation(syncStore, updateSync, pushState, clock)
 
     val apiServer: McpHttpServer = McpHttpServer(McpTools(automation, syncAutomation), apiSettings)

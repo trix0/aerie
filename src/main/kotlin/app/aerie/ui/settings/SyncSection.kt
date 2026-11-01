@@ -47,6 +47,8 @@ fun SyncSection(services: AerieServices, onPush: () -> Unit, onQuit: () -> Unit)
     var busy by remember { mutableStateOf<String?>(null) }
     var outcome by remember { mutableStateOf<Pair<String, Boolean>?>(null) } // text, went wrong
     var restoring by remember { mutableStateOf(false) }
+    var changing by remember { mutableStateOf(false) }
+    var repeat by remember { mutableStateOf("") }
     var restored by remember { mutableStateOf(services.restorePending) }
     val sameRepo = repo.trim() == settings.repoUrl.orEmpty()
     val connected = settings.connected && sameRepo
@@ -96,7 +98,36 @@ fun SyncSection(services: AerieServices, onPush: () -> Unit, onQuit: () -> Unit)
             Button(onClick = onPush, enabled = !pushing && settings.parts.isNotEmpty()) {
                 Text(if (pushing) "Pushing…" else "Push now  (${primaryModifierLabel}S)")
             }
+            OutlinedButton(onClick = { changing = !changing; password = ""; repeat = "" }, enabled = busy == null) { Text("Change password…") }
             TextButton(onClick = { services.updateSync.disconnect(); outcome = null }) { Text("Disconnect") }
+        }
+        if (changing) {
+            OutlinedTextField(
+                password, { password = it }, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("New password") }, visualTransformation = PasswordVisualTransformation(),
+            )
+            OutlinedTextField(
+                repeat, { repeat = it }, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("New password again") }, visualTransformation = PasswordVisualTransformation(),
+                isError = repeat.isNotEmpty() && repeat != password,
+            )
+            Muted(
+                "The old password is not needed. Aerie pushes at once with the new one; other computers then need the new " +
+                    "password to push or restore. Copies already in the repository's history keep the old one.",
+            )
+            Button(
+                onClick = {
+                    val chars = password.toCharArray()
+                    password = ""
+                    repeat = ""
+                    run("Pushing with the new password…") {
+                        val pushed = services.changeSyncPassword(chars)
+                        changing = false
+                        "Password changed: ${pushed.files} files pushed with the new one."
+                    }
+                },
+                enabled = busy == null && !pushing && password.isNotEmpty() && password == repeat,
+            ) { Text("Change and push") }
         }
     } else {
         OutlinedTextField(

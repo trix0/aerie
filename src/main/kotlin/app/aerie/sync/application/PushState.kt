@@ -1,6 +1,7 @@
 package app.aerie.sync.application
 
 import app.aerie.shared.kernel.Clock
+import app.aerie.sync.domain.SyncKey
 import app.aerie.sync.domain.SyncManifest
 import app.aerie.sync.domain.SyncSnapshot
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,7 +28,12 @@ class PushState(
 
     data class Pushed(val files: Int, val bytes: Int)
 
-    operator fun invoke(): Pushed {
+    /**
+     * Pushes, sealed with the stored key, or with [newKey] (a new password) which is then kept for the next pushes.
+     * The snapshot in the repository must open with the stored key: when the password was changed on another computer,
+     * this one must not push over it with the old one, and is disconnected until the new password is entered.
+     */
+    operator fun invoke(newKey: SyncKey? = null): Pushed {
         val settings = store.settings.value
         val url = settings.repoUrl ?: throw SyncException("No sync repository yet: choose one in Settings › Sync.")
         val key = settings.key ?: throw SyncException("Sync is not connected: enter the password in Settings › Sync.")
@@ -39,13 +45,24 @@ class PushState(
             running.value = true
         }
         try {
+            val existing = remote.fetch(url)
+            if (existing != null) {
+                try {
+                    cipher.open(key, existing)
+                } catch (_: WrongPassword) {
+                    store.change { if (it.repoUrl == url && it.key == key) it.copy(key = null) else it }
+                    throw SyncException(
+                        "The sync password was changed on another computer. Enter the new one in Settings › Sync to push again.",
+                    )
+                }
+            }
             saveFirst()
             val now = clock.nowMillis()
             val manifest = SyncManifest(SyncManifest.FORMAT, now, files.machine(), files.home(), settings.parts)
             val snapshot = SyncSnapshot(manifest, files.readAll())
-            val sealed = cipher.seal(key, codec.encode(snapshot))
-            remote.push(url, sealed, "Aerie state from ${manifest.machine}")
-            store.change { if (it.repoUrl == url) it.copy(lastPushMillis = now) else it }
+            val sealed = cipher.seal(newKey ?: key, codec.encode(snapshot))
+            remote.push(url, sealed, if (newKey != null) "Aerie state from ${manifest.machine} (new password)" else "Aerie state from ${manifest.machine}")
+            store.change { if (it.repoUrl == url) it.copy(lastPushMillis = now, key = newKey ?: it.key) else it }
             return Pushed(snapshot.files.size, sealed.size)
         } finally {
             running.value = false

@@ -2,6 +2,7 @@ package app.aerie.sync
 
 import app.aerie.git.infrastructure.GitCliWorktrees
 import app.aerie.shared.kernel.Clock
+import app.aerie.sync.application.ChangeSyncPassword
 import app.aerie.sync.application.ConnectSync
 import app.aerie.sync.application.PushState
 import app.aerie.sync.application.RestoreState
@@ -124,6 +125,18 @@ class SyncInfrastructureTest {
             UpdateSyncSettings(storeC).setRepo(url)
             assertFailsWith<WrongPassword> { ConnectSync(storeC, GitSyncRemote(File(root, "c/sync/repo"), git), cipher)("bad".toCharArray()) }
             assertTrue(ConnectSync(storeC, GitSyncRemote(File(root, "c/sync/repo"), git), cipher)("pw".toCharArray()))
+
+            // A changes the password without the old one; B (old key) may not push over it and is disconnected.
+            ChangeSyncPassword(storeA, cipher, push)("new pw".toCharArray())
+            val pushB = PushState(storeB, AppDataStateFiles(b), ZipSnapshotCodec(), cipher, GitSyncRemote(File(b, "sync/repo"), git), Clock { 2000L }) {}
+            assertFailsWith<SyncException> { pushB() }
+            assertFalse(storeB.settings.value.connected)
+            push() // A keeps pushing with the new key
+            val storeD = SyncStore(JsonSyncSettingsRepository(File(root, "d")))
+            UpdateSyncSettings(storeD).setRepo(url)
+            val connectD = ConnectSync(storeD, GitSyncRemote(File(root, "d/sync/repo"), git), cipher)
+            assertFailsWith<WrongPassword> { connectD("pw".toCharArray()) }
+            assertTrue(connectD("new pw".toCharArray()))
         } finally {
             root.deleteRecursively()
         }
