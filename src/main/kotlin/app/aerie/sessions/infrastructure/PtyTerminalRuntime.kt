@@ -111,7 +111,24 @@ internal class PtyTerminal(
             listener.onExit(code)
         }
 
-        if (spec.command.isNotBlank()) write(spec.command + "\r")
+        if (spec.command.isNotBlank()) write(typedLine(spec.command) + "\r")
+    }
+
+    /**
+     * What to type for [command]. A terminal line on macOS holds at most 1024 bytes (`MAX_CANON`) until the shell
+     * reads it: a longer one loses its end (closing quotes and all) and the shell waits for more. A long command is
+     * therefore written to a script in the app-data folder, and the shell sources it (same shell, same effect).
+     */
+    private fun typedLine(command: String): String {
+        if (ShellResolver.isWindows || command.toByteArray(Charsets.UTF_8).size <= MAX_TYPED_BYTES) return command
+        return try {
+            val dir = java.io.File(app.aerie.shared.files.AppData.dir, "launch").apply { mkdirs() }
+            val file = java.io.File(dir, "${id.value}.sh")
+            file.writeText(command + "\n", Charsets.UTF_8)
+            ". '" + file.absolutePath.replace("'", "'\\''") + "'"
+        } catch (_: IOException) {
+            command
+        }
     }
 
     /**
@@ -328,5 +345,7 @@ internal class PtyTerminal(
 
         /** Lines kept above the screen for scrolling back. */
         const val HISTORY_LINES = 10_000
+        /** Longest start command typed as it is; well under macOS's 1024-byte line. */
+        const val MAX_TYPED_BYTES = 512
     }
 }
