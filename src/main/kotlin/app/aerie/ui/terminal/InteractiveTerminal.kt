@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
@@ -208,6 +209,18 @@ fun InteractiveTerminal(
                         val modifiers = currentEvent.keyboardModifiers
                         // The program asked for the mouse: it gets clicks and drags (Shift+drag still selects, as in xterm).
                         if (currentView.mouseReporting && !modifiers.isShiftPressed) {
+                            // Except on a link (Claude Code takes the mouse too): a click there asks, Ctrl/Cmd+click opens.
+                            val at = cellAt(down.position, currentView)
+                            val link = linkAt(currentView.lines.getOrNull(at.line - currentView.firstLine)?.text.orEmpty(), at.column)
+                            if (link != null && buttons.isPrimaryPressed) {
+                                if (if (isMac) modifiers.isMetaPressed else modifiers.isCtrlPressed) {
+                                    openLink(link)
+                                    return@awaitEachGesture
+                                }
+                                val up = waitForUpOrCancellation()
+                                if (up != null && (up.position - down.position).getDistance() < CLICK_SLOP_PX) pendingLink = link
+                                return@awaitEachGesture
+                            }
                             val button = when {
                                 buttons.isPrimaryPressed -> MouseInput.Button.Left
                                 buttons.isSecondaryPressed -> MouseInput.Button.Right
@@ -275,8 +288,7 @@ fun InteractiveTerminal(
                 .onPointerEvent(PointerEventType.Move) { e ->
                     val p = e.changes.first().position
                     val at = cellAt(p, currentView)
-                    overLink = !currentView.mouseReporting &&
-                        linkAt(currentView.lines.getOrNull(at.line - currentView.firstLine)?.text.orEmpty(), at.column) != null
+                    overLink = linkAt(currentView.lines.getOrNull(at.line - currentView.firstLine)?.text.orEmpty(), at.column) != null
                 }
                 .pointerHoverIcon(if (overLink) PointerIcon.Hand else PointerIcon.Text),
             fontSize = fontSize,
