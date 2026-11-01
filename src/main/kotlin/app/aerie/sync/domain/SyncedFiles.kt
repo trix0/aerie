@@ -1,0 +1,37 @@
+package app.aerie.sync.domain
+
+/** A part of Aerie's state the user can choose to sync or not (ticked in Settings › Sync). */
+enum class SyncPart(val label: String, val detail: String) {
+    Projects("Projects and canvases", "Projects, boards, workspaces, notes and tasks"),
+    Scrollback("Terminal scrollback", "What each terminal printed, shown again after a restore"),
+    Settings("Settings", "Theme, terminal colours and font, interface size"),
+    Presets("Agent presets", "Claude Code, Codex, Shell and your own presets"),
+    Backgrounds("Background pictures", "Pictures used as canvas backgrounds"),
+}
+
+/**
+ * Which of Aerie's saved files go into a sync snapshot, by path relative to the app-data folder ('/'-separated), and to
+ * which [SyncPart] each belongs. Never synced: what belongs to this computer or is written again on every start (the MCP
+ * token and port, window positions, MCP config files, launch scripts, locks, logs), and leftovers of interrupted saves.
+ */
+object SyncedFiles {
+    private val rules = listOf(
+        Regex("projects/index\\.json") to SyncPart.Projects,
+        Regex("projects/[^/]+/canvas\\.json") to SyncPart.Projects,
+        Regex("transcripts/[^/]+\\.txt") to SyncPart.Scrollback,
+        Regex("settings\\.json") to SyncPart.Settings,
+        Regex("presets\\.json") to SyncPart.Presets,
+        Regex("backgrounds/[^/]+") to SyncPart.Backgrounds,
+    )
+
+    /** The part [path] belongs to, or null when it is never synced. */
+    fun partOf(path: String): SyncPart? {
+        if (path.endsWith(".tmp") || path.endsWith(".broken")) return null
+        return rules.firstOrNull { it.first.matches(path) }?.second
+    }
+
+    fun isSynced(path: String): Boolean = partOf(path) != null
+
+    /** The saved files whose text holds paths (repositories, worktrees, working folders) to move to another home folder. */
+    fun holdsPaths(path: String): Boolean = path.endsWith(".json")
+}

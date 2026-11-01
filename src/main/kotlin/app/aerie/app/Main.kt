@@ -16,6 +16,8 @@ import app.aerie.shared.files.AppData
 import app.aerie.ui.AerieApp
 import app.aerie.ui.common.appIcon
 import app.aerie.ui.settings.FollowAppearance
+import app.aerie.ui.settings.LocalSyncPush
+import app.aerie.ui.settings.SyncPusher
 import app.aerie.ui.settings.WithAppearance
 import app.aerie.ui.windows.LocalAwtWindow
 import app.aerie.ui.windows.LocalAerieWindows
@@ -31,10 +33,13 @@ fun main() {
     System.setProperty("apple.awt.application.name", "Aerie")
     // A second Aerie would overwrite the first one's saves: ask the running one to come forward instead.
     val instance = SingleInstance.acquire(AppData.dir) ?: exitProcess(0)
+    // State restored from a sync repository waits for this moment: before anything is loaded.
+    runCatching { AerieServices.applyPendingRestore() }.onFailure { System.err.println("Aerie: could not apply the restore: ${it.message}") }
     var wakeUps by mutableIntStateOf(0)
     instance.listenForWakeUps { wakeUps++ }
     val services = AerieServices()
     val windows = AerieWindows(services.terminalWindows, services.openTerminalWindow, services.closeTerminalWindow)
+    val syncPusher = SyncPusher(services)
     // Focus moves between Aerie's windows as "lost" in one, then "gained" in the other: any of them having it counts.
     val onWindowFocus: (Boolean) -> Unit = { services.windowActive = it }
     application {
@@ -78,15 +83,19 @@ fun main() {
                         window.requestFocus()
                     }
                     FollowAppearance(services)
-                    CompositionLocalProvider(LocalAerieWindows provides windows, LocalAwtWindow provides window) {
-                        WithAppearance(services) { AerieApp(services, canvasWindow.id, onQuit = quit) }
+                    CompositionLocalProvider(
+                        LocalAerieWindows provides windows, LocalAwtWindow provides window, LocalSyncPush provides syncPusher::push,
+                    ) {
+                        WithAppearance(services) { AerieApp(services, canvasWindow.id, syncPusher, onQuit = quit) }
                     }
                 }
             }
         }
         val popped by windows.open.collectAsState()
         for (window in popped) {
-            key(window.terminal) { PopOutWindow(services, windows, window, onWindowFocus) }
+            key(window.terminal) {
+                CompositionLocalProvider(LocalSyncPush provides syncPusher::push) { PopOutWindow(services, windows, window, onWindowFocus) }
+            }
         }
     }
 }

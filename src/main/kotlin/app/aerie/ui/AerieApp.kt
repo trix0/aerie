@@ -73,6 +73,9 @@ import app.aerie.ui.sidebar.Sidebar
 import app.aerie.ui.terminal.FocusedTerminal
 import app.aerie.ui.help.ShortcutsDialog
 import app.aerie.ui.settings.SettingsDialog
+import app.aerie.ui.settings.SyncPusher
+import app.aerie.ui.settings.SyncSection
+import app.aerie.ui.settings.SyncToast
 import app.aerie.ui.windows.LocalAerieWindows
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -82,7 +85,7 @@ import java.io.File
 
 /** Root of the UI: the sidebar and the canvas, plus menus, the maximised terminal and the new-terminal dialog on top. */
 @Composable
-fun AerieApp(services: AerieServices, windowId: Int, onQuit: () -> Unit) {
+fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQuit: () -> Unit) {
     val projects by services.projects.projects.collectAsState()
     val canvasWindows by services.canvasWindows.open.collectAsState()
     // This window's project; the active one is the project of the window the user last worked in.
@@ -210,6 +213,7 @@ fun AerieApp(services: AerieServices, windowId: Int, onQuit: () -> Unit) {
                     primary && e.isShiftPressed && e.key == Key.M -> { toggleMaster(); true }
                     primary && e.isShiftPressed && e.key == Key.N -> { services.openCanvasWindow(shownId); true }
                     primary && e.key == Key.Comma -> { showingSettings = true; true }
+                    primary && e.key == Key.S -> { syncPusher.push(); true }
                     e.key == Key.F1 || primary && e.key == Key.Slash -> { showingShortcuts = true; true }
                     // Cmd+Q only on macOS, where it is the rule; elsewhere quitting stops every agent, too easy by accident.
                     isMac && primary && e.key == Key.Q -> { onQuit(); true }
@@ -367,10 +371,15 @@ fun AerieApp(services: AerieServices, windowId: Int, onQuit: () -> Unit) {
             }
 
             if (showingSettings) {
-                SettingsDialog(appSettings, onChange = { services.updateSettings(it) }, onClose = { showingSettings = false })
+                SettingsDialog(appSettings, onChange = { services.updateSettings(it) }, onClose = { showingSettings = false }) {
+                    SyncSection(services, onPush = syncPusher::push, onQuit = onQuit)
+                }
             }
 
             if (showingShortcuts) ShortcutsDialog { showingShortcuts = false }
+
+            val syncMessage by syncPusher.message.collectAsState()
+            syncMessage?.let { SyncToast(it) }
 
             if (managingPresets) {
                 PresetsDialog(

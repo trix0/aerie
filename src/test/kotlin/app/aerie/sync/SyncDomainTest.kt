@@ -1,0 +1,72 @@
+package app.aerie.sync
+
+import app.aerie.shared.json.MiniJson
+import app.aerie.sync.domain.HomeRewrite
+import app.aerie.sync.domain.SyncManifest
+import app.aerie.sync.domain.SyncPart
+import app.aerie.sync.domain.SyncSettings
+import app.aerie.sync.domain.SyncSnapshot
+import app.aerie.sync.domain.SyncedFiles
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class SyncDomainTest {
+    private val win = HomeRewrite.Home("C:\\Users\\ana", '\\')
+    private val mac = HomeRewrite.Home("/Users/ana", '/')
+
+    @Test fun `a path under the home moves to the other home with its separators`() {
+        val r = HomeRewrite(win, mac)
+        assertEquals("/Users/ana/dev/shop", r.rewrite("C:\\Users\\ana\\dev\\shop"))
+        assertEquals("/Users/ana/My Projects/x", r.rewrite("C:\\Users\\ana\\My Projects\\x"))
+        assertEquals("/Users/ana", r.rewrite("c:\\users\\ana")) // Windows paths ignore case
+        assertEquals("C:\\Users\\ana\\dev", HomeRewrite(mac, win).rewrite("/Users/ana/dev"))
+    }
+
+    @Test fun `paths inside commands move too, others stay`() {
+        val r = HomeRewrite(win, mac)
+        assertEquals(
+            "cd \"/Users/ana/dev/shop\" && claude --add-dir /Users/ana/notes D:\\other",
+            r.rewrite("cd \"C:\\Users\\ana\\dev\\shop\" && claude --add-dir C:\\Users\\ana\\notes D:\\other"),
+        )
+        assertEquals("C:\\Users\\anastasia\\x", r.rewrite("C:\\Users\\anastasia\\x"))
+        assertEquals("~", r.rewrite("~"))
+        assertEquals("X=/Users/ana/bin", r.rewrite("X=C:\\Users\\ana\\bin"))
+    }
+
+    @Test fun `only Aerie's state files are synced, by part`() {
+        assertEquals(SyncPart.Projects, SyncedFiles.partOf("projects/index.json"))
+        assertEquals(SyncPart.Projects, SyncedFiles.partOf("projects/p_1/canvas.json"))
+        assertEquals(SyncPart.Scrollback, SyncedFiles.partOf("transcripts/t_1.txt"))
+        assertEquals(SyncPart.Settings, SyncedFiles.partOf("settings.json"))
+        assertEquals(SyncPart.Presets, SyncedFiles.partOf("presets.json"))
+        assertEquals(SyncPart.Backgrounds, SyncedFiles.partOf("backgrounds/sea.jpg"))
+        listOf("api-token", "api.json", "windows.json", "projects/p_1/mcp.json", "projects/p_1/master-mcp.json", "launch/t.sh",
+            "projects/p_1/canvas.json.tmp", "sync/settings.json", "instance.lock", "deletions.log").forEach { assertNull(SyncedFiles.partOf(it), it) }
+    }
+
+    @Test fun `a snapshot holds only its parts and safe paths, and restores paths for this computer`() {
+        val canvas = MiniJson.write(mapOf("cwd" to "C:\\Users\\ana\\dev\\shop")).encodeToByteArray()
+        val snapshot = SyncSnapshot(
+            SyncManifest(1, 0, "pc", win, setOf(SyncPart.Projects)),
+            mapOf(
+                "projects/p_1/canvas.json" to canvas,
+                "settings.json" to "{}".encodeToByteArray(),
+                "projects/../../evil/canvas.json" to "{}".encodeToByteArray(),
+            ),
+        )
+        assertEquals(setOf("projects/p_1/canvas.json"), snapshot.files.keys)
+        val restored = snapshot.restoredFor(mac)
+        assertEquals("/Users/ana/dev/shop", (MiniJson.parse(restored.getValue("projects/p_1/canvas.json").decodeToString()) as Map<*, *>)["cwd"])
+    }
+
+    @Test fun `a new repository needs the password again`() {
+        val s = SyncSettings(repoUrl = "a", key = app.aerie.sync.domain.SyncKey(ByteArray(1), 1, ByteArray(1)))
+        assertTrue(s.connected)
+        assertFalse(s.withRepo("b").connected)
+        assertTrue(s.withRepo(" a ").connected)
+        assertEquals(SyncPart.entries.toSet() - SyncPart.Scrollback, s.withPart(SyncPart.Scrollback, false).parts)
+    }
+}

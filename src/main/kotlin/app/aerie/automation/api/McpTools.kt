@@ -2,6 +2,8 @@ package app.aerie.automation.api
 
 import app.aerie.automation.application.AutomationException
 import app.aerie.automation.application.AerieAutomation
+import app.aerie.automation.application.SyncAutomation
+import app.aerie.sync.domain.SyncPart
 import app.aerie.canvas.domain.Tint
 import app.aerie.monitoring.domain.SessionStatus
 
@@ -58,7 +60,7 @@ class Args(private val raw: Map<*, *>) {
 }
 
 /** The MCP tools: a thin mapping from tool calls to [AerieAutomation]. */
-class McpTools(private val automation: AerieAutomation) {
+class McpTools(private val automation: AerieAutomation, private val sync: SyncAutomation) {
 
     private val statusNames = SessionStatus.entries.map { it.name }
 
@@ -91,6 +93,33 @@ class McpTools(private val automation: AerieAutomation) {
                 "terminals keep running.",
             listOf(Param(Args.PROJECT, "string", "Project id or name", required = true)),
         ) { a -> automation.openProject(a.string(Args.PROJECT)) },
+
+        Tool(
+            "get_sync",
+            "Sync status: the git repository Aerie pushes an encrypted snapshot of its state to (Ctrl+S / ⌘S), whether this " +
+                "computer is connected (the user enters the password in Settings › Sync), which parts are synced and when it last pushed.",
+            emptyList(),
+        ) { sync.status() },
+
+        Tool(
+            "set_sync",
+            "Choose the sync repository and/or which parts are synced; values not given stay as they are. A new repository " +
+                "needs the user to connect again with a password in Settings › Sync.",
+            listOf(
+                Param("repository", "string", "Git URL of the user's own (private) repository, e.g. git@github.com:me/aerie-state.git; empty to clear"),
+                Param("parts", "object", "Part name to \"true\"/\"false\": ${SyncPart.entries.joinToString { it.name.lowercase() }}"),
+            ),
+        ) { a ->
+            a.stringOrNull("repository")?.let { sync.setRepository(it) }
+            a.stringMapOrNull("parts")?.let { parts -> sync.setParts(parts.mapValues { it.value.toBoolean() }) }
+            sync.status()
+        },
+
+        Tool(
+            "push_sync",
+            "Save everything and push an encrypted snapshot of the synced parts to the sync repository now (what Ctrl+S / ⌘S does).",
+            emptyList(),
+        ) { sync.pushNow() },
 
         Tool(
             "get_settings",

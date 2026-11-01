@@ -9,6 +9,17 @@ import app.aerie.agents.infrastructure.JsonPresetRepository
 import app.aerie.automation.api.McpHttpServer
 import app.aerie.automation.api.McpTools
 import app.aerie.automation.application.AerieAutomation
+import app.aerie.automation.application.SyncAutomation
+import app.aerie.sync.application.ConnectSync
+import app.aerie.sync.application.PushState
+import app.aerie.sync.application.RestoreState
+import app.aerie.sync.application.SyncStore
+import app.aerie.sync.application.UpdateSyncSettings
+import app.aerie.sync.infrastructure.AesGcmSyncCipher
+import app.aerie.sync.infrastructure.AppDataStateFiles
+import app.aerie.sync.infrastructure.GitSyncRemote
+import app.aerie.sync.infrastructure.JsonSyncSettingsRepository
+import app.aerie.sync.infrastructure.ZipSnapshotCodec
 import app.aerie.automation.infrastructure.ApiSettings
 import app.aerie.canvas.application.AddNoteItem
 import app.aerie.canvas.application.MoveNoteItem
@@ -259,7 +270,30 @@ class AerieServices {
         setExternalWorkspaces, findExternalWorkspaces, importExternalWorkspaces, startMaster,
         terminalWindows, openTerminalWindow, closeTerminalWindow, canvasWindows, openCanvasWindow, settings, updateSettings, clock,
     )
-    val apiServer: McpHttpServer = McpHttpServer(McpTools(automation), apiSettings)
+    // Sync (an encrypted snapshot of the chosen parts, pushed to the user's own git repository)
+    private val stateFiles = AppDataStateFiles()
+    private val syncRemote = GitSyncRemote()
+    private val syncCipher = AesGcmSyncCipher()
+    private val snapshotCodec = ZipSnapshotCodec()
+    val syncStore = SyncStore(JsonSyncSettingsRepository())
+    val updateSync = UpdateSyncSettings(syncStore)
+    val connectSync = ConnectSync(syncStore, syncRemote, syncCipher)
+    val pushState = PushState(syncStore, stateFiles, snapshotCodec, syncCipher, syncRemote, clock) {
+        projects.flush()
+        saveTranscripts()
+    }
+    val restoreState = RestoreState(syncStore, stateFiles, snapshotCodec, syncCipher, syncRemote)
+    private val syncAutomation = SyncAutomation(syncStore, updateSync, pushState, clock)
+
+    val apiServer: McpHttpServer = McpHttpServer(McpTools(automation, syncAutomation), apiSettings)
+
+    /** Whether a restore waits for the next start. */
+    val restorePending: Boolean get() = stateFiles.hasStaged()
+
+    companion object {
+        /** Moves a restore staged by [RestoreState] into place; call before anything is loaded. */
+        fun applyPendingRestore(): Boolean = AppDataStateFiles().applyStaged()
+    }
 
     init {
         apiServer.start()

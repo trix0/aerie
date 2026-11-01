@@ -34,11 +34,17 @@ import kotlinx.coroutines.withContext
  * and are saved; "Reset" goes back to the defaults.
  */
 @Composable
-fun SettingsDialog(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit, onClose: () -> Unit) {
+fun SettingsDialog(
+    settings: AppSettings,
+    onChange: ((AppSettings) -> AppSettings) -> Unit,
+    onClose: () -> Unit,
+    /** The Sync section (its own state and use cases). */
+    sync: @Composable () -> Unit = {},
+) {
     // Reading the installed fonts takes a moment the first time.
     val fonts by produceState<List<String>?>(null) { value = withContext(Dispatchers.IO) { MonospaceFonts.installed() } }
 
-    DialogFrame("Settings", onClose, onClose, width = 480.dp) {
+    DialogFrame("Settings", onClose, null, width = 520.dp, scrollable = true) {
         Section("Appearance")
         Picker("Theme", AppSettings.Theme.entries, settings.theme, "Pick a theme", { it.label }) { t -> onChange { it.copy(theme = t) } }
         Picker("Terminal colours", AppSettings.TerminalColors.entries, settings.terminalColors, "Pick colours", { it.label }) { c ->
@@ -60,6 +66,9 @@ fun SettingsDialog(settings: AppSettings, onChange: ((AppSettings) -> AppSetting
             "Open terminals use this size; the master panel one point less. Previews on the canvas scale to fit.",
             color = AerieColors.textMuted, fontSize = 12.sp,
         )
+
+        Section("Sync")
+        sync()
 
         Section("Help")
         Row(verticalAlignment = Alignment.CenterVertically) {

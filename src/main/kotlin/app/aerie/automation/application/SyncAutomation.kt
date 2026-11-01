@@ -1,0 +1,52 @@
+package app.aerie.automation.application
+
+import app.aerie.shared.kernel.Clock
+import app.aerie.sync.application.PushState
+import app.aerie.sync.application.SyncException
+import app.aerie.sync.application.SyncStore
+import app.aerie.sync.application.UpdateSyncSettings
+import app.aerie.sync.domain.SyncPart
+
+/**
+ * Sync for outside callers: status, the repository, the parts and a push. Connecting and restoring need the password,
+ * and that is typed by the user in Settings › Sync only: it never passes through the API.
+ */
+class SyncAutomation(
+    private val store: SyncStore,
+    private val update: UpdateSyncSettings,
+    private val push: PushState,
+    private val clock: Clock,
+) {
+    fun status(): Map<String, Any?> {
+        val s = store.settings.value
+        return mapOf(
+            "repository" to s.repoUrl,
+            "connected" to s.connected,
+            "parts" to SyncPart.entries.associate { it.name.lowercase() to (it in s.parts) },
+            "lastPushSecondsAgo" to s.lastPushMillis?.let { (clock.nowMillis() - it) / 1000 },
+            "pushing" to push.pushing.value,
+            "note" to if (s.connected) null else "The user connects with a password in Settings › Sync (Ctrl+, / ⌘,).",
+        )
+    }
+
+    fun setRepository(url: String?): Map<String, Any?> {
+        update.setRepo(url)
+        return status()
+    }
+
+    fun setParts(parts: Map<String, Boolean>): Map<String, Any?> {
+        parts.forEach { (name, on) ->
+            val part = SyncPart.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                ?: throw AutomationException("Unknown part '$name'. Use: ${SyncPart.entries.joinToString { it.name.lowercase() }}")
+            update.setPart(part, on)
+        }
+        return status()
+    }
+
+    fun pushNow(): Map<String, Any?> = try {
+        val pushed = push()
+        status() + mapOf("pushedFiles" to pushed.files, "pushedBytes" to pushed.bytes)
+    } catch (e: SyncException) {
+        throw AutomationException(e.message ?: "Sync failed")
+    }
+}

@@ -27,12 +27,14 @@ fun CaptureTerminalKeys(key: Any, onSend: (String) -> Unit, onPaste: (String) ->
     val currentSend by rememberUpdatedState(onSend)
     val currentPaste by rememberUpdatedState(onPaste)
     val currentIntercept by rememberUpdatedState(intercept)
+    val currentSyncPush by rememberUpdatedState(app.aerie.ui.settings.LocalSyncPush.current)
     val window = LocalAwtWindow.current
     DisposableEffect(key, window) {
         val dispatcher = KeyEventDispatcher { e ->
             if (window != null && !isIn(e.component, window)) return@KeyEventDispatcher false
             when {
                 e.id == KeyEvent.KEY_PRESSED && currentIntercept(e) -> Unit
+                e.id == KeyEvent.KEY_PRESSED && isSyncPush(e) && currentSyncPush != null -> currentSyncPush?.invoke()
                 e.id == KeyEvent.KEY_PRESSED && isPaste(e) -> clipboardText()?.let { currentPaste(it) }
                 else -> KeyEncoder.encode(e)?.let { currentSend(it) }
             }
@@ -55,6 +57,10 @@ private fun isIn(component: Component?, window: Window): Boolean {
 
 /** Whether [e] is a key press of [primaryModifierLabel] plus [keyCode] (Cmd on macOS, Ctrl elsewhere). */
 fun isPrimary(e: KeyEvent, keyCode: Int): Boolean = e.keyCode == keyCode && if (isMac) e.isMetaDown else e.isControlDown
+
+/** In a terminal: ⌘S on macOS; Ctrl+Shift+S elsewhere (Ctrl+S belongs to the program there). */
+private fun isSyncPush(e: KeyEvent): Boolean =
+    e.keyCode == KeyEvent.VK_S && if (isMac) e.isMetaDown else e.isControlDown && e.isShiftDown
 
 /** Cmd+V on macOS; Ctrl+V (as in Windows Terminal) or Ctrl+Shift+V elsewhere. */
 private fun isPaste(e: KeyEvent): Boolean =
