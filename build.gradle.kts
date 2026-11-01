@@ -26,6 +26,8 @@ dependencies {
     // Terminals: PTYs (ConPTY on Windows, forkpty on macOS) and the VT emulator used by JetBrains IDEs.
     implementation("org.jetbrains.pty4j:pty4j:0.13.10-1")
     implementation("org.jetbrains.jediterm:jediterm-core:3.64")
+    // Already there through pty4j; used directly for macOS notifications posted as Aerie.
+    implementation("net.java.dev.jna:jna:5.14.0")
     runtimeOnly("org.slf4j:slf4j-nop:2.0.17")
 
     testImplementation(kotlin("test"))

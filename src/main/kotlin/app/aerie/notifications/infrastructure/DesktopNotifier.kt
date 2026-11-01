@@ -10,8 +10,8 @@ import java.awt.TrayIcon
 import java.awt.image.BufferedImage
 
 /**
- * Adapter: macOS Notification Center via `osascript`, Windows toasts via the system tray, plus the
- * dock/taskbar badge. A production build would use native APIs so clicks can route to the workspace.
+ * Adapter: macOS Notification Center (as Aerie in the installed app, see [MacNotificationCenter]; via `osascript`
+ * otherwise), Windows toasts via the system tray, plus the dock/taskbar badge.
  */
 class DesktopNotifier : Notifier {
     private val os = System.getProperty("os.name").lowercase()
@@ -44,6 +44,8 @@ class DesktopNotifier : Notifier {
     }
 
     private fun showOnMac(alert: Alert) {
+        // As Aerie, so a click opens Aerie; osascript's notifications belong to Script Editor (only used when running unbundled).
+        if (MacNotificationCenter.post("Aerie", alert.title, alert.message, if (alert.kind == AlertKind.NeedsInput) "Glass" else null)) return
         val sound = if (alert.kind == AlertKind.NeedsInput) " sound name \"Glass\"" else ""
         val script = "display notification \"${esc(alert.message)}\" with title \"Aerie\" " +
             "subtitle \"${esc(alert.title)}\"$sound"
