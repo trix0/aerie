@@ -15,6 +15,10 @@ class StyleBoardItems(private val canvases: Canvases) {
         canvases.of(project)?.change { it.setWorkspaceTint(id, tint) }
     }
 
+    fun tintTerminal(id: TerminalId, tint: Tint?, project: ProjectId? = null) {
+        canvases.of(project)?.change { it.setTerminalTint(id, tint) }
+    }
+
     fun setCollapsed(id: TerminalId, collapsed: Boolean, project: ProjectId? = null) {
         canvases.of(project)?.change { it.setWorkspaceCollapsed(id, collapsed) }
     }

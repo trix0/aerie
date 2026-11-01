@@ -134,6 +134,8 @@ class CanvasTest {
     @Test fun `tints are saved`() {
         val file = File.createTempFile("aerie-tint", ".json").also { it.deleteOnExit() }
         val b = canvas().setBoardTint(impl, Tint.Purple).canvas.setWorkspaceTint(term, Tint.Green).canvas.setWorkspaceCollapsed(term, true).canvas
+            .setTerminalTint(term, Tint.Blue).canvas
+        assertEquals(Tint.Blue, b.findWorkspace(term)!!.second.terminalTint)
         JsonCanvasRepository(file).save(b)
         assertEquals(b, JsonCanvasRepository(file).load())
     }

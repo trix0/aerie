@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
@@ -87,15 +88,17 @@ fun FocusedTerminal(
             PillButton("Open in new window", onPopOut)
             PillButton("Back to board", onClose)
         }
-        BoxWithConstraints(
-            Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(AerieColors.terminalBackground).padding(10.dp),
-        ) {
-            val fontSize = LocalTerminalFont.current.size
-            val cell = rememberCellSize(fontSize)
-            val columns = (constraints.maxWidth / cell.width).toInt().coerceAtLeast(20)
-            val rows = (constraints.maxHeight / cell.height).toInt().coerceAtLeast(5)
-            LaunchedEffect(workspace.id, columns, rows) { onResize(TerminalSize(columns, rows)) }
-            InteractiveTerminal(view, handle, selection, fontSize, showCursor = true, onScroll, onLive, onPaste, Modifier.fillMaxSize(), onMouse = onMouse)
+        CompositionLocalProvider(LocalTerminalTint provides workspace.terminalTint) {
+            BoxWithConstraints(
+                Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(terminalBackground).padding(10.dp),
+            ) {
+                val fontSize = LocalTerminalFont.current.size
+                val cell = rememberCellSize(fontSize)
+                val columns = (constraints.maxWidth / cell.width).toInt().coerceAtLeast(20)
+                val rows = (constraints.maxHeight / cell.height).toInt().coerceAtLeast(5)
+                LaunchedEffect(workspace.id, columns, rows) { onResize(TerminalSize(columns, rows)) }
+                InteractiveTerminal(view, handle, selection, fontSize, showCursor = true, onScroll, onLive, onPaste, Modifier.fillMaxSize(), onMouse = onMouse)
+            }
         }
     }
 }

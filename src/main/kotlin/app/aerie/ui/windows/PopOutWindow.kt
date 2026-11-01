@@ -42,6 +42,8 @@ import app.aerie.ui.settings.WithAppearance
 import app.aerie.ui.settings.LocalTerminalFont
 import app.aerie.ui.terminal.CaptureTerminalKeys
 import app.aerie.ui.terminal.InteractiveTerminal
+import app.aerie.ui.terminal.LocalTerminalTint
+import app.aerie.ui.terminal.terminalBackground
 import app.aerie.ui.terminal.TerminalSelection
 import app.aerie.ui.terminal.isCopy
 import app.aerie.ui.terminal.isModifierKey
@@ -66,6 +68,7 @@ fun PopOutWindow(services: AerieServices, windows: AerieWindows, popped: Termina
     } else {
         canvas?.findWorkspace(id)?.second?.takeIf { it.canRun }?.let { it.title to it.code?.branch }
     }
+    val terminalTint = canvas?.findWorkspace(id)?.second?.terminalTint
     val popIn = { windows.popIn(id) }
     if (shown == null) {
         // Closed (or its worktree went missing, or its project was removed) while popped out.
@@ -99,7 +102,7 @@ fun PopOutWindow(services: AerieServices, windows: AerieWindows, popped: Termina
                 services.focusSession.popIn(id)
             }
         }
-        CompositionLocalProvider(LocalAwtWindow provides window) { WithAppearance(services) {
+        CompositionLocalProvider(LocalAwtWindow provides window, LocalTerminalTint provides terminalTint) { WithAppearance(services) {
             val view by rememberView(handle)
             val selection = remember(id) { TerminalSelection() }
             CaptureTerminalKeys(id, { services.sendInput(id, it) }, { services.sendInput.paste(id, it) }) { e ->
@@ -130,7 +133,7 @@ fun PopOutWindow(services: AerieServices, windows: AerieWindows, popped: Termina
                     PillButton(if (MasterTerminal.projectOf(id) != null) "Back to the panel" else "Back to canvas", popIn)
                 }
                 BoxWithConstraints(
-                    Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(AerieColors.terminalBackground).padding(10.dp),
+                    Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(terminalBackground).padding(10.dp),
                 ) {
                     val fontSize = LocalTerminalFont.current.size
                     val cell = rememberCellSize(fontSize)

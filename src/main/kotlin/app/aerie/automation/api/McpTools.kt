@@ -568,6 +568,16 @@ class McpTools(private val automation: AerieAutomation) {
         ) { a -> automation.setColor(a.string("target"), a.string("color"), a.project) },
 
         Tool(
+            "set_terminal_color",
+            "Tint the background of a workspace's terminal (on the canvas, maximised and in its own window). Use 'none' for the theme's terminal background.",
+            listOf(
+                workspace(),
+                Param("color", "string", "Colour name", required = true, enum = Tint.entries.map { it.name.lowercase() } + "none"),
+                project,
+            ),
+        ) { a -> automation.setTerminalColor(a.string("workspace"), a.string("color"), a.project) },
+
+        Tool(
             "collapse_workspace", "Collapse a workspace to just its title bar (like closing a folder), or expand it again.",
             listOf(workspace(), Param("collapsed", "boolean", "true to collapse, false to expand", required = true), project),
         ) { a -> automation.setCollapsed(a.string("workspace"), a.bool("collapsed") ?: true, a.project) },

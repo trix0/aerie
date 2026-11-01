@@ -35,6 +35,8 @@ data class Workspace(
     val size: WorldSize,
     val config: TerminalConfig,
     val tint: Tint? = null,
+    /** Colour mixed into its terminal's background (null: the theme's terminal background). */
+    val terminalTint: Tint? = null,
     /** Collapsed workspaces show only their title bar, like a closed folder. */
     val collapsed: Boolean = false,
     /** Null for a plain workspace that runs in a folder without its own worktree. */
@@ -326,6 +328,8 @@ data class Canvas(
     fun setBackground(background: CanvasBackground): CanvasChange = CanvasChange(copy(background = background), emptyList())
 
     fun setWorkspaceTint(id: TerminalId, tint: Tint?): CanvasChange = updateWorkspace(id) { it.copy(tint = tint) }
+
+    fun setTerminalTint(id: TerminalId, tint: Tint?): CanvasChange = updateWorkspace(id) { it.copy(terminalTint = tint) }
 
     /** Collapses a workspace to its title bar or opens it again; grid boards re-tidy so the space is reclaimed. */
     fun setWorkspaceCollapsed(id: TerminalId, collapsed: Boolean): CanvasChange = updateWorkspace(id) { it.copy(collapsed = collapsed) }

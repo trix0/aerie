@@ -778,6 +778,14 @@ class AerieAutomation(
         return workspaceView(store(owner).canvas.value.findWorkspace(workspace.id)!!.second)
     }
 
+    /** Tints the background of a workspace's terminal (null or "none": the theme's terminal background). */
+    fun setTerminalColor(workspaceRef: String, color: String?, projectRef: String?): Map<String, Any?> {
+        val tint = parseTint(color)
+        val (project, _, workspace) = resolveWorkspace(workspaceRef, projectRef)
+        styleItems.tintTerminal(workspace.id, tint, project.id)
+        return workspaceView(store(project).canvas.value.findWorkspace(workspace.id)!!.second)
+    }
+
     fun setCollapsed(workspaceRef: String, collapsed: Boolean, projectRef: String?): Map<String, Any?> {
         val (project, _, workspace) = resolveWorkspace(workspaceRef, projectRef)
         styleItems.setCollapsed(workspace.id, collapsed, project.id)
@@ -1069,6 +1077,7 @@ class AerieAutomation(
             "command" to workspace.config.command,
             "workingDirectory" to workspace.config.workingDirectory,
             "color" to workspace.tint?.name?.lowercase(),
+            "terminalColor" to workspace.terminalTint?.name?.lowercase(),
             "collapsed" to workspace.collapsed,
             "branch" to workspace.code?.branch,
             "baseBranch" to workspace.code?.baseBranch,

@@ -64,9 +64,10 @@ fun TerminalCanvas(
     val cache = remember(style) { LineLayoutCache(measurer, style) }
     val layouts = remember(snapshot, style) { cache.layout(snapshot.lines) }
     val links = remember(snapshot, showLinks) { if (showLinks) snapshot.lines.map { linksIn(it.text) } else emptyList() }
+    val background = terminalBackground
 
     Canvas(modifier.clipToBounds()) {
-        drawRect(AerieColors.terminalBackground)
+        drawRect(background)
         val naturalWidth = snapshot.size.columns * cell.width
         val naturalHeight = snapshot.size.rows * cell.height
         val factor = if (fit) min(size.width / naturalWidth, size.height / naturalHeight) else 1f

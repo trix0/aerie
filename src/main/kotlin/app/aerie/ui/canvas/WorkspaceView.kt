@@ -198,7 +198,9 @@ fun WorkspaceView(
             SetupPanel(workspace, onRetrySetup, onClose, Modifier.weight(1f).fillMaxWidth())
         } else if (!workspace.collapsed) {
             Box(Modifier.weight(1f).fillMaxWidth().onPrimaryClick { currentOnOpen() }) {
-                TerminalCanvas(snapshot, Modifier.fillMaxSize(), fit = true)
+                androidx.compose.runtime.CompositionLocalProvider(app.aerie.ui.terminal.LocalTerminalTint provides workspace.terminalTint) {
+                    TerminalCanvas(snapshot, Modifier.fillMaxSize(), fit = true)
+                }
                 if (inOwnWindow) {
                     Box(Modifier.fillMaxSize().background(AerieColors.canvas.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
                         Chip("⧉ In its own window · click to show", AerieColors.accent)

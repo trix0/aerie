@@ -469,6 +469,7 @@ private fun menuEntries(
             MenuEntry.Item("Open in new window") { onPopOutTerminal(id) }.takeIf { workspace.canRun },
             MenuEntry.Item(if (workspace.collapsed) "Expand" else "Collapse") { services.styleItems.setCollapsed(id, !workspace.collapsed, project = project) },
             MenuEntry.Colors("Colour", workspace.tint) { services.styleItems.tintWorkspace(id, it, project = project) },
+            MenuEntry.Colors("Terminal background", workspace.terminalTint) { services.styleItems.tintTerminal(id, it, project = project) },
             MenuEntry.Item("Copy branch name") { copyToClipboard(workspace.code!!.branch) }.takeIf { workspace.code != null },
             MenuEntry.Divider,
             when {
