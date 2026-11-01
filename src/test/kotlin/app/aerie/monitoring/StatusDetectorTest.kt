@@ -67,4 +67,18 @@ class StatusDetectorTest {
         assertEquals("Claude Code", DetectorProfile.forCommand("claude --continue").name)
         assertEquals("Generic", DetectorProfile.forCommand("npm test").name)
     }
+
+    @Test fun `claude behind a project's launch wrapper still gets its rules`() {
+        val wrapped = "{ set -a; . '/Users/m/ws/t-46/.workspace-env'; set +a; claude --session-id 262c --mcp-config '/Users/m/Aerie/mcp.json' -- 'T-46'; }"
+        assertEquals("Claude Code", DetectorProfile.forCommand(wrapped).name)
+        assertEquals("Claude Code", DetectorProfile.forCommand("./session launch t-46 -- /opt/bin/claude --resume x").name)
+        assertEquals("Generic", DetectorProfile.forCommand("cd ~/claude-notes && ls").name)
+        assertEquals("Generic", DetectorProfile.forCommand("vim /tmp/claude/x.txt").name)
+    }
+
+    @Test fun `claude question with another option selected needs input`() {
+        val tail = listOf("Which one?", "  1. Maestro", "❯ 2. Something else", "  3. Type something.", "", "Enter to select · Tab/Arrow keys to navigate · Esc to cancel", "")
+        assertEquals(SessionStatus.NeedsInput, claude.evaluate(obs(tail = tail)))
+        assertEquals(SessionStatus.NeedsInput, claude.evaluate(obs(tail = tail.dropLast(2))), "no hint: the arrow on option 2 is enough")
+    }
 }

@@ -39,12 +39,19 @@ data class DetectorProfile(
             name = "Claude Code",
             rules = Generic.rules +
                 rule("numbered choice", """^\s*[│|]?\s*[❯>]\s*1\.\s+\S""", lines = 10) +
+                // The selection arrow moved to another option (the user went down the list, or Claude preselected one).
+                rule("numbered choice, other selected", """^\s*[│|]?\s*❯\s*\d+\.\s+\S""", lines = 10) +
                 // Its menus end with a key hint: "Enter to confirm · Esc to cancel" (e.g. "Do you trust this folder?") or
                 // "Enter to select · ↑/↓ to navigate · Esc to cancel" (questions, whose options can be far above).
-                rule("menu hint", """\b(enter to (confirm|select)|esc to cancel)\b""", lines = 2),
+                rule("menu hint", """\b(enter to (confirm|select)|esc to cancel)\b""", lines = 4),
         )
 
-        fun forCommand(command: String): DetectorProfile =
-            if (command.trim().split(' ').firstOrNull() == "claude") ClaudeCode else Generic
+        /**
+         * Claude Code when the command runs `claude` anywhere, not only first: a project's launch wrapper
+         * (`{ set -a; . ./.workspace-env; set +a; claude …; }`, `./session launch x -- claude …`) puts it later.
+         */
+        fun forCommand(command: String): DetectorProfile = if (CLAUDE.containsMatchIn(command)) ClaudeCode else Generic
+
+        private val CLAUDE = Regex("""(^|[\s;&|({'"])(\S*/)?claude(-code)?(?=$|[\s;&|)}'"])""")
     }
 }
