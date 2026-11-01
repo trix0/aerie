@@ -431,17 +431,30 @@ class McpTools(private val automation: AerieAutomation) {
             listOf(
                 note, Param("text", "string", "The task's title (one line)", required = true),
                 Param("description", "string", "More about the task, several lines allowed; given to an agent started from it"),
+                Param("url", "string", "A link for the task, e.g. its Jira ticket"),
                 Param("index", "integer", "Position to insert at"), project,
             ),
-        ) { a -> automation.addNoteItem(a.string("note"), a.string("text"), a.stringOrNull("description"), a.number("index")?.toInt(), a.project) },
+        ) { a -> automation.addNoteItem(a.string("note"), a.string("text"), a.stringOrNull("description"), a.stringOrNull("url"), a.number("index")?.toInt(), a.project) },
 
         Tool(
-            "update_note_item", "Change a checklist item's title or description, or tick / untick it.",
+            "update_note_item", "Change a checklist item's title, description, result or link, or tick / untick it.",
             listOf(
                 note, item, Param("text", "string", "New title"), Param("description", "string", "New description ('' removes it)"),
+                Param("result", "string", "What came of the task, written when it is finished ('' removes it)"),
+                Param("url", "string", "A link for the task, e.g. its Jira ticket ('' removes it)"),
                 Param("done", "boolean", "Ticked or not"), project,
             ),
-        ) { a -> automation.updateNoteItem(a.string("note"), a.string("item"), a.stringOrNull("text"), a.stringOrNull("description"), a.bool("done"), a.project) },
+        ) { a ->
+            automation.updateNoteItem(
+                a.string("note"), a.string("item"), a.stringOrNull("text"), a.stringOrNull("description"), a.stringOrNull("result"),
+                a.stringOrNull("url"), a.bool("done"), a.project,
+            )
+        },
+
+        Tool(
+            "move_note_item", "Move a checklist item to another position in its note (index 0 = first item).",
+            listOf(note, item, Param("index", "integer", "New position among the note's items", required = true), project),
+        ) { a -> automation.moveNoteItem(a.string("note"), a.string("item"), a.number("index")!!.toInt(), a.project) },
 
         Tool(
             "remove_note_item", "Remove a line from a note's checklist. A linked workspace is not touched.",

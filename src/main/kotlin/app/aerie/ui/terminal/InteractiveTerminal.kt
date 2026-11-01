@@ -41,12 +41,11 @@ import app.aerie.sessions.domain.MouseInput
 import app.aerie.sessions.domain.ScreenSnapshot
 import app.aerie.ui.canvas.PillButton
 import app.aerie.ui.common.AerieColors
+import app.aerie.ui.common.openLink
 import app.aerie.ui.common.isMac
-import java.awt.Desktop
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.awt.event.KeyEvent
-import java.net.URI
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -285,15 +284,6 @@ private const val DOUBLE_CLICK_MILLIS = 400L
 private const val EDGE_SCROLL_MILLIS = 60L
 
 private data class Click(val time: Long, val cell: CellPos)
-
-/** Opens [url] in the default browser. */
-private fun openLink(url: String) {
-    try {
-        if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) Desktop.getDesktop().browse(URI(url))
-    } catch (_: Exception) {
-        // Not a valid address, or no browser: nothing to open.
-    }
-}
 
 fun copyToClipboard(text: String) {
     try {

@@ -14,6 +14,7 @@ import app.aerie.canvas.domain.ChecklistItem
 import app.aerie.canvas.domain.Note
 import app.aerie.canvas.domain.NoteCursor
 import app.aerie.canvas.domain.NoteText
+import app.aerie.canvas.domain.TaskDetails
 import app.aerie.canvas.domain.TerminalConfig
 import app.aerie.canvas.infrastructure.JsonCanvasRepository
 import app.aerie.shared.events.EventBus
@@ -216,7 +217,7 @@ class NoteTest {
         val c = canvas()
         val original = c.linkNoteItem(note, first, term).canvas.setNoteItemDone(note, second, true).canvas
             .editNoteBlock(note, c.n().blocks.first().id, "Line \"one\"\nline two").canvas
-            .setNoteTitle(note, "Release").canvas.setNoteItemDetails(note, second, "Docs", "Write the\nuser guide").canvas
+            .setNoteTitle(note, "Release").canvas.setNoteItemDetails(note, second, TaskDetails("Docs", "Write the\nuser guide", "Shipped in 1.2", "https://jira.example.com/T-1")).canvas
             .bringToFront(board)
         JsonCanvasRepository(file).save(original)
         assertEquals(original, JsonCanvasRepository(file).load())
@@ -229,15 +230,36 @@ class NoteTest {
     }
 
     @Test fun `a task has a description, kept when the note's content is rewritten, and given to its agent`() {
-        val c = canvas().setNoteItemDetails(note, second, "User docs", "Cover install\nand upgrade").canvas
+        val c = canvas().setNoteItemDetails(note, second, TaskDetails("User docs", "Cover install\nand upgrade")).canvas
         val item = c.n().item(second)!!
         assertEquals("User docs", item.text)
         assertEquals("User docs\n\nCover install\nand upgrade", item.task)
         assertEquals("Refund API", c.n().item(first)!!.task)
-        assertEquals("User docs", c.setNoteItemDetails(note, second, "  ", "x").canvas.n().item(second)!!.text, "a blank title keeps the old one")
+        assertEquals("User docs", c.setNoteItemDetails(note, second, TaskDetails("  ", "x")).canvas.n().item(second)!!.text, "a blank title keeps the old one")
 
         val rewritten = c.setNoteContent(note, "Ideas\n- [x] User docs\n- [ ] New").canvas.n()
         assertEquals("Cover install\nand upgrade", rewritten.items.first { it.text == "User docs" }.description)
+    }
+
+    @Test fun `a task has a result and a link, and the link goes to its agent too`() {
+        val c = canvas().setNoteItemDetails(note, second, TaskDetails("Docs", "", " Done, see PR 12 ", " jira.example.com/browse/T-1 ")).canvas
+        val item = c.n().item(second)!!
+        assertEquals("Done, see PR 12", item.result)
+        assertEquals("https://jira.example.com/browse/T-1", item.url, "a link without a scheme gets https")
+        assertEquals("Docs\n\nLink: https://jira.example.com/browse/T-1", item.task)
+        assertEquals("", c.setNoteItemDetails(note, second, TaskDetails("Docs", url = "  ")).canvas.n().item(second)!!.url)
+    }
+
+    @Test fun `a task moves to another place in the checklist`() {
+        val third = NoteItemId("i_3")
+        val c = canvas().addNoteItem(note, third, "Release").canvas
+        fun order(x: Canvas) = x.n().items.map { it.text }
+        assertEquals(listOf("Release", "Refund API", "Docs"), order(c.moveNoteItem(note, third, 0).canvas))
+        assertEquals(listOf("Docs", "Refund API", "Release"), order(c.moveNoteItem(note, second, 0).canvas.moveNoteItem(note, first, 1).canvas))
+        assertEquals(listOf("Docs", "Release", "Refund API"), order(c.moveNoteItem(note, first, 9).canvas))
+        val moved = c.moveNoteItem(note, third, 0).canvas.n()
+        assertTrue((moved.blocks.first() as NoteText).text.startsWith("Ideas"), "the text above the first task stays above it")
+        assertIs<NoteText>(moved.blocks.last())
     }
 
     @Test fun `boards and notes share one stacking order`() {

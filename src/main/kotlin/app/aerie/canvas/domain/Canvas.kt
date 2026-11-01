@@ -571,11 +571,15 @@ data class Canvas(
     fun setNoteItemDone(noteId: NoteId, itemId: NoteItemId, done: Boolean): CanvasChange =
         updateItem(noteId, itemId) { it.copy(done = done) }
 
-    /** Sets a task's title (its line in the note) and its longer description. A blank title keeps the old one. */
-    fun setNoteItemDetails(noteId: NoteId, itemId: NoteItemId, title: String, description: String): CanvasChange =
+    /** Sets a task's title (its line in the note), description, result and link. A blank title keeps the old one. */
+    fun setNoteItemDetails(noteId: NoteId, itemId: NoteItemId, details: TaskDetails): CanvasChange =
         updateItem(noteId, itemId) { item ->
-            item.copy(text = Note.cleanItemText(title).ifEmpty { item.text }, description = description.trim().take(Note.MAX_TEXT))
+            val d = details.cleaned(item.text)
+            item.copy(text = d.title, description = d.description, result = d.result, url = d.url)
         }
+
+    /** Moves a task to position [toIndex] among the note's tasks (0 = first). */
+    fun moveNoteItem(noteId: NoteId, itemId: NoteItemId, toIndex: Int): CanvasChange = updateNote(noteId) { it.moveItem(itemId, toIndex) }
 
     /** Removes a block (usually an item); a linked workspace is not touched. */
     fun removeNoteBlock(noteId: NoteId, blockId: NoteItemId): CanvasChange = updateNoteDroppingLinks(noteId) { it.removeBlock(blockId) }

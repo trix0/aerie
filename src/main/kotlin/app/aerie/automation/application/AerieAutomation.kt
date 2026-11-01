@@ -8,6 +8,8 @@ import app.aerie.agents.domain.AgentPreset
 import app.aerie.agents.domain.McpInput
 import app.aerie.agents.domain.TaskInput
 import app.aerie.canvas.application.AddNoteItem
+import app.aerie.canvas.application.MoveNoteItem
+import app.aerie.canvas.domain.TaskDetails
 import app.aerie.canvas.application.ArrangeBoard
 import app.aerie.canvas.application.SetBoardRule
 import app.aerie.canvas.application.SetCanvasBackground
@@ -117,6 +119,7 @@ class AerieAutomation(
     private val editNoteText: EditNoteText,
     private val renameNote: RenameNote,
     private val editNoteItemDetails: EditNoteItemDetails,
+    private val moveNoteItem: MoveNoteItem,
     private val deleteNote: DeleteNote,
     private val addNoteItem: AddNoteItem,
     private val toggleNoteItem: ToggleNoteItem,
@@ -567,23 +570,37 @@ class AerieAutomation(
         return mapOf("deleted" to note.id.value)
     }
 
-    fun addNoteItem(noteRef: String, text: String, description: String?, index: Int?, projectRef: String?): Map<String, Any?> {
+    fun addNoteItem(noteRef: String, text: String, description: String?, url: String?, index: Int?, projectRef: String?): Map<String, Any?> {
         val (project, note) = resolveNote(noteRef, projectRef)
         val id = addNoteItem.invoke(note.id, text, index, project.id) ?: throw AutomationException("An item needs some text.")
-        if (!description.isNullOrBlank()) editNoteItemDetails.invoke(note.id, id, text, description, project.id)
+        if (!description.isNullOrBlank() || !url.isNullOrBlank()) {
+            editNoteItemDetails.invoke(note.id, id, TaskDetails(text, description.orEmpty(), url = url.orEmpty()), project.id)
+        }
         return noteView(project, note.id)
     }
 
-    /** Changes an item's text, description and/or tick. */
-    fun updateNoteItem(noteRef: String, itemRef: String, text: String?, description: String?, done: Boolean?, projectRef: String?): Map<String, Any?> {
+    /** Changes an item's text, description, result, link and/or tick; null leaves that part as it is. */
+    fun updateNoteItem(
+        noteRef: String, itemRef: String, text: String?, description: String?, result: String?, url: String?, done: Boolean?, projectRef: String?,
+    ): Map<String, Any?> {
         val (project, note) = resolveNote(noteRef, projectRef)
         val item = resolveItem(note, itemRef)
         if (text != null) {
             if (text.isBlank()) throw AutomationException("An item needs some text; use remove_note_item to remove it.")
             editNoteText.invoke(note.id, item.id, text, project.id)
         }
-        if (description != null) editNoteItemDetails.invoke(note.id, item.id, text ?: item.text, description, project.id)
+        if (description != null || result != null || url != null) {
+            val details = TaskDetails(text ?: item.text, description ?: item.description, result ?: item.result, url ?: item.url)
+            editNoteItemDetails.invoke(note.id, item.id, details, project.id)
+        }
         if (done != null) toggleNoteItem.invoke(note.id, item.id, done, project.id)
+        return noteView(project, note.id)
+    }
+
+    /** Moves an item to position [index] among the note's items (0 = first). */
+    fun moveNoteItem(noteRef: String, itemRef: String, index: Int, projectRef: String?): Map<String, Any?> {
+        val (project, note) = resolveNote(noteRef, projectRef)
+        moveNoteItem.invoke(note.id, resolveItem(note, itemRef).id, index, project.id)
         return noteView(project, note.id)
     }
 
@@ -1108,6 +1125,8 @@ class AerieAutomation(
                 "id" to item.id.value,
                 "text" to item.text,
                 "description" to item.description,
+                "result" to item.result,
+                "url" to item.url,
                 "done" to item.done,
                 "workspace" to item.workspace?.let { canvas.findWorkspace(it)?.second }?.let { w ->
                     mapOf("id" to w.id.value, "title" to w.title, "status" to (statuses.value[w.id]?.status?.name ?: "Starting"))

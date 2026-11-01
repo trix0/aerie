@@ -1,17 +1,21 @@
 package app.aerie.ui.common
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -36,7 +40,7 @@ fun DialogFrame(
     onCancel: () -> Unit,
     onSubmit: (() -> Unit)? = null,
     width: Dp = 460.dp,
-    /** Scrolls when taller than the window (for long forms; their content must not fill the height). */
+    /** Scrolls, with a scroll bar, when taller than the window (for long forms; their content must not fill the height). */
     scrollable: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -44,7 +48,8 @@ fun DialogFrame(
         Modifier.fillMaxSize().background(Color(0x99000000)).pointerInput(Unit) { detectTapGestures { onCancel() } },
         contentAlignment = Alignment.Center,
     ) {
-        Column(
+        val scroll = rememberScrollState()
+        Box(
             Modifier
                 .width(width)
                 .clip(RoundedCornerShape(12.dp))
@@ -56,13 +61,27 @@ fun DialogFrame(
                         it.type == KeyEventType.KeyDown && it.key == Key.Escape -> { onCancel(); true }
                         else -> false
                     }
-                }
-                .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                },
         ) {
-            Text(title, color = AerieColors.text)
-            content()
+            Column(
+                Modifier
+                    .then(if (scrollable) Modifier.verticalScroll(scroll) else Modifier)
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(title, color = AerieColors.text)
+                content()
+            }
+            if (scrollable) ScrollBar(scroll, Modifier.align(Alignment.CenterEnd).matchParentSize())
         }
+    }
+}
+
+/** A thin vertical scroll bar for [state], shown only while there is something to scroll. */
+@Composable
+fun ScrollBar(state: ScrollState, modifier: Modifier = Modifier) {
+    if (state.maxValue <= 0) return
+    Box(modifier) {
+        VerticalScrollbar(rememberScrollbarAdapter(state), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 4.dp, horizontal = 2.dp))
     }
 }

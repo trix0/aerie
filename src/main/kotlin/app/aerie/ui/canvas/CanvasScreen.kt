@@ -63,7 +63,6 @@ import app.aerie.monitoring.domain.SessionStatus
 import app.aerie.monitoring.domain.StatusInfo
 import app.aerie.sessions.application.SessionHandle
 import app.aerie.canvas.domain.ChecklistItem
-import app.aerie.canvas.domain.Note
 import app.aerie.shared.kernel.BoardId
 import app.aerie.shared.kernel.NoteId
 import app.aerie.shared.kernel.NoteItemId
@@ -207,6 +206,8 @@ fun CanvasScreen(
                 val change = event.changes.first()
                 val delta = change.scrollDelta
                 val mods = event.keyboardModifiers
+                // A note's text (or anything else that scrolls) took the wheel: the canvas does not pan (zoom still works).
+                if (change.isConsumed && !(mods.isCtrlPressed || mods.isMetaPressed)) return@onPointerEvent
                 viewport = if (mods.isCtrlPressed || mods.isMetaPressed) {
                     val factor = if (delta.y < 0) 1.1f else 1f / 1.1f
                     viewport.zoomedAt(change.position.x / density, change.position.y / density, factor)
@@ -276,6 +277,7 @@ fun CanvasScreen(
                             onNewItemAfter = { services.addNoteItem.after(note.id, it, project = project) },
                             onToggleItem = { item, done -> services.toggleNoteItem(note.id, item, done, project = project) },
                             onRemoveItem = { services.removeNoteItem(note.id, it, project = project) },
+                            onMoveItem = { item, index -> services.moveNoteItem(note.id, item, index, project = project) },
                             onStartItem = { onStartNoteItem(note.id, it) },
                             onUnlinkItem = { services.linkNoteItem.unlink(note.id, it, project = project) },
                             onShowWorkspace = { showWorkspace(it) },
@@ -378,14 +380,15 @@ fun CanvasScreen(
             Box(Modifier.fillMaxSize().zIndex(OVERLAY_Z)) {
                 TaskDetailsDialog(
                     item = item,
-                    onSave = { title, description ->
-                        services.editNoteItemDetails(noteId, item.id, title, description, project = project)
+                    onSave = { details ->
+                        services.editNoteItemDetails(noteId, item.id, details, project = project)
                         taskDetails = null
                     },
-                    onSaveAndStart = if (item.workspace != null) null else { title, description ->
-                        services.editNoteItemDetails(noteId, item.id, title, description, project = project)
+                    onSaveAndStart = if (item.workspace != null) null else { details ->
+                        services.editNoteItemDetails(noteId, item.id, details, project = project)
                         taskDetails = null
-                        onStartNoteItem(noteId, item.copy(text = Note.cleanItemText(title).ifEmpty { item.text }, description = description.trim()))
+                        val d = details.cleaned(item.text)
+                        onStartNoteItem(noteId, item.copy(text = d.title, description = d.description, result = d.result, url = d.url))
                     },
                     onCancel = { taskDetails = null },
                 )

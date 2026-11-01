@@ -26,9 +26,40 @@ data class ChecklistItem(
     val done: Boolean = false,
     val workspace: TerminalId? = null,
     val description: String = "",
+    /** What came of it, written when it is finished; blank: nothing yet. */
+    val result: String = "",
+    /** A link for it, e.g. its Jira ticket; blank: none. */
+    val url: String = "",
 ) : NoteBlock {
-    /** What an agent started from this task is asked to do: the title, then the description. */
-    val task: String get() = if (description.isBlank()) text else "$text\n\n$description"
+    /** What an agent started from this task is asked to do: the title, the description, then the link. */
+    val task: String
+        get() = listOf(text, description, if (url.isBlank()) "" else "Link: $url").filter { it.isNotBlank() }.joinToString("\n\n")
+
+    val details: TaskDetails get() = TaskDetails(text, description, result, url)
+}
+
+/** What a task's details dialog edits: its title (its line in the note), description, result and link. */
+data class TaskDetails(val title: String, val description: String = "", val result: String = "", val url: String = "") {
+    /** Trimmed and cut to size; a blank title becomes [oldTitle]. */
+    fun cleaned(oldTitle: String) = TaskDetails(
+        Note.cleanItemText(title).ifEmpty { oldTitle },
+        description.trim().take(Note.MAX_TEXT),
+        result.trim().take(Note.MAX_TEXT),
+        cleanUrl(url),
+    )
+
+    companion object {
+        private val SPACES = Regex("\\s+")
+        private val SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*:")
+
+        /** No spaces; a link without a scheme (`jira.example.com/T-1`) gets `https://`. */
+        fun cleanUrl(url: String): String {
+            val u = url.replace(SPACES, "").take(MAX_URL)
+            return if (u.isEmpty() || SCHEME.containsMatchIn(u)) u else "https://$u"
+        }
+
+        const val MAX_URL = 2_000
+    }
 }
 
 /** Where the text cursor belongs after a change: in [block], [offset] characters in. */
@@ -162,6 +193,19 @@ data class Note(
         val index = blocks.indexOfFirst { it.id == after }
         if (index < 0) return this
         return copy(blocks = blocks.toMutableList().apply { add(index + 1, ChecklistItem(itemId, "")) }).normalized(newId)
+    }
+
+    /**
+     * Moves item [itemId] to position [toIndex] among the items (0 = first; past the last puts it after the last item).
+     * Text between items stays where it is relative to the other items.
+     */
+    fun moveItem(itemId: NoteItemId, toIndex: Int, newId: () -> NoteItemId = NoteItemId::new): Note {
+        val item = item(itemId) ?: return this
+        val rest = blocks.filter { it.id != itemId }
+        val others = rest.filterIsInstance<ChecklistItem>()
+        if (others.isEmpty()) return this
+        val at = if (toIndex < others.size) rest.indexOf(others[toIndex.coerceAtLeast(0)]) else rest.indexOf(others.last()) + 1
+        return copy(blocks = rest.toMutableList().apply { add(at, item) }).normalized(newId)
     }
 
     fun removeBlock(blockId: NoteItemId, newId: () -> NoteItemId = NoteItemId::new): Note {

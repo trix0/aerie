@@ -101,7 +101,7 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                         is NoteText -> mapOf("id" to b.id.value, "text" to b.text)
                         is ChecklistItem -> mapOf(
                             "id" to b.id.value, "item" to true, "text" to b.text, "done" to b.done, "workspace" to b.workspace?.value,
-                            "description" to b.description,
+                            "description" to b.description, "result" to b.result, "url" to b.url,
                         )
                     }
                 },
@@ -180,6 +180,8 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                                 done = b["done"] as? Boolean ?: false,
                                 workspace = (b["workspace"] as? String)?.let(::TerminalId),
                                 description = b["description"] as? String ?: "",
+                                result = b["result"] as? String ?: "",
+                                url = b["url"] as? String ?: "",
                             )
                         } else {
                             NoteText(id, b["text"] as String)

@@ -11,6 +11,7 @@ import app.aerie.automation.api.McpTools
 import app.aerie.automation.application.AerieAutomation
 import app.aerie.automation.infrastructure.ApiSettings
 import app.aerie.canvas.application.AddNoteItem
+import app.aerie.canvas.application.MoveNoteItem
 import app.aerie.canvas.application.ArrangeBoard
 import app.aerie.canvas.application.AutoBoards
 import app.aerie.canvas.application.SetBoardRule
@@ -173,6 +174,7 @@ class AerieServices {
     val editNoteText = EditNoteText(projects)
     val renameNote = RenameNote(projects)
     val editNoteItemDetails = EditNoteItemDetails(projects)
+    val moveNoteItem = MoveNoteItem(projects)
     val deleteNote = DeleteNote(projects)
     val addNoteItem = AddNoteItem(projects)
     val convertNoteLine = ConvertNoteLine(projects)
@@ -251,7 +253,7 @@ class AerieServices {
     val automation: AerieAutomation = AerieAutomation(
         projects, presets, createPreset, updatePreset, deletePreset, updateProjectSettings, addMcpServer, updateMcpServer, removeMcpServer,
         addProject, switchProject, listBranches, createBoard, renameBoard, deleteBoard, arrangeBoard, styleItems,
-        createNote, moveNote, resizeNote, editNoteText, renameNote, editNoteItemDetails, deleteNote, addNoteItem, toggleNoteItem, removeNoteItem, linkNoteItem,
+        createNote, moveNote, resizeNote, editNoteText, renameNote, editNoteItemDetails, moveNoteItem, deleteNote, addNoteItem, toggleNoteItem, removeNoteItem, linkNoteItem,
         createWorkspace, closeWorkspace, retryWorkspaceSetup, moveWorkspace, renameWorkspace, sessions, startSession, sendInput,
         monitor.statuses, setBoardRule, setCanvasBackground, setCanvasPicture, listLeftovers, removeLeftover,
         setExternalWorkspaces, findExternalWorkspaces, importExternalWorkspaces, startMaster,

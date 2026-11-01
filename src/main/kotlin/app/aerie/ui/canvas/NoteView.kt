@@ -5,6 +5,7 @@ import androidx.compose.foundation.TooltipArea
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +52,13 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.style.TextOverflow
+import app.aerie.ui.common.ScrollBar
+import app.aerie.ui.common.openLink
+import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -96,6 +104,8 @@ class NoteActions(
     /** Enter on an item: a new empty item after it. */
     val onNewItemAfter: (NoteItemId) -> NoteItemId?,
     val onRemoveItem: (NoteItemId) -> NoteCursor?,
+    /** Drag on a task's handle: it moves to that position among the note's tasks. */
+    val onMoveItem: (NoteItemId, Int) -> Unit,
     val onToggleItem: (NoteItemId, Boolean) -> Unit,
     /** "Start" on an unlinked item: New workspace with the item's text as the task. */
     val onStartItem: (ChecklistItem) -> Unit,
@@ -127,6 +137,7 @@ fun NoteView(
     val current by rememberUpdatedState(actions)
     val currentNote by rememberUpdatedState(note)
     var confirmDelete by remember { mutableStateOf(false) }
+    var editingTitle by remember { mutableStateOf(false) }
     var caret by remember { mutableStateOf<Caret?>(null) }
     var focusRequest by remember { mutableStateOf<NoteCursor?>(null) }
     var bulletRequest by remember { mutableStateOf<NoteItemId?>(null) }
@@ -198,30 +209,52 @@ fun NoteView(
                     }
                     .padding(start = 8.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                // The title sits where a workspace has its title: double-click to rename (a click when there is none).
+                if (editingTitle) {
+                    InlineTitleEditor(note.title, Modifier.weight(1f), 13) { title ->
+                        editingTitle = false
+                        if (title != null) current.onRename(title)
+                    }
+                } else {
+                    BasicText(
+                        note.title.ifEmpty { "Untitled · click to name" },
+                        Modifier.weight(1f).pointerInput(note.title.isEmpty()) {
+                            detectTapGestures(
+                                onTap = { if (currentNote.title.isEmpty()) editingTitle = true },
+                                onDoubleTap = { editingTitle = true },
+                            )
+                        },
+                        style = TextStyle(
+                            color = if (note.title.isEmpty()) AerieColors.noteMuted else AerieColors.text,
+                            fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val done = note.items.count { it.done }
+                if (note.items.isNotEmpty()) {
+                    BasicText(
+                        "$done/${note.items.size} done",
+                        style = TextStyle(color = AerieColors.noteMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                    )
+                }
                 ToolbarButton("☐ Task", "Turn the line into a task, or back (${primaryModifierLabel}Shift+L)") { toggleTask() }
                 ToolbarButton("• List", "Start or end a bulleted line") { toggleBullet() }
-                val done = note.items.count { it.done }
-                BasicText(
-                    if (note.items.isEmpty()) "" else "$done/${note.items.size} done",
-                    Modifier.weight(1f).padding(start = 4.dp),
-                    style = TextStyle(color = AerieColors.noteMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
-                    maxLines = 1,
-                )
                 CloseButton(if (confirmDelete) "Delete note?" else null) {
                     // An empty note goes at once; one with content asks for a second click.
                     if (confirmDelete || note.isEmpty) current.onDelete() else confirmDelete = true
                 }
             }
+            val scroll = rememberScrollState()
+            Box(Modifier.weight(1f).fillMaxWidth()) {
             Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
+                Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                NoteTitle(note.title, current.onRename) {
-                    val first = currentNote.blocks.first()
-                    focusRequest = NoteCursor(first.id, 0)
-                }
                 val keys = BlockKeys(
                     onCaret = { caret = it },
                     focusRequest = focusRequest,
@@ -242,7 +275,9 @@ fun NoteView(
                             )
                             is ChecklistItem -> {
                                 val workspace = block.workspace?.let { workspaces[it] }
-                                ChecklistRow(block, workspace, workspace?.let { statuses[it.id] }, keys, current) { focusRequest = it }
+                                ChecklistRow(block, workspace, workspace?.let { statuses[it.id] }, keys, current, { currentNote.items.indexOfFirst { it.id == block.id } }) {
+                                    focusRequest = it
+                                }
                             }
                         }
                     }
@@ -255,6 +290,8 @@ fun NoteView(
                     },
                 )
             }
+            ScrollBar(scroll, Modifier.matchParentSize())
+            }
         }
 
         var startRect by remember { mutableStateOf(note.bounds) }
@@ -263,33 +300,6 @@ fun NoteView(
             onStart = { startRect = currentNote.bounds; current.onFront() },
             onDrag = { edges, dx, dy -> current.onResize(startRect, edges, dx, dy) },
             onEnd = { current.onGestureEnd() },
-        )
-    }
-}
-
-/**
- * The note's title, one line in bold above its content. Saved as typed; Enter goes on to the content ([onDone]).
- * It follows the saved title when that changes for another reason (the API).
- */
-@Composable
-private fun NoteTitle(saved: String, onRename: (String) -> Unit, onDone: () -> Unit) {
-    var text by remember { mutableStateOf(saved) }
-    if (Note.cleanTitle(text) != saved) text = saved
-    Box(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-        if (text.isEmpty()) BasicText("Title", style = titleStyle.copy(color = AerieColors.noteMuted))
-        BasicTextField(
-            value = text,
-            onValueChange = { new ->
-                val line = new.replace('\n', ' ')
-                text = line
-                if (Note.cleanTitle(line) != saved) onRename(line)
-            },
-            modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
-                if (e.type == KeyEventType.KeyDown && e.key == Key.Enter) { onDone(); true } else false
-            },
-            singleLine = true,
-            textStyle = titleStyle,
-            cursorBrush = SolidColor(AerieColors.accent),
         )
     }
 }
@@ -425,26 +435,66 @@ private fun ChecklistRow(
     status: StatusInfo?,
     keys: BlockKeys,
     actions: NoteActions,
+    /** Where this task is among the note's tasks right now. */
+    indexNow: () -> Int,
     onMoveCursor: (NoteCursor?) -> Unit,
 ) {
     var hovered by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf(false) }
+    var rowHeight by remember { mutableStateOf(1) }
     val focus = remember { FocusRequester() }
     val state = rememberBlockValue(item.id, item.text, keys, focus, Note::cleanItemText)
     var focused by remember { mutableStateOf(false) }
+    val currentActions by rememberUpdatedState(actions)
+    val currentIndex by rememberUpdatedState(indexNow)
 
     fun caret() = Caret(item.id, true, state.value.text, 0, state.value.selection.start)
 
     Row(
         Modifier
             .fillMaxWidth()
+            .onSizeChanged { rowHeight = it.height.coerceAtLeast(1) }
             .clip(RoundedCornerShape(4.dp))
-            .background(if (hovered) Color.White.copy(alpha = 0.04f) else Color.Transparent)
+            .background(
+                when {
+                    moving -> AerieColors.accent.copy(alpha = 0.14f)
+                    hovered -> Color.White.copy(alpha = 0.04f)
+                    else -> Color.Transparent
+                },
+            )
             .onPointerEvent(PointerEventType.Enter) { hovered = true }
             .onPointerEvent(PointerEventType.Exit) { hovered = false }
             .padding(vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        // Drag handle: up or down moves the task, one place per row height (from where the drag started).
+        BasicText(
+            "⠿",
+            Modifier
+                .pointerHoverIcon(PointerIcon.Hand)
+                .pointerInput(item.id) {
+                    // Positions are relative to this row, which itself moves as the task moves: the summed movement
+                    // is the pointer's movement minus the row's, so the target is counted from where the row is now.
+                    var total = 0f
+                    var placed = -1
+                    detectDragGestures(
+                        onDragStart = { placed = currentIndex(); total = 0f; moving = true },
+                        onDragEnd = { moving = false },
+                        onDragCancel = { moving = false },
+                    ) { change, amount ->
+                        change.consume()
+                        total += amount.y
+                        val now = currentIndex()
+                        val target = (now + (total / rowHeight).roundToInt()).coerceAtLeast(0)
+                        if (target != now && target != placed) {
+                            placed = target
+                            currentActions.onMoveItem(item.id, target)
+                        }
+                    }
+                },
+            style = TextStyle(color = AerieColors.noteMuted.copy(alpha = if (hovered || moving) 1f else 0.5f), fontSize = 13.sp),
+        )
         if (workspace != null) {
             // Linked: the workspace's live status, never a tick. Click to bring the workspace on screen.
             val s = status?.status.takeIf { workspace.canRun }
@@ -511,21 +561,15 @@ private fun ChecklistRow(
             ),
             cursorBrush = SolidColor(AerieColors.accent),
         )
+        if (item.url.isNotBlank()) {
+            SmallAction("↗", AerieColors.accent, "Open ${item.url}") { openLink(item.url) }
+        }
         if (item.text.isNotBlank()) {
-            // Always there, so the details are easy to find; brighter when the task has a description.
-            val hasDescription = item.description.isNotBlank()
-            BasicText(
-                if (hovered) "≡ Details" else "≡",
-                Modifier.clip(RoundedCornerShape(4.dp))
-                    .background(if (hasDescription) AerieColors.accent.copy(alpha = 0.18f) else Color.Transparent)
-                    .onPrimaryClick { actions.onOpenDetails(item) }
-                    .padding(horizontal = 4.dp),
-                style = TextStyle(
-                    color = if (hasDescription) AerieColors.accent else AerieColors.noteMuted,
-                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                ),
-                maxLines = 1,
-            )
+            // Always there and always the same, so the details are easy to find; brighter when they hold something.
+            val hasDetails = item.description.isNotBlank() || item.result.isNotBlank() || item.url.isNotBlank()
+            SmallAction("ⓘ", if (hasDetails) AerieColors.accent else AerieColors.noteMuted, "Details: description, link, result") {
+                actions.onOpenDetails(item)
+            }
         }
         if (hovered) {
             if (workspace == null) {
@@ -596,19 +640,31 @@ private fun ToolbarLabel(label: String, hovered: Boolean, onHover: (Boolean) -> 
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SmallAction(label: String, color: Color, onClick: () -> Unit) {
+private fun SmallAction(label: String, color: Color, hint: String? = null, onClick: () -> Unit) {
+    val button = @Composable {
+        BasicText(
+            label,
+            Modifier.clip(RoundedCornerShape(4.dp)).background(color.copy(alpha = 0.18f)).onPrimaryClick(onClick)
+                .padding(horizontal = 6.dp, vertical = 1.dp),
+            style = TextStyle(color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+            maxLines = 1,
+        )
+    }
+    if (hint == null) button() else TooltipArea(tooltip = { Hint(hint) }) { button() }
+}
+
+@Composable
+private fun Hint(text: String) {
     BasicText(
-        label,
-        Modifier.clip(RoundedCornerShape(4.dp)).background(color.copy(alpha = 0.18f)).onPrimaryClick(onClick)
-            .padding(horizontal = 6.dp, vertical = 1.dp),
-        style = TextStyle(color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
-        maxLines = 1,
+        text,
+        Modifier.clip(RoundedCornerShape(5.dp)).background(AerieColors.boardHeader).padding(horizontal = 8.dp, vertical = 4.dp),
+        style = TextStyle(color = AerieColors.text, fontSize = 11.sp),
     )
 }
 
 private val noteTextStyle = TextStyle(color = AerieColors.text, fontSize = 13.sp, lineHeight = 18.sp)
-private val titleStyle get() = TextStyle(color = AerieColors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
 private const val HEADER_HEIGHT = 30
 private const val BULLET = "• "
 private val CHECKBOX_PREFIXES = listOf("[] ", "[ ] ")
