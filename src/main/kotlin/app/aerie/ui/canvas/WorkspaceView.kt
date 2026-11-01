@@ -1,5 +1,7 @@
 package app.aerie.ui.canvas
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.TooltipArea
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -64,6 +66,7 @@ import app.aerie.ui.terminal.TerminalCanvas
  * A terminal tile: title bar (drag to move, double-click to rename, − to collapse, ✕ to close),
  * live preview (click to maximise). Right-click opens its menu.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun WorkspaceView(
     workspace: Workspace,
@@ -72,6 +75,8 @@ fun WorkspaceView(
     now: Long,
     /** Shown in its own window: the preview says so, and a click brings that window to the front ([onOpen]). */
     inOwnWindow: Boolean,
+    /** Being closed right now: says so instead of its status, and cannot be closed again. */
+    deleting: Boolean,
     onOpen: () -> Unit,
     onDrag: (Offset) -> Unit,
     onDragEnd: () -> Unit,
@@ -149,31 +154,42 @@ fun WorkspaceView(
                         if (newTitle != null) onRename(newTitle)
                     }
                 } else {
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // Only the title; where it runs (branch, folder) shows when hovering it.
+                    TooltipArea(
+                        tooltip = { WorkspaceWhere(workspace) },
+                        modifier = Modifier.weight(1f),
+                        delayMillis = 400,
+                    ) {
                         BasicText(
                             workspace.title,
-                            Modifier.weight(1f, fill = false),
                             style = TextStyle(color = AerieColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        workspace.code?.let { code ->
-                            BasicText(
-                                "⎇ ${code.branch.ifEmpty { code.slug.orEmpty() }}" + if (code.ownedByAerie) "" else if (code.slug != null) " · by script" else " · external",
-                                Modifier.weight(1f, fill = false),
-                                style = TextStyle(color = AerieColors.textMuted, fontSize = 11.sp),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
                     }
                 }
-                if (s == SessionStatus.NeedsInput) Chip("Needs input", AerieColors.needsInput)
-                BasicText(statusLabel(workspace, status, now), style = TextStyle(color = AerieColors.textMuted, fontSize = 11.sp), maxLines = 1)
+                if (deleting) {
+                    Chip("Deleting…", AerieColors.error)
+                } else {
+                    if (s == SessionStatus.NeedsInput) Chip("Needs input", AerieColors.needsInput)
+                    BasicText(statusLabel(workspace, status, now), style = TextStyle(color = AerieColors.textMuted, fontSize = 11.sp), maxLines = 1)
+                }
             }
             IconButton(if (workspace.collapsed) "▸" else "−", onToggleCollapse)
-            CloseButton(null, onClose)
+            if (!deleting) CloseButton(null, onClose)
             Spacer(Modifier.width(4.dp))
+        }
+        if (deleting && !workspace.collapsed) {
+            Box(Modifier.weight(1f).fillMaxWidth().background(AerieColors.canvas.copy(alpha = 0.85f)), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    BasicText("Deleting…", style = TextStyle(color = AerieColors.error, fontSize = 14.sp, fontWeight = FontWeight.SemiBold))
+                    BasicText(
+                        if (workspace.code?.ownedByAerie == true) "Stopping the terminal, removing its worktree and branch" else "Stopping the terminal and cleaning up",
+                        style = TextStyle(color = AerieColors.textMuted, fontSize = 11.sp),
+                    )
+                }
+            }
+            return@Column
         }
         if (!workspace.collapsed && !workspace.canRun) {
             SetupPanel(workspace, onRetrySetup, onClose, Modifier.weight(1f).fillMaxWidth())
@@ -199,6 +215,27 @@ fun WorkspaceView(
                     }
                 }
             }
+        }
+    }
+}
+
+/** The hover card on a workspace's title: its full title, branch and folder. */
+@Composable
+private fun WorkspaceWhere(workspace: Workspace) {
+    val code = workspace.code
+    Column(
+        Modifier.clip(RoundedCornerShape(6.dp)).background(AerieColors.boardHeader).border(1.dp, AerieColors.workspaceBorder, RoundedCornerShape(6.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        BasicText(workspace.title, style = TextStyle(color = AerieColors.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
+        val muted = TextStyle(color = AerieColors.textMuted, fontSize = 11.sp)
+        if (code != null) {
+            val owner = if (code.ownedByAerie) "" else if (code.slug != null) " · made by the project's script" else " · external"
+            BasicText("⎇ " + code.branch.ifEmpty { code.slug.orEmpty() } + owner, style = muted)
+            BasicText(code.worktreePath, style = muted)
+        } else {
+            BasicText(workspace.config.workingDirectory.ifBlank { "~" }, style = muted)
         }
     }
 }

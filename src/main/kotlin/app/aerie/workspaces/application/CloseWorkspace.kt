@@ -9,6 +9,10 @@ import app.aerie.git.domain.WorkAtRisk
 import app.aerie.projects.application.ProjectStore
 import app.aerie.sessions.application.StopSession
 import app.aerie.shared.kernel.TerminalId
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.io.File
 
 /**
@@ -67,8 +71,22 @@ class CloseWorkspace(
         return code.slug?.let { project.externalWorkspaces?.removeLine(it, code.repoPath, syntax) }
     }
 
+    private val deletingNow = MutableStateFlow(emptySet<TerminalId>())
+
+    /** Workspaces being closed right now (their terminal stopping, worktree or script removal running), for the UI. */
+    val deleting: StateFlow<Set<TerminalId>> = deletingNow.asStateFlow()
+
     /** Closes [id]; with [removeWithScript] a workspace the project's script made is removed by its remove command first. */
     operator fun invoke(id: TerminalId, removeWithScript: Boolean = false): Result {
+        deletingNow.update { it + id }
+        try {
+            return close(id, removeWithScript)
+        } finally {
+            deletingNow.update { it - id }
+        }
+    }
+
+    private fun close(id: TerminalId, removeWithScript: Boolean): Result {
         val (project, workspace) = projects.findWorkspace(id) ?: return Result.NotFound
         val store = projects.canvasOf(project.id) ?: return Result.NotFound
         if (removeWithScript) {

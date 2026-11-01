@@ -112,7 +112,7 @@ fun NewWorkspaceDialog(
         )
         OutlinedTextField(
             taskText, { taskText = it }, Modifier.fillMaxWidth(),
-            label = { Text("Task") }, maxLines = 4,
+            label = { Text("Task") }, minLines = 2,
             supportingText = {
                 Text(
                     if (chosen.taskInput == TaskInput.None || chosen.command.isBlank()) "Not passed to ${chosen.name}: type it into the terminal."

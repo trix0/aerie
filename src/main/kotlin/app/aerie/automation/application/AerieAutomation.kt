@@ -1077,6 +1077,8 @@ class AerieAutomation(
             // The name the project's own script made it under (see set_external_workspaces); null: not made by it.
             "slug" to workspace.code?.slug,
             "setup" to setupName(workspace.setup),
+            // Being closed right now (its terminal stopping, its worktree or the script's remove command running).
+            "deleting" to (workspace.id in closeWorkspace.deleting.value),
             "ownWindow" to windows.isOpen(workspace.id),
         )
     }

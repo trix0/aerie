@@ -124,6 +124,7 @@ fun CanvasScreen(
     var canvasSize by remember { mutableStateOf(IntSize(1200, 800)) }
     var newBoardId by remember { mutableStateOf<BoardId?>(null) }
     var draggingWorkspace by remember { mutableStateOf<TerminalId?>(null) }
+    var dragCenter by remember { mutableStateOf<WorldPoint?>(null) }
     var menu by remember { mutableStateOf<CanvasMenu?>(null) }
     // The task whose details are open (a checklist item of a note).
     var taskDetails by remember { mutableStateOf<Pair<NoteId, NoteItemId>?>(null) }
@@ -216,9 +217,13 @@ fun CanvasScreen(
                 }
             },
     ) {
+        val deleting by services.closeWorkspace.deleting.collectAsState()
+        // Where the dragged workspace would land: the board under its centre, other than its own.
+        val dragSource = draggingWorkspace?.let { canvas.findWorkspace(it)?.first }
+        val dropTarget = dragSource?.let { source -> dragCenter?.let { canvas.boardAt(it, except = source.id) } }
         canvas.boards.forEach { board ->
             key(board.id.value) {
-                val holdsDraggedWorkspace = board.workspaces.any { it.id == draggingWorkspace }
+                val holdsDraggedWorkspace = board.id == dragSource?.id
                 WorldItem(board.bounds, viewport, Modifier.zIndex(if (holdsDraggedWorkspace) DRAGGING_Z else board.layer.toFloat())) {
                     BoardView(
                         board = board,
@@ -227,6 +232,13 @@ fun CanvasScreen(
                         now = now,
                         startEditing = board.id == newBoardId,
                         defaultAgent = defaultAgent,
+                        deleting = deleting,
+                        drop = when {
+                            dragSource == null || holdsDraggedWorkspace -> BoardDrop.None
+                            board.id == dropTarget?.id -> BoardDrop.Target
+                            else -> BoardDrop.Available
+                        },
+                        holdsDragged = holdsDraggedWorkspace,
                         actions = BoardActions(
                             onDragTo = { origin -> guides = services.moveBoard.dragTo(board.id, origin, snapThreshold, project = project) },
                             onResize = { start, edges, dx, dy -> guides = services.resizeBoard.drag(board.id, start, edges, dx, dy, snapThreshold, project = project) },
@@ -239,7 +251,7 @@ fun CanvasScreen(
                             onToggleAutoArrange = { services.arrangeBoard.setAutoArrange(board.id, board.layout != BoardLayout.Grid, project = project) },
                             onContextMenu = { menu = menuAt(lastPress, viewport, density, board = board.id) },
                             onOpenTerminal = onOpenTerminal,
-                            onWorkspaceDragging = { draggingWorkspace = it },
+                            onWorkspaceDragging = { id, center -> draggingWorkspace = id; dragCenter = center },
                             onDropWorkspace = { id, at -> canvas.findWorkspace(id)?.second?.let { services.moveWorkspace(id, at, it.displaySize, project = project) } },
                             onRenameWorkspace = { id, title -> services.renameWorkspace(id, title, project = project) },
                             onCloseWorkspace = onCloseWorkspace,

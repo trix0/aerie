@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -68,7 +69,8 @@ class BoardActions(
     val onToggleAutoArrange: () -> Unit,
     val onContextMenu: () -> Unit,
     val onOpenTerminal: (TerminalId) -> Unit,
-    val onWorkspaceDragging: (TerminalId?) -> Unit,
+    /** A workspace is being dragged: its id and the world point of its centre; (null, null) when it is let go. */
+    val onWorkspaceDragging: (TerminalId?, WorldPoint?) -> Unit,
     val onDropWorkspace: (TerminalId, WorldPoint) -> Unit,
     val onRenameWorkspace: (TerminalId, String) -> Unit,
     val onCloseWorkspace: (TerminalId) -> Unit,
@@ -87,6 +89,12 @@ fun BoardView(
     startEditing: Boolean,
     /** Name of the preset "+ …" starts, e.g. "Claude Code". */
     defaultAgent: String,
+    /** Workspaces being closed right now. */
+    deleting: Set<TerminalId>,
+    /** Whether a workspace dragged from another board can land here, or is over it. */
+    drop: BoardDrop,
+    /** One of this board's workspaces is being dragged: it must show outside the board too. */
+    holdsDragged: Boolean,
     actions: BoardActions,
 ) {
     val density = LocalDensity.current.density
@@ -110,9 +118,22 @@ fun BoardView(
     Box(
         Modifier
             .fillMaxSize()
-            .clip(shape)
-            .background(AerieColors.board)
-            .border(if (needsInput > 0) 2.dp else 1.dp, borderColor, shape)
+            // Not clipped while one of its workspaces is dragged, so it stays visible on its way to another board.
+            .then(if (holdsDragged) Modifier else Modifier.clip(shape))
+            .background(AerieColors.board, shape)
+            .border(
+                when (drop) {
+                    BoardDrop.Target -> 3.dp
+                    BoardDrop.Available -> 2.dp
+                    BoardDrop.None -> if (needsInput > 0) 2.dp else 1.dp
+                },
+                when (drop) {
+                    BoardDrop.Target -> AerieColors.accent
+                    BoardDrop.Available -> AerieColors.accent.copy(alpha = 0.45f)
+                    BoardDrop.None -> borderColor
+                },
+                shape,
+            )
             // Right-click opens the canvas menu (unless a workspace inside already handled it). Presses are
             // swallowed so the canvas menu never opens behind a canvas.
             .pointerInput(Unit) {
@@ -134,7 +155,10 @@ fun BoardView(
             Modifier
                 .fillMaxWidth()
                 .height(Board.HEADER_HEIGHT.dp)
-                .background(tint?.copy(alpha = 0.16f)?.compositeOver(AerieColors.boardHeader) ?: AerieColors.boardHeader)
+                .background(
+                    tint?.copy(alpha = 0.16f)?.compositeOver(AerieColors.boardHeader) ?: AerieColors.boardHeader,
+                    RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
+                )
                 .pointerInput(Unit) {
                     var start = WorldPoint(0f, 0f)
                     var total = Offset.Zero
@@ -198,6 +222,7 @@ fun BoardView(
                     Modifier
                         .offset((workspace.position.x + drag.x).dp, (workspace.position.y + drag.y).dp)
                         .size(shown.width.dp, shown.height.dp)
+                        .then(if (dragging) Modifier.shadow(18.dp, RoundedCornerShape(10.dp)) else Modifier)
                         .zIndex(if (dragging) 1f else 0f),
                 ) {
                     val snapshot by rememberScreen(handles[workspace.id])
@@ -207,15 +232,20 @@ fun BoardView(
                         status = statuses[workspace.id],
                         now = now,
                         inOwnWindow = ownWindows.any { it.terminal == workspace.id },
+                        deleting = workspace.id in deleting,
                         onOpen = { current.onOpenTerminal(workspace.id) },
                         onDrag = { delta ->
-                            if (drag == Offset.Zero) current.onWorkspaceDragging(workspace.id)
                             drag += delta
+                            val b = currentBoard.bounds
+                            current.onWorkspaceDragging(
+                                workspace.id,
+                                WorldPoint(b.x + workspace.position.x + drag.x + shown.width / 2, b.y + workspace.position.y + drag.y + shown.height / 2),
+                            )
                         },
                         onDragEnd = {
                             val dropped = WorldPoint(currentBoard.bounds.x + workspace.position.x + drag.x, currentBoard.bounds.y + workspace.position.y + drag.y)
                             drag = Offset.Zero
-                            current.onWorkspaceDragging(null)
+                            current.onWorkspaceDragging(null, null)
                             current.onDropWorkspace(workspace.id, dropped)
                         },
                         onRename = { current.onRenameWorkspace(workspace.id, it) },
@@ -226,6 +256,27 @@ fun BoardView(
                         onContextMenu = { current.onWorkspaceContextMenu(workspace.id) },
                     )
                 }
+            }
+        }
+
+        // While a workspace from another board is dragged: every board says it takes it, the one under it says so loudly.
+        if (drop != BoardDrop.None) {
+            val target = drop == BoardDrop.Target
+            Box(
+                Modifier.matchParentSize().padding(top = Board.HEADER_HEIGHT.dp)
+                    .background(AerieColors.accent.copy(alpha = if (target) 0.16f else 0.05f), RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(
+                    if (target) "Release to move it to “${board.title}”" else "Drop here",
+                    Modifier.clip(RoundedCornerShape(50))
+                        .background(if (target) AerieColors.accent else AerieColors.boardHeader)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = TextStyle(
+                        color = if (target) AerieColors.canvas else AerieColors.accent,
+                        fontSize = if (target) 16.sp else 13.sp, fontWeight = FontWeight.SemiBold,
+                    ),
+                )
             }
         }
 
