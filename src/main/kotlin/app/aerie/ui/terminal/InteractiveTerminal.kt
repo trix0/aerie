@@ -3,6 +3,9 @@ package app.aerie.ui.terminal
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -32,6 +35,9 @@ import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -127,8 +133,8 @@ fun isModifierKey(e: KeyEvent): Boolean =
 
 /**
  * An open terminal the user works in: the mouse wheel scrolls its history ([onScroll], lines up), dragging selects
- * text ([selection]; held above or below the terminal it scrolls), a double-click selects a word, Ctrl+click (Cmd+click)
- * opens a link, a right-click copies the selection or else pastes ([onPaste]). While scrolled up, a bar tells
+ * text ([selection]; held above or below the terminal it scrolls), a double-click selects a word, links are underlined: a
+ * click asks before opening one, Ctrl+click (Cmd+click) opens it at once; a right-click copies the selection or else pastes ([onPaste]). While scrolled up, a bar tells
  * how far and leads back to the live screen ([onLive]). When the program asked for the mouse (htop, vim with mouse=a)
  * clicks, drags and the wheel go to it instead ([onMouse]); with Shift held they work as above.
  */
@@ -155,6 +161,8 @@ fun InteractiveTerminal(
     val currentMouse by rememberUpdatedState(onMouse)
     var wheel by remember { mutableStateOf(0f) }
     var lastClick by remember { mutableStateOf(Click(0, CellPos(-1, -1))) }
+    var pendingLink by remember { mutableStateOf<String?>(null) }
+    var overLink by remember { mutableStateOf(false) }
 
     /** The screen cell under [p], for the program (rows from the top of the screen). */
     fun mouseInput(action: MouseInput.Action, p: Offset, button: MouseInput.Button, modifiers: PointerKeyboardModifiers) = MouseInput(
@@ -255,11 +263,26 @@ fun InteractiveTerminal(
                             }
                             selection.extend(cellAt(position, currentView))
                         }
+                        // A plain click (no drag) on a link asks before opening it.
+                        if ((position - down.position).getDistance() < CLICK_SLOP_PX) {
+                            linkAt(lineText, at.column)?.let { url ->
+                                selection.clear()
+                                pendingLink = url
+                            }
+                        }
                     }
-                },
+                }
+                .onPointerEvent(PointerEventType.Move) { e ->
+                    val p = e.changes.first().position
+                    val at = cellAt(p, currentView)
+                    overLink = !currentView.mouseReporting &&
+                        linkAt(currentView.lines.getOrNull(at.line - currentView.firstLine)?.text.orEmpty(), at.column) != null
+                }
+                .pointerHoverIcon(if (overLink) PointerIcon.Hand else PointerIcon.Text),
             fontSize = fontSize,
             fit = false,
             showCursor = showCursor,
+            showLinks = true,
             selection = selection.range,
         )
         if (view.scrolledBack > 0) {
@@ -276,12 +299,37 @@ fun InteractiveTerminal(
                 PillButton("Back to live", onLive)
             }
         }
+        pendingLink?.let { url -> LinkConfirmation(url, onOpen = { openLink(url); pendingLink = null }, onCancel = { pendingLink = null }) }
+    }
+}
+
+/** Over the terminal: "Open this link?" with the address, Cancel and Open. A click beside the card cancels. */
+@Composable
+private fun LinkConfirmation(url: String, onOpen: () -> Unit, onCancel: () -> Unit) {
+    Box(
+        Modifier.fillMaxSize().background(AerieColors.canvas.copy(alpha = 0.55f)).pointerInput(Unit) { detectTapGestures { onCancel() } },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.widthIn(max = 520.dp).clip(RoundedCornerShape(10.dp)).background(AerieColors.boardHeader)
+                .pointerInput(Unit) { detectTapGestures { } }
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            BasicText("Open this link in your browser?", style = TextStyle(color = AerieColors.text, fontSize = 14.sp))
+            BasicText(url, style = TextStyle(color = AerieColors.accent, fontSize = 12.sp), maxLines = 4, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillButton("Cancel", onCancel, AerieColors.textMuted)
+                PillButton("Open ↗", onOpen)
+            }
+        }
     }
 }
 
 private const val LINES_PER_NOTCH = 3f
 private const val DOUBLE_CLICK_MILLIS = 400L
 private const val EDGE_SCROLL_MILLIS = 60L
+private const val CLICK_SLOP_PX = 6f
 
 private data class Click(val time: Long, val cell: CellPos)
 

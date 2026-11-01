@@ -1,6 +1,8 @@
 package app.aerie.ui
 
+import app.aerie.ui.terminal.TerminalLink
 import app.aerie.ui.terminal.linkAt
+import app.aerie.ui.terminal.linksIn
 import app.aerie.ui.terminal.wordAt
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -22,5 +24,11 @@ class TerminalTextTest {
         assertNull(linkAt(line, 30)) // the full stop after it
         assertEquals("https://en.wikipedia.org/wiki/Tasker_(app)", linkAt(line, 40))
         assertNull(linkAt(line, 2))
+    }
+
+    @Test fun `every link on a line is found, for underlining`() {
+        val line = "see http://a.io/x, and https://b.io."
+        assertEquals(listOf(TerminalLink(4..16, "http://a.io/x"), TerminalLink(23..34, "https://b.io")), linksIn(line))
+        assertEquals(emptyList(), linksIn("no links here"))
     }
 }

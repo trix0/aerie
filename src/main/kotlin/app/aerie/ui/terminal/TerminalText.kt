@@ -16,13 +16,20 @@ fun wordAt(text: String, column: Int): IntRange? {
 
 private fun isWordChar(c: Char) = !c.isWhitespace() && c !in "\"'`()[]{}<>|,;"
 
-/** The web link (http or https) at [column] of a terminal line; trailing punctuation of the sentence is not part of it. */
-fun linkAt(text: String, column: Int): String? =
-    LINK.findAll(text).firstOrNull { column in it.range }?.let { match ->
-        match.value.trimEnd('.', ',', ';', ':', '!', '?', '\'', '"').let { trimmed ->
+/** A web link on a terminal line: its columns and its address. */
+data class TerminalLink(val columns: IntRange, val url: String)
+
+/** The web links (http or https) on a terminal line; trailing punctuation of the sentence is not part of them. */
+fun linksIn(text: String): List<TerminalLink> =
+    if ("http" !in text) emptyList() else LINK.findAll(text).map { match ->
+        val url = match.value.trimEnd('.', ',', ';', ':', '!', '?', '\'', '"').let { trimmed ->
             // A closing bracket belongs to the link only if it opened one, as in Wikipedia links.
             if (trimmed.endsWith(")") && trimmed.count { it == '(' } < trimmed.count { it == ')' }) trimmed.dropLast(1) else trimmed
-        }.takeIf { column < match.range.first + it.length }
-    }
+        }
+        TerminalLink(match.range.first until match.range.first + url.length, url)
+    }.toList()
+
+/** The web link at [column] of a terminal line, if any. */
+fun linkAt(text: String, column: Int): String? = linksIn(text).firstOrNull { column in it.columns }?.url
 
 private val LINK = Regex("""https?://[^\s"'<>`]+""")

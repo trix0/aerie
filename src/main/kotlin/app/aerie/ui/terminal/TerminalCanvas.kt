@@ -55,12 +55,15 @@ fun TerminalCanvas(
     showCursor: Boolean = false,
     /** Selected cells, by absolute line (see [ScreenSnapshot.firstLine]), start before end. */
     selection: CellRange? = null,
+    /** Underline web links (the focused terminal, where they can be clicked). */
+    showLinks: Boolean = false,
 ) {
     val measurer = rememberTextMeasurer(cacheSize = 0)
     val style = terminalTextStyle(fontSize)
     val cell = rememberCellSize(fontSize)
     val cache = remember(style) { LineLayoutCache(measurer, style) }
     val layouts = remember(snapshot, style) { cache.layout(snapshot.lines) }
+    val links = remember(snapshot, showLinks) { if (showLinks) snapshot.lines.map { linksIn(it.text) } else emptyList() }
 
     Canvas(modifier.clipToBounds()) {
         drawRect(AerieColors.terminalBackground)
@@ -69,6 +72,17 @@ fun TerminalCanvas(
         val factor = if (fit) min(size.width / naturalWidth, size.height / naturalHeight) else 1f
         withTransform({ scale(factor, factor, pivot = Offset.Zero) }) {
             selection?.let { drawSelection(it, snapshot, cell) }
+            links.forEachIndexed { row, onRow ->
+                for (link in onRow) {
+                    val y = (row + 1) * cell.height - 1.5f
+                    drawLine(
+                        AerieColors.accent,
+                        Offset(link.columns.first * cell.width, y),
+                        Offset((link.columns.last + 1) * cell.width, y),
+                        strokeWidth = 1.2f,
+                    )
+                }
+            }
             layouts.forEachIndexed { row, pieces ->
                 pieces?.forEach { piece ->
                     // A wide character is centred in its two cells, whatever width the font gives it.
