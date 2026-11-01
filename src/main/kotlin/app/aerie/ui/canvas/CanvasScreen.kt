@@ -27,6 +27,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import kotlin.math.abs
 import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -124,6 +126,11 @@ fun CanvasScreen(
     val density = LocalDensity.current.density
     var viewport by remember { mutableStateOf(canvas.viewport) }
     var canvasSize by remember { mutableStateOf(IntSize(1200, 800)) }
+    // The last measured canvas area in dp (null before the first layout).
+    var areaDp by remember { mutableStateOf<Size?>(null) }
+    // The window's size at that layout (AWT units), to tell a screen change from a panel opening.
+    var windowSize by remember { mutableStateOf<Size?>(null) }
+    val awtWindow = app.aerie.ui.windows.LocalAwtWindow.current
     var newBoardId by remember { mutableStateOf<BoardId?>(null) }
     var draggingWorkspace by remember { mutableStateOf<TerminalId?>(null) }
     var dragCenter by remember { mutableStateOf<WorldPoint?>(null) }
@@ -196,7 +203,25 @@ fun CanvasScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .onSizeChanged { canvasSize = it }
+            .onSizeChanged { px ->
+                // A sudden big change (a monitor plugged in or out, the window maximised or moved to another screen) keeps
+                // the middle of the view in place; the view is pinned to the top-left corner otherwise, and everything
+                // would seem to slide. Dragging a window edge changes the size in small steps and keeps the top left.
+                // The jump is told by the window's own size, so opening the master panel or the sidebar (which only
+                // narrows the canvas) keeps the top left. Compared in dp: another pixel density changes the pixels only.
+                val now = Size(px.width / density, px.height / density)
+                val windowNow = awtWindow?.let { Size(it.width.toFloat(), it.height.toFloat()) }
+                val before = areaDp
+                val windowBefore = windowSize
+                if (before != null && windowNow != null && windowBefore != null &&
+                    (abs(windowNow.width - windowBefore.width) >= SCREEN_JUMP_DP || abs(windowNow.height - windowBefore.height) >= SCREEN_JUMP_DP)
+                ) {
+                    viewport = viewport.pannedBy((now.width - before.width) / 2f, (now.height - before.height) / 2f)
+                }
+                areaDp = now
+                windowSize = windowNow
+                canvasSize = px
+            }
             .background(baseColor(canvas.background))
             .clipToBounds()
             .drawBehind {
@@ -641,6 +666,9 @@ private const val GRID_STEP = 24f
 private const val SCROLL_SPEED = 40f
 private const val SNAP_PX = 10f
 private const val FIT_MARGIN = 60f
+
+/** A size change at least this big at once (dp) is a screen change, not an edge drag: the view keeps its middle. */
+private const val SCREEN_JUMP_DP = 120f
 
 /** Above every board and note (their layers count up from 0): a board holding the workspace being dragged. */
 private const val DRAGGING_Z = 1e9f
