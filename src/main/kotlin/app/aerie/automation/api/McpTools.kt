@@ -228,6 +228,18 @@ class McpTools(private val automation: AerieAutomation, private val sync: SyncAu
         ) { a -> automation.setWorktreeCopies(a.strings("files"), a.project) },
 
         Tool(
+            "set_link_rules",
+            "Replace the text in a project's terminals that becomes clickable links, e.g. Jira keys. Each rule maps a " +
+                "pattern to a link: {number} stands for digits, {word} for letters/digits/_/-, or a regular expression " +
+                "between slashes; the matched text is appended to the link, or put where {match} is. " +
+                "Example: {\"INT-{number}\": \"https://jira.example.com/browse/\"}. An empty object removes all rules.",
+            listOf(
+                Param("rules", "object", "Pattern to link, in the order tried", required = true),
+                project,
+            ),
+        ) { a -> automation.setLinkRules(a.stringMapOrNull("rules") ?: emptyMap(), a.project) },
+
+        Tool(
             "set_external_workspaces",
             "Say where a project's workspaces made outside Aerie live (e.g. by the repository's own setup script), so " +
                 "list_external_workspaces can find them: every folder in `folder` that holds the `marker` file is one workspace, " +

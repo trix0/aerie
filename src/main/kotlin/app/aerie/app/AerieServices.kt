@@ -150,6 +150,7 @@ class AerieServices {
     val switchProject = SwitchProject(projects)
     val updateProjectSettings = UpdateProjectSettings(projects)
     val removeProject = RemoveProject(projects)
+    val setLinkRules = app.aerie.projects.application.SetLinkRules(projects)
 
     // Project MCP servers, written to one config file per project for the agents started there
     private val mcpConfigFiles = JsonMcpConfigFiles()
@@ -270,6 +271,7 @@ class AerieServices {
         monitor.statuses, setBoardRule, setCanvasBackground, setCanvasPicture, listLeftovers, removeLeftover,
         setExternalWorkspaces, findExternalWorkspaces, importExternalWorkspaces, startMaster,
         terminalWindows, openTerminalWindow, closeTerminalWindow, canvasWindows, openCanvasWindow, settings, updateSettings, clock,
+        setLinkRules,
     )
     // Sync (an encrypted snapshot of the chosen parts, pushed to the user's own git repository)
     private val stateFiles = AppDataStateFiles()

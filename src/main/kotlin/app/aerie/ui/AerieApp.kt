@@ -178,6 +178,8 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
         windows.popOut(it)
     }
 
+    // The project's link rules (e.g. Jira keys) for every terminal of this window.
+    androidx.compose.runtime.CompositionLocalProvider(app.aerie.ui.terminal.LocalLinkRules provides shown.linkRules) {
     MaterialTheme(
         colorScheme = if (AerieColors.palette.dark) darkColorScheme(primary = AerieColors.accent) else lightColorScheme(primary = AerieColors.accent),
     ) {
@@ -400,7 +402,9 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                     presets = presets,
                     canRemove = projects.canRemove(project.id),
                     loadBranches = { services.listBranches(project.id) },
-                    onSave = { name, baseBranch, defaultPreset, masterPreset, copies, external ->
+                    onSave = { name, baseBranch, defaultPreset, masterPreset, copies, external, linkRules ->
+                        (services.setLinkRules(project.id, linkRules) as? app.aerie.projects.application.SetLinkRules.Result.Refused)
+                            ?.let { return@ProjectSettingsDialog it.reason }
                         val refused = services.setExternalWorkspaces(project.id, external) as? SetExternalWorkspaces.Result.Refused
                         if (refused != null) return@ProjectSettingsDialog refused.reason
                         val result = services.updateProjectSettings(
@@ -495,6 +499,7 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                 )
             }
         }
+    }
     }
 }
 

@@ -25,6 +25,8 @@ data class Project(
     val copyIntoWorktrees: List<String> = emptyList(),
     /** Where workspaces made outside Aerie live, so they can be imported; null: not set. */
     val externalWorkspaces: ExternalWorkspaces? = null,
+    /** Text in this project's terminals that becomes a link (e.g. Jira keys), in the order tried. */
+    val linkRules: List<LinkRule> = emptyList(),
 ) {
     fun mcpServer(name: String): McpServer? = mcpServers.firstOrNull { it.name.equals(name, ignoreCase = true) }
 }
@@ -97,6 +99,8 @@ data class ProjectList(val projects: List<Project>, val activeId: ProjectId) {
 
     /** Sets where project [id]'s external workspaces live ([settings] already cleaned, see [ExternalWorkspaces.clean]); null clears it. */
     fun setExternalWorkspaces(id: ProjectId, settings: ExternalWorkspaces?): ProjectList = map(id) { it.copy(externalWorkspaces = settings) }
+
+    fun setLinkRules(id: ProjectId, rules: List<LinkRule>): ProjectList = map(id) { it.copy(linkRules = rules) }
 
     fun removeMcpServer(id: ProjectId, name: String): ProjectList =
         map(id) { p -> p.copy(mcpServers = p.mcpServers.filterNot { it.name.equals(name, ignoreCase = true) }) }

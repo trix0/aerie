@@ -34,6 +34,8 @@ import app.aerie.canvas.application.ResizeNote
 import app.aerie.canvas.application.StyleBoardItems
 import app.aerie.canvas.application.ToggleNoteItem
 import app.aerie.canvas.domain.Tint
+import app.aerie.projects.application.SetLinkRules
+import app.aerie.projects.domain.LinkRule
 import app.aerie.canvas.domain.Board
 import app.aerie.canvas.domain.BoardLayout
 import app.aerie.canvas.domain.Canvas
@@ -151,6 +153,7 @@ class AerieAutomation(
     private val settings: SettingsStore,
     private val updateSettings: UpdateSettings,
     private val clock: Clock,
+    private val setLinkRules: SetLinkRules,
 ) {
     // ----------------------------------------------------------------- projects
 
@@ -384,6 +387,17 @@ class AerieAutomation(
             is SetExternalWorkspaces.Result.Refused -> throw AutomationException(result.reason)
             SetExternalWorkspaces.Result.NotFound -> throw AutomationException("Project '${project.name}' no longer exists.")
             SetExternalWorkspaces.Result.Updated -> Unit
+        }
+        return projectView(projects.projects.value.find(project.id)!!, store(project))
+    }
+
+    /** Replaces the text in a project's terminals that becomes links (detect pattern to link), in that order. */
+    fun setLinkRules(rules: Map<String, String>, projectRef: String?): Map<String, Any?> {
+        val project = resolveProject(projectRef)
+        when (val result = setLinkRules.invoke(project.id, rules.map { (detect, url) -> LinkRule(detect, url) })) {
+            is SetLinkRules.Result.Refused -> throw AutomationException(result.reason)
+            SetLinkRules.Result.NotFound -> throw AutomationException("Project '${project.name}' no longer exists.")
+            SetLinkRules.Result.Updated -> Unit
         }
         return projectView(projects.projects.value.find(project.id)!!, store(project))
     }
@@ -1037,6 +1051,7 @@ class AerieAutomation(
                     "create" to it.create, "launch" to it.launch, "remove" to it.remove,
                 )
             },
+            "linkRules" to project.linkRules.map { mapOf("detect" to it.detect, "url" to it.url) },
             "boards" to store.canvas.value.boards.size,
             "workspaces" to workspaces.size,
             "summary" to StatusSummary.of(workspaces.map { statuses.value[it.id]?.status }).text,

@@ -63,7 +63,8 @@ fun TerminalCanvas(
     val cell = rememberCellSize(fontSize)
     val cache = remember(style) { LineLayoutCache(measurer, style) }
     val layouts = remember(snapshot, style) { cache.layout(snapshot.lines) }
-    val links = remember(snapshot, showLinks) { if (showLinks) snapshot.lines.map { linksIn(it.text) } else emptyList() }
+    val rules = LocalLinkRules.current
+    val links = remember(snapshot, showLinks, rules) { if (showLinks) snapshot.lines.map { linksIn(it.text, rules) } else emptyList() }
     val background = terminalBackground
 
     Canvas(modifier.clipToBounds()) {

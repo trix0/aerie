@@ -4,6 +4,7 @@ import app.aerie.canvas.application.CanvasRepository
 import app.aerie.canvas.infrastructure.JsonCanvasRepository
 import app.aerie.projects.application.ProjectRepository
 import app.aerie.projects.domain.ExternalWorkspaces
+import app.aerie.projects.domain.LinkRule
 import app.aerie.projects.domain.McpServer
 import app.aerie.projects.domain.Project
 import app.aerie.projects.domain.ProjectList
@@ -64,6 +65,7 @@ class JsonProjectRepository(private val dir: File = AppData.dir) : ProjectReposi
                         "create" to it.create, "launch" to it.launch, "remove" to it.remove,
                     )
                 },
+                "linkRules" to p.linkRules.map { mapOf("detect" to it.detect, "url" to it.url) },
             )
         },
     )
@@ -87,6 +89,9 @@ class JsonProjectRepository(private val dir: File = AppData.dir) : ProjectReposi
                         it["folder"] as String, it["marker"] as? String ?: "", it["startIn"] as? String ?: "",
                         it["create"] as? String ?: "", it["launch"] as? String ?: "", it["remove"] as? String ?: "",
                     )
+                },
+                linkRules = (p["linkRules"] as? List<*>).orEmpty().mapNotNull { r ->
+                    (r as? Map<*, *>)?.let { LinkRule(it["detect"] as? String ?: "", it["url"] as? String ?: "") }
                 },
             )
         }

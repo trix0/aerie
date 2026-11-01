@@ -160,6 +160,7 @@ fun InteractiveTerminal(
     val currentScroll by rememberUpdatedState(onScroll)
     val currentPaste by rememberUpdatedState(onPaste)
     val currentMouse by rememberUpdatedState(onMouse)
+    val currentRules by rememberUpdatedState(LocalLinkRules.current)
     var wheel by remember { mutableStateOf(0f) }
     var lastClick by remember { mutableStateOf(Click(0, CellPos(-1, -1))) }
     var pendingLink by remember { mutableStateOf<String?>(null) }
@@ -211,7 +212,7 @@ fun InteractiveTerminal(
                         if (currentView.mouseReporting && !modifiers.isShiftPressed) {
                             // Except on a link (Claude Code takes the mouse too): a click there asks, Ctrl/Cmd+click opens.
                             val at = cellAt(down.position, currentView)
-                            val link = linkAt(currentView.lines.getOrNull(at.line - currentView.firstLine)?.text.orEmpty(), at.column)
+                            val link = linkAt(currentView.lines.getOrNull(at.line - currentView.firstLine)?.text.orEmpty(), at.column, currentRules)
                             if (link != null && buttons.isPrimaryPressed) {
                                 if (if (isMac) modifiers.isMetaPressed else modifiers.isCtrlPressed) {
                                     openLink(link)
@@ -249,7 +250,7 @@ fun InteractiveTerminal(
                         val lineText = currentView.lines.getOrNull(at.line - currentView.firstLine)?.text.orEmpty()
                         // Ctrl+click (Cmd+click on macOS) opens a link, as in other terminals.
                         if (if (isMac) currentEvent.keyboardModifiers.isMetaPressed else currentEvent.keyboardModifiers.isCtrlPressed) {
-                            linkAt(lineText, at.column)?.let { openLink(it); return@awaitEachGesture }
+                            linkAt(lineText, at.column, currentRules)?.let { openLink(it); return@awaitEachGesture }
                         }
                         // A second click on the same spot soon after the first selects the word there.
                         val now = down.uptimeMillis
@@ -278,7 +279,7 @@ fun InteractiveTerminal(
                         }
                         // A plain click (no drag) on a link asks before opening it.
                         if ((position - down.position).getDistance() < CLICK_SLOP_PX) {
-                            linkAt(lineText, at.column)?.let { url ->
+                            linkAt(lineText, at.column, currentRules)?.let { url ->
                                 selection.clear()
                                 pendingLink = url
                             }
@@ -288,7 +289,7 @@ fun InteractiveTerminal(
                 .onPointerEvent(PointerEventType.Move) { e ->
                     val p = e.changes.first().position
                     val at = cellAt(p, currentView)
-                    overLink = linkAt(currentView.lines.getOrNull(at.line - currentView.firstLine)?.text.orEmpty(), at.column) != null
+                    overLink = linkAt(currentView.lines.getOrNull(at.line - currentView.firstLine)?.text.orEmpty(), at.column, currentRules) != null
                 }
                 .pointerHoverIcon(if (overLink) PointerIcon.Hand else PointerIcon.Text),
             fontSize = fontSize,

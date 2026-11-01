@@ -24,6 +24,7 @@ import app.aerie.agents.domain.McpInput
 import app.aerie.agents.domain.PresetLibrary
 import app.aerie.master.domain.MasterTerminal
 import app.aerie.projects.domain.ExternalWorkspaces
+import app.aerie.projects.domain.LinkRule
 import app.aerie.projects.domain.Project
 import app.aerie.ui.common.BranchPicker
 import app.aerie.ui.common.DialogFrame
@@ -44,7 +45,10 @@ fun ProjectSettingsDialog(
     canRemove: Boolean,
     loadBranches: () -> ListBranches.Result,
     /** Saves; returns why it could not (e.g. a file to copy outside the repository), or null when saved. */
-    onSave: (name: String, baseBranch: String?, defaultPreset: AgentPreset, masterPreset: AgentPreset, copies: List<String>, external: ExternalWorkspaces?) -> String?,
+    onSave: (
+        name: String, baseBranch: String?, defaultPreset: AgentPreset, masterPreset: AgentPreset, copies: List<String>,
+        external: ExternalWorkspaces?, linkRules: List<LinkRule>,
+    ) -> String?,
     onRemove: () -> Unit,
     /** Opens the project's MCP servers (closing this dialog without saving). */
     onOpenMcpServers: () -> Unit,
@@ -63,10 +67,11 @@ fun ProjectSettingsDialog(
     var remove by remember { mutableStateOf(project.externalWorkspaces?.remove.orEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmRemove by remember { mutableStateOf(false) }
+    var linkRules by remember { mutableStateOf(project.linkRules) }
     val branches by produceState<ListBranches.Result?>(null) { value = withContext(Dispatchers.IO) { loadBranches() } }
     val submit = {
         val external = externalFolder.takeIf { it.isNotBlank() }?.let { ExternalWorkspaces(it, marker, startIn, create, launch, remove) }
-        error = onSave(name, base, preset, masterPreset, copies.split(',').map { it.trim() }.filter { it.isNotEmpty() }, external)
+        error = onSave(name, base, preset, masterPreset, copies.split(',').map { it.trim() }.filter { it.isNotEmpty() }, external, linkRules)
     }
 
     DialogFrame("Project settings", onCancel, submit, width = 500.dp, scrollable = true) {
@@ -128,6 +133,7 @@ fun ProjectSettingsDialog(
                 supportingText = { Text("Offered when closing a workspace the script made.") },
             )
         }
+        LinkRulesEditor(linkRules) { linkRules = it; error = null }
         error?.let { Text(it, color = AerieColors.error, fontSize = 12.sp) }
         Picker("New workspaces run", presets.presets, preset, "Pick a preset", { it.name }) { preset = it }
         Picker("The master terminal runs", presets.presets, masterPreset, "Pick a preset", { it.name }) { masterPreset = it }
@@ -157,4 +163,38 @@ fun ProjectSettingsDialog(
             Text("The repository, worktrees and branches stay on disk.", color = AerieColors.textMuted, fontSize = 12.sp)
         }
     }
+}
+
+/** Text in the project's terminals that becomes a link, e.g. Jira keys: one row per rule, with an example of what it makes. */
+@Composable
+private fun LinkRulesEditor(rules: List<LinkRule>, onChange: (List<LinkRule>) -> Unit) {
+    Text("Links in terminals", color = AerieColors.text, fontSize = 13.sp)
+    Text(
+        "Text that becomes a clickable link, e.g. Jira keys. {number} stands for digits, {word} for letters and digits; " +
+            "or write a regular expression between slashes, /INT-\\d+/. The matched text is added to the end of the link, " +
+            "or put where {match} is.",
+        color = AerieColors.textMuted, fontSize = 12.sp,
+    )
+    rules.forEachIndexed { i, rule ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                rule.detect, { v -> onChange(rules.toMutableList().also { it[i] = rule.copy(detect = v) }) },
+                Modifier.weight(0.4f), singleLine = true,
+                label = { Text("Detect") }, placeholder = { Text("INT-{number}") },
+            )
+            OutlinedTextField(
+                rule.url, { v -> onChange(rules.toMutableList().also { it[i] = rule.copy(url = v) }) },
+                Modifier.weight(0.6f), singleLine = true,
+                label = { Text("Link") }, placeholder = { Text("https://jira.example.com/browse/") },
+            )
+            TextButton(onClick = { onChange(rules.toMutableList().also { it.removeAt(i) }) }) { Text("✕") }
+        }
+        val example = rule.detect.trim().takeUnless { it.startsWith("/") }?.replace("{number}", "14074")?.replace("{word}", "ABC")
+        when {
+            rule.detect.isBlank() && rule.url.isBlank() -> {}
+            rule.problem != null -> Text(rule.problem!!, color = AerieColors.error, fontSize = 12.sp)
+            example != null -> Text("$example  →  ${rule.linkFor(example)}", color = AerieColors.textMuted, fontSize = 12.sp)
+        }
+    }
+    TextButton(onClick = { onChange(rules + LinkRule("", "")) }) { Text("+ Add a link") }
 }
