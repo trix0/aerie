@@ -46,6 +46,7 @@ class Args(private val raw: Map<*, *>) {
     fun number(name: String): Double? = (raw[name] as? Number)?.toDouble()
     fun strings(name: String): List<String> = stringsOrNull(name) ?: emptyList()
     fun stringsOrNull(name: String): List<String>? = (raw[name] as? List<*>)?.map { it.toString() }
+    fun objects(name: String): List<Map<*, *>> = (raw[name] as? List<*>).orEmpty().map { it as? Map<*, *> ?: throw AutomationException("Each of '$name' is an object.") }
     fun stringMap(name: String): Map<String, String> =
         stringMapOrNull(name) ?: emptyMap()
     fun stringMapOrNull(name: String): Map<String, String>? =
@@ -240,6 +241,29 @@ class McpTools(private val automation: AerieAutomation, private val sync: SyncAu
                 project,
             ),
         ) { a -> automation.setLinkRules(a.stringMapOrNull("rules") ?: emptyMap(), a.project) },
+        Tool(
+            "set_terminal_actions",
+            "Replace the buttons on every terminal of a project (shown on the card, the opened terminal and its window). Each " +
+                "action: name (e.g. \"Open in Android Studio\"), text, optional icon (a symbol or emoji, e.g. \"🤖\"), kind " +
+                "\"type\" (default: writes text into the terminal, then Enter unless enter=false) or \"run\" (runs text as a command " +
+                "in the workspace's folder with the user's shell, in the background). {folder} in text is the workspace's folder. " +
+                "Example: [{\"name\": \"Open in Android Studio\", \"icon\": \"🤖\", \"kind\": \"run\", \"text\": \"studio64 {folder}\"}]. " +
+                "An empty list removes all.",
+            listOf(
+                Param("actions", "array", "Actions in the order shown: objects with name, text, icon, kind, enter", required = true, itemType = "object"),
+                project,
+            ),
+        ) { a -> automation.setTerminalActions(a.objects("actions"), a.project) },
+        Tool(
+            "run_terminal_action",
+            "Press one of the project's terminal actions (see set_terminal_actions) on a workspace. A run action waits for its " +
+                "command and returns the end of its output.",
+            listOf(
+                Param("workspace", "string", "Workspace title or id", required = true),
+                Param("action", "string", "The action's name", required = true),
+                project,
+            ),
+        ) { a -> automation.runTerminalAction(a.string("workspace"), a.string("action"), a.project) },
 
         Tool(
             "set_external_workspaces",

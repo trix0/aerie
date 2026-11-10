@@ -81,6 +81,7 @@ fun PopOutWindow(services: AerieServices, windows: AerieWindows, popped: Termina
     val status = statuses[id]
     val currentFocus by rememberUpdatedState(onWindowFocus)
 
+    val actionsRunning by services.runTerminalAction.running.collectAsState()
     val state = rememberPlacedWindowState(services.terminalWindows.boundsOf(id), DpSize(1100.dp, 720.dp))
     Window(
         onCloseRequest = popIn,
@@ -106,6 +107,9 @@ fun PopOutWindow(services: AerieServices, windows: AerieWindows, popped: Termina
             LocalAwtWindow provides window,
             LocalTerminalTint provides terminalTint,
             app.aerie.ui.terminal.LocalLinkRules provides projects.find(popped.project)?.linkRules.orEmpty(),
+            app.aerie.ui.terminal.LocalTerminalActions provides app.aerie.ui.terminal.TerminalActions(
+                projects.find(popped.project)?.terminalActions.orEmpty(), actionsRunning,
+            ) { tid, action -> Thread { services.runTerminalAction(tid, action.name) }.apply { isDaemon = true }.start() },
         ) { WithTitleBar(window, "${shown.first} — Aerie") { WithAppearance(services) {
             val view by rememberView(handle)
             val selection = remember(id) { TerminalSelection() }
@@ -134,6 +138,7 @@ fun PopOutWindow(services: AerieServices, windows: AerieWindows, popped: Termina
                         BasicText("⎇ $it", style = TextStyle(color = AerieColors.textMuted, fontSize = 12.sp), maxLines = 1)
                     }
                     Spacer(Modifier.weight(1f))
+                    if (MasterTerminal.projectOf(id) == null) app.aerie.ui.terminal.TerminalActionBar(id, compact = false)
                     PillButton(if (MasterTerminal.projectOf(id) != null) "Back to the panel" else "Back to canvas", popIn)
                 }
                 BoxWithConstraints(

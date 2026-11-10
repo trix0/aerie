@@ -58,6 +58,10 @@ import app.aerie.git.domain.Leftover
 import app.aerie.workspaces.application.RetryWorkspaceSetup
 import app.aerie.workspaces.application.WorktreeSetup
 import app.aerie.workspaces.application.WorkspaceScript
+import app.aerie.workspaces.application.RunTerminalAction
+import app.aerie.projects.application.SetTerminalActions
+import app.aerie.projects.domain.TerminalAction
+import app.aerie.sessions.application.SendInput
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -145,8 +149,9 @@ class WorkspaceUseCasesTest {
 
     private class FakeRuntime : TerminalRuntime {
         val stopped = mutableListOf<TerminalId>()
+        val written = java.util.Collections.synchronizedList(mutableListOf<String>())
         override fun start(id: TerminalId, spec: LaunchSpec, listener: TerminalListener) = object : RunningTerminal {
-            override fun write(text: String) = Unit
+            override fun write(text: String) { written += text }
             override fun resize(size: TerminalSize) = Unit
             override fun snapshot() = ScreenSnapshot.empty()
             override fun stop() { stopped += id }
@@ -510,6 +515,37 @@ class WorkspaceUseCasesTest {
         assertEquals("./session remove gone" to repoDir.path, script.ran.last())
         assertFalse(File(root, "sessions/gone").exists())
         assertNull(store.findWorkspace(removed))
+    }
+
+    @Test fun `terminal actions type into the terminal or run a command in the workspace folder`() {
+        val set = SetTerminalActions(store)
+        assertIs<SetTerminalActions.Result.Refused>(set(shop, listOf(TerminalAction("Tests"))))
+        assertIs<SetTerminalActions.Result.Refused>(set(shop, listOf(TerminalAction("A", text = "x"), TerminalAction("a", text = "y"))))
+        assertEquals(
+            SetTerminalActions.Result.Updated,
+            set(shop, listOf(
+                TerminalAction(" Tests ", "🧪", TerminalAction.Kind.Type, "run the tests"),
+                TerminalAction("Studio", "🤖", TerminalAction.Kind.Run, "studio64 {folder}"),
+                TerminalAction("", "", TerminalAction.Kind.Type, " "),
+            )),
+        )
+        assertEquals(listOf("Tests", "Studio"), store.projects.value.find(shop)!!.terminalActions.map { it.name })
+
+        val id = created("Fix login")
+        StartSession(sessions)(id, "claude", workspace(id).config.workingDirectory)
+        val ran = FakeScript { WorkspaceScript.Outcome(0, "opened") }
+        val run = RunTerminalAction(store, SendInput(sessions, Clock.System), ran, ShellSyntax.Posix)
+
+        assertEquals(RunTerminalAction.Result.Typed, run(id, "tests"))
+        assertEquals(listOf("run the tests", "\r"), runtime.written.toList())
+        assertEquals(RunTerminalAction.Result.Ran("opened"), run(id, "Studio"))
+        val folder = workspace(id).config.workingDirectory
+        assertEquals("studio64 '$folder'" to folder, ran.ran.single())
+        assertTrue(run.running.value.isEmpty())
+        assertEquals(RunTerminalAction.Result.NotFound, run(id, "Deploy"))
+
+        val failing = RunTerminalAction(store, SendInput(sessions, Clock.System), FakeScript { WorkspaceScript.Outcome(9, "not found") }, ShellSyntax.Posix)
+        assertTrue("not found" in assertIs<RunTerminalAction.Result.Failed>(failing(id, "Studio")).reason)
     }
 
     @Test fun `a remove script that refuses keeps the workspace and logs no deletion, even when it exits 0`() {

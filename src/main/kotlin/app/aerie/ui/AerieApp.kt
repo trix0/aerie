@@ -188,8 +188,15 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
         windows.popOut(it)
     }
 
+    val actionsRunning by services.runTerminalAction.running.collectAsState()
+    val terminalActions = app.aerie.ui.terminal.TerminalActions(shown.terminalActions, actionsRunning) { id, action ->
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { services.runTerminalAction(id, action.name) }
+            if (result is app.aerie.workspaces.application.RunTerminalAction.Result.Failed) notice = result.reason
+        }
+    }
     // The project's link rules (e.g. Jira keys) for every terminal of this window.
-    androidx.compose.runtime.CompositionLocalProvider(app.aerie.ui.terminal.LocalLinkRules provides shown.linkRules) {
+    androidx.compose.runtime.CompositionLocalProvider(app.aerie.ui.terminal.LocalLinkRules provides shown.linkRules, app.aerie.ui.terminal.LocalTerminalActions provides terminalActions) {
     MaterialTheme(
         colorScheme = if (AerieColors.palette.dark) darkColorScheme(primary = AerieColors.accent) else lightColorScheme(primary = AerieColors.accent),
     ) {
@@ -412,7 +419,9 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                     presets = presets,
                     canRemove = projects.canRemove(project.id),
                     loadBranches = { services.listBranches(project.id) },
-                    onSave = { name, baseBranch, defaultPreset, masterPreset, copies, external, linkRules ->
+                    onSave = { name, baseBranch, defaultPreset, masterPreset, copies, external, linkRules, actions ->
+                        (services.setTerminalActions(project.id, actions) as? app.aerie.projects.application.SetTerminalActions.Result.Refused)
+                            ?.let { return@ProjectSettingsDialog it.reason }
                         (services.setLinkRules(project.id, linkRules) as? app.aerie.projects.application.SetLinkRules.Result.Refused)
                             ?.let { return@ProjectSettingsDialog it.reason }
                         val refused = services.setExternalWorkspaces(project.id, external) as? SetExternalWorkspaces.Result.Refused

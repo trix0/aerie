@@ -5,6 +5,7 @@ import app.aerie.canvas.infrastructure.JsonCanvasRepository
 import app.aerie.projects.application.ProjectRepository
 import app.aerie.projects.domain.ExternalWorkspaces
 import app.aerie.projects.domain.LinkRule
+import app.aerie.projects.domain.TerminalAction
 import app.aerie.projects.domain.McpServer
 import app.aerie.projects.domain.Project
 import app.aerie.projects.domain.ProjectList
@@ -66,6 +67,9 @@ class JsonProjectRepository(private val dir: File = AppData.dir) : ProjectReposi
                     )
                 },
                 "linkRules" to p.linkRules.map { mapOf("detect" to it.detect, "url" to it.url) },
+                "terminalActions" to p.terminalActions.map {
+                    mapOf("name" to it.name, "icon" to it.icon, "kind" to it.kind.name, "text" to it.text, "enter" to it.enter)
+                },
             )
         },
     )
@@ -92,6 +96,15 @@ class JsonProjectRepository(private val dir: File = AppData.dir) : ProjectReposi
                 },
                 linkRules = (p["linkRules"] as? List<*>).orEmpty().mapNotNull { r ->
                     (r as? Map<*, *>)?.let { LinkRule(it["detect"] as? String ?: "", it["url"] as? String ?: "") }
+                },
+                terminalActions = (p["terminalActions"] as? List<*>).orEmpty().mapNotNull { a ->
+                    (a as? Map<*, *>)?.let {
+                        TerminalAction(
+                            it["name"] as? String ?: "", it["icon"] as? String ?: "",
+                            TerminalAction.Kind.entries.firstOrNull { k -> k.name == it["kind"] } ?: TerminalAction.Kind.Type,
+                            it["text"] as? String ?: "", it["enter"] as? Boolean ?: true,
+                        )
+                    }
                 },
             )
         }

@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,6 +27,7 @@ import app.aerie.agents.domain.PresetLibrary
 import app.aerie.master.domain.MasterTerminal
 import app.aerie.projects.domain.ExternalWorkspaces
 import app.aerie.projects.domain.LinkRule
+import app.aerie.projects.domain.TerminalAction
 import app.aerie.projects.domain.Project
 import app.aerie.ui.common.BranchPicker
 import app.aerie.ui.common.DialogFrame
@@ -47,7 +50,7 @@ fun ProjectSettingsDialog(
     /** Saves; returns why it could not (e.g. a file to copy outside the repository), or null when saved. */
     onSave: (
         name: String, baseBranch: String?, defaultPreset: AgentPreset, masterPreset: AgentPreset, copies: List<String>,
-        external: ExternalWorkspaces?, linkRules: List<LinkRule>,
+        external: ExternalWorkspaces?, linkRules: List<LinkRule>, actions: List<TerminalAction>,
     ) -> String?,
     onRemove: () -> Unit,
     /** Opens the project's MCP servers (closing this dialog without saving). */
@@ -68,10 +71,11 @@ fun ProjectSettingsDialog(
     var error by remember { mutableStateOf<String?>(null) }
     var confirmRemove by remember { mutableStateOf(false) }
     var linkRules by remember { mutableStateOf(project.linkRules) }
+    var actions by remember { mutableStateOf(project.terminalActions) }
     val branches by produceState<ListBranches.Result?>(null) { value = withContext(Dispatchers.IO) { loadBranches() } }
     val submit = {
         val external = externalFolder.takeIf { it.isNotBlank() }?.let { ExternalWorkspaces(it, marker, startIn, create, launch, remove) }
-        error = onSave(name, base, preset, masterPreset, copies.split(',').map { it.trim() }.filter { it.isNotEmpty() }, external, linkRules)
+        error = onSave(name, base, preset, masterPreset, copies.split(',').map { it.trim() }.filter { it.isNotEmpty() }, external, linkRules, actions)
     }
 
     DialogFrame("Project settings", onCancel, submit, width = 500.dp, scrollable = true) {
@@ -134,6 +138,7 @@ fun ProjectSettingsDialog(
             )
         }
         LinkRulesEditor(linkRules) { linkRules = it; error = null }
+        TerminalActionsEditor(actions) { actions = it; error = null }
         error?.let { Text(it, color = AerieColors.error, fontSize = 12.sp) }
         Picker("New workspaces run", presets.presets, preset, "Pick a preset", { it.name }) { preset = it }
         Picker("The master terminal runs", presets.presets, masterPreset, "Pick a preset", { it.name }) { masterPreset = it }
@@ -199,3 +204,60 @@ private fun LinkRulesEditor(rules: List<LinkRule>, onChange: (List<LinkRule>) ->
     }
     TextButton(onClick = { onChange(rules + LinkRule("", "")) }) { Text("+ Add a link") }
 }
+
+/** Buttons on every terminal of the project: each types a text into the terminal or runs a command in its folder. */
+@Composable
+private fun TerminalActionsEditor(actions: List<TerminalAction>, onChange: (List<TerminalAction>) -> Unit) {
+    fun set(i: Int, action: TerminalAction) = onChange(actions.toMutableList().also { it[i] = action })
+    Text("Terminal buttons", color = AerieColors.text, fontSize = 13.sp)
+    Text(
+        "Buttons on every terminal of this project. “Type” writes the text into the terminal (e.g. a prompt for the agent); " +
+            "“Run” runs it as a command in the workspace's folder, in the background, e.g. studio64 {folder} to open it " +
+            "in Android Studio. {folder} is the workspace's folder.",
+        color = AerieColors.textMuted, fontSize = 12.sp,
+    )
+    actions.forEachIndexed { i, action ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                action.icon, { set(i, action.copy(icon = it.take(TerminalAction.MAX_ICON))) }, Modifier.width(72.dp), singleLine = true,
+                label = { Text("Icon") }, placeholder = { Text("🤖") },
+            )
+            OutlinedTextField(
+                action.name, { set(i, action.copy(name = it)) }, Modifier.weight(1f), singleLine = true,
+                label = { Text("Name") }, placeholder = { Text("Open in Android Studio") },
+            )
+            TextButton(onClick = { onChange(actions.toMutableList().also { it.removeAt(i) }) }) { Text("✕") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            TerminalAction.Kind.entries.forEach { kind ->
+                FilterChip(
+                    selected = action.kind == kind, onClick = { set(i, action.copy(kind = kind)) },
+                    label = { Text(if (kind == TerminalAction.Kind.Type) "Type into terminal" else "Run command") },
+                )
+            }
+            if (action.kind == TerminalAction.Kind.Type) {
+                Checkbox(action.enter, { set(i, action.copy(enter = it)) })
+                Text("then Enter", fontSize = 12.sp)
+            }
+        }
+        OutlinedTextField(
+            action.text, { set(i, action.copy(text = it)) }, Modifier.fillMaxWidth(), singleLine = action.kind == TerminalAction.Kind.Run,
+            label = { Text(if (action.kind == TerminalAction.Kind.Type) "Text to type" else "Command") },
+            placeholder = { Text(if (action.kind == TerminalAction.Kind.Type) "Run the tests and fix what fails" else "studio64 {folder}") },
+        )
+        val problem = action.problem.takeUnless { action.name.isBlank() && action.text.isBlank() }
+        if (problem != null) Text(problem, color = AerieColors.error, fontSize = 12.sp)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        TextButton(onClick = { onChange(actions + TerminalAction("")) }) { Text("+ Add a button") }
+        if (actions.none { it.name.equals(ANDROID_STUDIO.name, ignoreCase = true) }) {
+            TextButton(onClick = { onChange(actions + ANDROID_STUDIO) }) { Text("+ Open in Android Studio") }
+        }
+    }
+}
+
+/** A ready-made action: opens the workspace's folder in Android Studio (its launcher on the PATH, or the app on macOS). */
+private val ANDROID_STUDIO = TerminalAction(
+    "Open in Android Studio", "🤖", TerminalAction.Kind.Run,
+    if (app.aerie.ui.common.isMac) "open -a \"Android Studio\" {folder}" else "studio64 {folder}",
+)

@@ -27,6 +27,8 @@ data class Project(
     val externalWorkspaces: ExternalWorkspaces? = null,
     /** Text in this project's terminals that becomes a link (e.g. Jira keys), in the order tried. */
     val linkRules: List<LinkRule> = emptyList(),
+    /** Buttons on every terminal of this project (type a text or run a command), in the order shown. */
+    val terminalActions: List<TerminalAction> = emptyList(),
 ) {
     fun mcpServer(name: String): McpServer? = mcpServers.firstOrNull { it.name.equals(name, ignoreCase = true) }
 }
@@ -101,6 +103,8 @@ data class ProjectList(val projects: List<Project>, val activeId: ProjectId) {
     fun setExternalWorkspaces(id: ProjectId, settings: ExternalWorkspaces?): ProjectList = map(id) { it.copy(externalWorkspaces = settings) }
 
     fun setLinkRules(id: ProjectId, rules: List<LinkRule>): ProjectList = map(id) { it.copy(linkRules = rules) }
+
+    fun setTerminalActions(id: ProjectId, actions: List<TerminalAction>): ProjectList = map(id) { it.copy(terminalActions = actions) }
 
     fun removeMcpServer(id: ProjectId, name: String): ProjectList =
         map(id) { p -> p.copy(mcpServers = p.mcpServers.filterNot { it.name.equals(name, ignoreCase = true) }) }

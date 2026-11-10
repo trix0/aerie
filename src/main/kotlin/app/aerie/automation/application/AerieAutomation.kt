@@ -154,6 +154,8 @@ class AerieAutomation(
     private val updateSettings: UpdateSettings,
     private val clock: Clock,
     private val setLinkRules: SetLinkRules,
+    private val setTerminalActions: app.aerie.projects.application.SetTerminalActions,
+    private val runTerminalAction: app.aerie.workspaces.application.RunTerminalAction,
 ) {
     // ----------------------------------------------------------------- projects
 
@@ -401,6 +403,41 @@ class AerieAutomation(
         }
         return projectView(projects.projects.value.find(project.id)!!, store(project))
     }
+
+    /** Replaces the buttons on a project's terminals; each map has name, text and optionally icon, kind (type|run), enter. */
+    fun setTerminalActions(actions: List<Map<*, *>>, projectRef: String?): Map<String, Any?> {
+        val project = resolveProject(projectRef)
+        val parsed = actions.map { a ->
+            val kind = (a["kind"] as? String)?.trim()?.lowercase() ?: "type"
+            app.aerie.projects.domain.TerminalAction(
+                name = a["name"] as? String ?: "", icon = a["icon"] as? String ?: "",
+                kind = app.aerie.projects.domain.TerminalAction.Kind.entries.firstOrNull { it.name.lowercase() == kind }
+                    ?: throw AutomationException("kind is type or run, not '$kind'."),
+                text = a["text"] as? String ?: "", enter = a["enter"] as? Boolean ?: true,
+            )
+        }
+        when (val result = setTerminalActions.invoke(project.id, parsed)) {
+            is app.aerie.projects.application.SetTerminalActions.Result.Refused -> throw AutomationException(result.reason)
+            app.aerie.projects.application.SetTerminalActions.Result.NotFound -> throw AutomationException("Project '${project.name}' no longer exists.")
+            app.aerie.projects.application.SetTerminalActions.Result.Updated -> Unit
+        }
+        return projectView(projects.projects.value.find(project.id)!!, store(project))
+    }
+
+    /** Presses one of the project's terminal actions on a workspace; a run action waits for its command. */
+    fun runTerminalAction(workspaceRef: String, action: String, projectRef: String?): Map<String, Any?> {
+        val (project, _, workspace) = resolveWorkspace(workspaceRef, projectRef)
+        return when (val result = runTerminalAction.invoke(workspace.id, action)) {
+            app.aerie.workspaces.application.RunTerminalAction.Result.Typed -> mapOf("workspace" to workspace.title, "action" to action, "typed" to true)
+            is app.aerie.workspaces.application.RunTerminalAction.Result.Ran -> mapOf("workspace" to workspace.title, "action" to action, "output" to result.output.takeLast(4000))
+            app.aerie.workspaces.application.RunTerminalAction.Result.NotFound ->
+                throw AutomationException("No action '$action' in '${project.name}'. Actions: ${project.terminalActions.joinToString { it.name }.ifEmpty { "none" }}.")
+            is app.aerie.workspaces.application.RunTerminalAction.Result.Failed -> throw AutomationException(result.reason)
+        }
+    }
+
+    private fun actionView(a: app.aerie.projects.domain.TerminalAction) =
+        mapOf("name" to a.name, "icon" to a.icon, "kind" to a.kind.name.lowercase(), "text" to a.text, "enter" to a.enter)
 
     /** The workspaces made outside Aerie in a project's workspaces folder, and which can be imported. */
     fun listExternalWorkspaces(projectRef: String?): Map<String, Any?> {
@@ -1052,6 +1089,7 @@ class AerieAutomation(
                 )
             },
             "linkRules" to project.linkRules.map { mapOf("detect" to it.detect, "url" to it.url) },
+            "terminalActions" to project.terminalActions.map(::actionView),
             "boards" to store.canvas.value.boards.size,
             "workspaces" to workspaces.size,
             "summary" to StatusSummary.of(workspaces.map { statuses.value[it.id]?.status }).text,

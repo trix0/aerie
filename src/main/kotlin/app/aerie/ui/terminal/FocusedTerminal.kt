@@ -84,6 +84,7 @@ fun FocusedTerminal(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            app.aerie.ui.terminal.TerminalActionBar(workspace.id, compact = false)
             BasicText("${primaryModifierLabel}Enter to go back", style = TextStyle(color = AerieColors.textMuted, fontSize = 12.sp), maxLines = 1)
             PillButton("Open in new window", onPopOut)
             PillButton("Back to board", onClose)
