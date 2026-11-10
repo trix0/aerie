@@ -512,6 +512,27 @@ class WorkspaceUseCasesTest {
         assertNull(store.findWorkspace(removed))
     }
 
+    @Test fun `a remove script that refuses keeps the workspace and logs no deletion, even when it exits 0`() {
+        SetExternalWorkspaces(store)(shop, sessionScript)
+        val logged = mutableListOf<String>()
+        val refusing = FakeScript { line ->
+            if (" remove " in line) WorkspaceScript.Outcome(0, "refusing: unshipped commits on ws/keep") else script.answer(line)
+        }
+        val closing = CloseWorkspace(store, git, StopSession(sessions), DeletionLog { what, _ -> logged += what }, refusing)
+        val id = assertIs<CreateWorkspace.Result.Created>(scripted()(CreateWorkspace.Input(board, "Keep", PresetLibrary.SHELL))).id
+
+        val failed = assertIs<CloseWorkspace.Result.Failed>(closing(id, removeWithScript = true))
+        assertTrue("still there" in failed.reason && "refusing: unshipped commits" in failed.reason, failed.reason)
+        assertTrue(File(root, "sessions/keep/app").isDirectory)
+        assertNotNull(store.findWorkspace(id))
+        assertTrue(logged.isEmpty(), logged.toString())
+
+        val failing = CloseWorkspace(store, git, StopSession(sessions), DeletionLog { what, _ -> logged += what }, FakeScript { WorkspaceScript.Outcome(1, "no") })
+        assertIs<CloseWorkspace.Result.Failed>(failing(id, removeWithScript = true))
+        assertNotNull(store.findWorkspace(id))
+        assertTrue(logged.isEmpty(), logged.toString())
+    }
+
     @Test fun `external workspace settings are cleaned, or refused without changing anything`() {
         val set = SetExternalWorkspaces(store)
         set(shop, ExternalWorkspaces(" sessions ", " .marker ", "./app"))

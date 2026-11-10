@@ -9,9 +9,14 @@ interface WorkspaceScript {
         val ok: Boolean get() = exitCode == 0
 
         /** Why it failed, for the user: the end of its output (where scripts print errors), else the exit code. */
-        fun failure(command: String): String {
+        fun failure(command: String): String = "“$command” failed (exit $exitCode)" + tail()
+
+        /** Why a remove that exited 0 did not count: [folder] is still on disk, with the end of its output. */
+        fun stillThere(command: String, folder: String): String = "“$command” finished but $folder is still there" + tail()
+
+        private fun tail(): String {
             val tail = output.lines().map { it.trimEnd() }.filter { it.isNotEmpty() }.takeLast(TAIL_LINES).joinToString("\n")
-            return "“$command” failed (exit $exitCode)" + if (tail.isEmpty()) "." else ":\n$tail"
+            return if (tail.isEmpty()) "." else ":\n$tail"
         }
     }
 

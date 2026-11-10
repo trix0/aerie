@@ -95,6 +95,8 @@ class CloseWorkspace(
             stopSession(id) // its process must let go of the folders first
             val outcome = script.run(line, workspace.code!!.repoPath)
             if (!outcome.ok) return Result.Failed(outcome.failure(line))
+            // Scripts may refuse (e.g. unshipped work) and still exit 0: only a folder that is really gone counts.
+            if (File(workspace.code.worktreePath).exists()) return Result.Failed(outcome.stillThere(line, workspace.code.worktreePath))
             deletions.deleted("workspace ${workspace.code.slug} (${workspace.code.worktreePath}) by running “$line”", "closed workspace “${workspace.title}”")
         }
         val code = workspace.code?.takeIf { it.ownedByAerie }
