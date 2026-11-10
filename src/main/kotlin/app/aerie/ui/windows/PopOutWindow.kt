@@ -106,7 +106,7 @@ fun PopOutWindow(services: AerieServices, windows: AerieWindows, popped: Termina
             LocalAwtWindow provides window,
             LocalTerminalTint provides terminalTint,
             app.aerie.ui.terminal.LocalLinkRules provides projects.find(popped.project)?.linkRules.orEmpty(),
-        ) { WithAppearance(services) {
+        ) { WithTitleBar(window, "${shown.first} — Aerie") { WithAppearance(services) {
             val view by rememberView(handle)
             val selection = remember(id) { TerminalSelection() }
             CaptureTerminalKeys(id, { services.sendInput(id, it) }, { services.sendInput.paste(id, it) }) { e ->
@@ -154,6 +154,6 @@ fun PopOutWindow(services: AerieServices, windows: AerieWindows, popped: Termina
                     )
                 }
             }
-        } }
+        } } }
     }
 }

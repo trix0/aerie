@@ -24,6 +24,7 @@ import app.aerie.ui.windows.LocalAerieWindows
 import app.aerie.ui.windows.PopOutWindow
 import app.aerie.ui.windows.AerieWindows
 import app.aerie.ui.windows.TrackBounds
+import app.aerie.ui.windows.WithTitleBar
 import app.aerie.ui.windows.rememberPlacedWindowState
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
@@ -55,6 +56,7 @@ fun main() {
             key(canvasWindow.id) {
                 val state = rememberPlacedWindowState(services.canvasWindows.boundsOf(canvasWindow.id), DpSize(1440.dp, 900.dp))
                 val several = canvasWindows.size > 1
+                val title = if (several) "${projects.find(canvasWindow.project)?.name ?: ""} — Aerie" else "Aerie"
                 Window(
                     onCloseRequest = {
                         // Closing the last canvas window quits Aerie.
@@ -62,7 +64,7 @@ fun main() {
                     },
                     state = state,
                     icon = appIcon,
-                    title = if (several) "${projects.find(canvasWindow.project)?.name ?: ""} — Aerie" else "Aerie",
+                    title = title,
                 ) {
                     TrackBounds(state) { services.canvasWindows.setBounds(canvasWindow.id, it) }
                     DisposableEffect(window) {
@@ -86,7 +88,7 @@ fun main() {
                     CompositionLocalProvider(
                         LocalAerieWindows provides windows, LocalAwtWindow provides window, LocalSyncPush provides syncPusher::push,
                     ) {
-                        WithAppearance(services) { AerieApp(services, canvasWindow.id, syncPusher, onQuit = quit) }
+                        WithTitleBar(window, projects.find(canvasWindow.project)?.name?.let { "$it — Aerie" } ?: "Aerie") { WithAppearance(services) { AerieApp(services, canvasWindow.id, syncPusher, onQuit = quit) } }
                     }
                 }
             }

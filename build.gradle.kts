@@ -14,7 +14,10 @@ repositories {
     google()
     // JetBrains publishes JediTerm (the terminal emulator used by its IDEs) here, not on Maven Central.
     maven("https://packages.jetbrains.team/maven/p/ij/intellij-dependencies") {
-        content { includeGroup("org.jetbrains.jediterm") }
+        content {
+            includeGroup("org.jetbrains.jediterm")
+            includeModule("com.jetbrains", "jbr-api")
+        }
     }
 }
 
@@ -26,6 +29,8 @@ dependencies {
     // Terminals: PTYs (ConPTY on Windows, forkpty on macOS) and the VT emulator used by JetBrains IDEs.
     implementation("org.jetbrains.pty4j:pty4j:0.13.10-1")
     implementation("org.jetbrains.jediterm:jediterm-core:3.64")
+    // The JetBrains Runtime's API: Aerie's own title bar with the native window buttons (ui/windows/TitleBar.kt).
+    implementation("com.jetbrains:jbr-api:17.1.10.1")
     // Already there through pty4j; used directly for macOS notifications posted as Aerie.
     implementation("net.java.dev.jna:jna:5.14.0")
     runtimeOnly("org.slf4j:slf4j-nop:2.0.17")
