@@ -1,6 +1,9 @@
 package app.aerie.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -10,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -173,6 +177,12 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
         focused = null
         services.focusSession.unfocus()
     }
+    // The canvas holds the keyboard itself once a terminal is left or the selector starts: otherwise nothing has
+    // focus after the focused terminal goes away and the arrow keys (and Enter, Esc) reach no handler.
+    val canvasKeys = remember { FocusRequester() }
+    LaunchedEffect(focused == null, selected != null) {
+        if (focused == null) runCatching { canvasKeys.requestFocus() }
+    }
     val popOut: (TerminalId) -> Unit = {
         if (focused == it) close()
         windows.popOut(it)
@@ -221,7 +231,7 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                     isMac && primary && e.key == Key.Q -> { onQuit(); true }
                     else -> false
                 }
-            }.pointerInput(Unit) {
+            }.focusRequester(canvasKeys).focusable().pointerInput(Unit) {
                 // Any press gives the keyboard back; a press into the master terminal takes it again (Main pass, later).
                 awaitPointerEventScope {
                     while (true) {

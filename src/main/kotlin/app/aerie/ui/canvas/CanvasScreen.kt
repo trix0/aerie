@@ -410,16 +410,6 @@ fun CanvasScreen(
             claudeCommand = services.apiServer.url?.let { services.apiSettings.claudeCodeCommand(it) },
         )
 
-        selectedWorkspace?.let { canvas.findWorkspace(it)?.second }?.let { chosen ->
-            BasicText(
-                "“${chosen.title}” · ←↑↓→ choose · Enter open · Esc done",
-                Modifier.align(Alignment.TopCenter).zIndex(OVERLAY_Z).padding(16.dp).clip(RoundedCornerShape(8.dp))
-                    .background(AerieColors.accent.copy(alpha = 0.18f)).padding(horizontal = 12.dp, vertical = 8.dp),
-                style = TextStyle(color = AerieColors.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
-                maxLines = 1,
-            )
-        }
-
         val waiting = canvas.allWorkspaces.filter { statuses[it.id]?.status == SessionStatus.NeedsInput }
         if (waiting.isNotEmpty()) {
             Row(
