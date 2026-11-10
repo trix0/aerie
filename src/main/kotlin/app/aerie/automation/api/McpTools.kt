@@ -229,9 +229,11 @@ class McpTools(private val automation: AerieAutomation, private val sync: SyncAu
 
         Tool(
             "set_link_rules",
-            "Replace the text in a project's terminals that becomes clickable links, e.g. Jira keys. Each rule maps a " +
+            "Replace the text in a project's terminals and notes that becomes clickable links, e.g. Jira keys. Each rule maps a " +
                 "pattern to a link: {number} stands for digits, {word} for letters/digits/_/-, or a regular expression " +
-                "between slashes; the matched text is appended to the link, or put where {match} is. " +
+                "between slashes; the matched text is appended to the link, or put where {match} is (anywhere, e.g. " +
+                "https://jira.example.com/browse/{match}/select). {number}/{word} in the link take just that part of the " +
+                "match, {1}, {2}… a regular expression's groups. " +
                 "Example: {\"INT-{number}\": \"https://jira.example.com/browse/\"}. An empty object removes all rules.",
             listOf(
                 Param("rules", "object", "Pattern to link, in the order tried", required = true),

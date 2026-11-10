@@ -172,7 +172,8 @@ private fun LinkRulesEditor(rules: List<LinkRule>, onChange: (List<LinkRule>) ->
     Text(
         "Text that becomes a clickable link, e.g. Jira keys. {number} stands for digits, {word} for letters and digits; " +
             "or write a regular expression between slashes, /INT-\\d+/. The matched text is added to the end of the link, " +
-            "or put where {match} is.",
+            "or put where {match} is: https://jira.example.com/browse/{match}/select. {number} or {word} in the link take " +
+            "just that part (#{number} → https://github.com/o/r/issues/{number}); {1}, {2}… a regular expression's groups.",
         color = AerieColors.textMuted, fontSize = 12.sp,
     )
     rules.forEachIndexed { i, rule ->

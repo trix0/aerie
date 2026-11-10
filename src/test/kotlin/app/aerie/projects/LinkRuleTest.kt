@@ -27,6 +27,14 @@ class LinkRuleTest {
         assertEquals("https://w/feat-a_b", LinkRule("{word}", "https://w/").find("feat-a_b").single().second)
     }
 
+    @Test fun `the link can put the match, or just its parts, anywhere`() {
+        assertEquals("https://jira.com/browse/INT-7/select", LinkRule("INT-{number}", "https://jira.com/browse/{match}/select").find("INT-7").single().second)
+        assertEquals("https://gh/o/r/issues/42", LinkRule("#{number}", "https://gh/o/r/issues/{number}").find("see #42").single().second)
+        assertEquals("https://x/ab/12", LinkRule("{word}:{number}", "https://x/{word}/{number}").find("ab:12").single().second)
+        assertEquals("https://x/12?k=PR", LinkRule("/(PR)-(\\d+)/", "https://x/{2}?k={1}").find("PR-12").single().second)
+        assertEquals("https://x/INT-7/select", LinkRule("INT-{number}", "https://x/{match}/select").linkFor("INT-7"))
+    }
+
     @Test fun `unusable rules say why and find nothing`() {
         assertNotNull(LinkRule("/[/", "https://x").problem)
         assertNotNull(LinkRule("INT-{number}", "").problem)

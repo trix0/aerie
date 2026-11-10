@@ -362,6 +362,7 @@ private fun TextBlock(
 ) {
     val focus = remember { FocusRequester() }
     val state = rememberBlockValue(block.id, block.text, keys, focus) { it.take(Note.MAX_TEXT) }
+    val links = rememberNoteLinks()
     var focused by remember { mutableStateOf(false) }
 
     fun caret() = state.value.let { v -> Caret(block.id, false, v.text, lineOf(v.text, v.selection.start), v.selection.start) }
@@ -404,6 +405,7 @@ private fun TextBlock(
             },
             modifier = Modifier
                 .fillMaxWidth()
+                .noteLinkClicks(links, state.value.text)
                 .focusRequester(focus)
                 .onFocusChanged {
                     focused = it.isFocused
@@ -421,6 +423,8 @@ private fun TextBlock(
                     }
                 },
             textStyle = noteTextStyle,
+            visualTransformation = links.transformation,
+            onTextLayout = { links.layout = it },
             cursorBrush = SolidColor(AerieColors.accent),
         )
     }
@@ -444,6 +448,7 @@ private fun ChecklistRow(
     var rowHeight by remember { mutableStateOf(1) }
     val focus = remember { FocusRequester() }
     val state = rememberBlockValue(item.id, item.text, keys, focus, Note::cleanItemText)
+    val links = rememberNoteLinks()
     var focused by remember { mutableStateOf(false) }
     val currentActions by rememberUpdatedState(actions)
     val currentIndex by rememberUpdatedState(indexNow)
@@ -526,6 +531,7 @@ private fun ChecklistRow(
             modifier = Modifier
                 .weight(1f)
                 .width(10.dp)
+                .noteLinkClicks(links, state.value.text)
                 .focusRequester(focus)
                 .onFocusChanged {
                     focused = it.isFocused
@@ -555,6 +561,8 @@ private fun ChecklistRow(
                     }
                 },
             singleLine = true,
+            visualTransformation = links.transformation,
+            onTextLayout = { links.layout = it },
             textStyle = noteTextStyle.copy(
                 color = if (item.done) AerieColors.noteMuted else AerieColors.text,
                 textDecoration = if (item.done) TextDecoration.LineThrough else null,
