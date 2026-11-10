@@ -175,6 +175,7 @@ fun WorkspaceView(
                     Chip("Deleting…", AerieColors.error)
                 } else {
                     if (s == SessionStatus.NeedsInput) Chip("Needs input", AerieColors.needsInput)
+                    if (workspace.canRun) ProgressLabel(workspace.id, maxWidth = 160.dp)
                     BasicText(statusLabel(workspace, status, now), style = TextStyle(color = AerieColors.textMuted, fontSize = 11.sp), maxLines = 1)
                 }
             }
@@ -198,6 +199,7 @@ fun WorkspaceView(
         if (!workspace.collapsed && !workspace.canRun) {
             SetupPanel(workspace, onRetrySetup, onClose, Modifier.weight(1f).fillMaxWidth())
         } else if (!workspace.collapsed) {
+            ProgressStrip(workspace.id)
             Box(Modifier.weight(1f).fillMaxWidth().onPrimaryClick { currentOnOpen() }) {
                 androidx.compose.runtime.CompositionLocalProvider(app.aerie.ui.terminal.LocalTerminalTint provides workspace.terminalTint) {
                     TerminalCanvas(snapshot, Modifier.fillMaxSize(), fit = true)

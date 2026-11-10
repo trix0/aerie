@@ -38,7 +38,11 @@ class Tool(val name: String, val description: String, val params: List<Param>, v
 }
 
 /** Typed access to a tool call's arguments. */
-class Args(private val raw: Map<*, *>) {
+class Args(
+    private val raw: Map<*, *>,
+    /** The terminal the call came from, if its MCP config says (Aerie's config for workspaces does); else null. */
+    val caller: String? = null,
+) {
     fun string(name: String): String =
         (raw[name] as? String)?.takeIf { it.isNotBlank() } ?: throw AutomationException("Missing required argument '$name'")
     fun stringOrNull(name: String): String? = raw[name] as? String
@@ -717,6 +721,27 @@ class McpTools(private val automation: AerieAutomation, private val sync: SyncAu
         ) { a -> automation.removeLeftover(a.string("name"), a.bool("discard_work") ?: false, a.project) },
 
         // ------------------------------------------------------------- master terminal
+
+        Tool(
+            "report_progress",
+            "If you run in an Aerie workspace: say how far you are through your plan, task list or workflow, shown as " +
+                "'done/total' and a bar on your card so the user sees it at a glance. Call it when you start (done 0) and " +
+                "after each step; total 0 clears it. Without workspace, it is the workspace this call comes from.",
+            listOf(
+                Param("done", "number", "Steps finished", required = true),
+                Param("total", "number", "Steps in all (1-999); 0 clears the progress", required = true),
+                Param("step", "string", "What you are doing now, a few words (e.g. 'Writing tests')"),
+                Param("workspace", "string", "Workspace id (AERIE_TERMINAL_ID in your terminal), title, or your current folder"),
+                project,
+            ),
+        ) { a ->
+            automation.reportProgress(
+                a.stringOrNull("workspace"), a.caller,
+                a.number("done")?.toInt() ?: throw AutomationException("Missing required argument 'done'"),
+                a.number("total")?.toInt() ?: throw AutomationException("Missing required argument 'total'"),
+                a.stringOrNull("step").orEmpty(), a.project,
+            )
+        },
 
         Tool(
             "restart_master_terminal",

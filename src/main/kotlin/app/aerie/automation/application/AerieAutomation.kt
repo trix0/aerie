@@ -156,6 +156,7 @@ class AerieAutomation(
     private val setLinkRules: SetLinkRules,
     private val setTerminalActions: app.aerie.projects.application.SetTerminalActions,
     private val runTerminalAction: app.aerie.workspaces.application.RunTerminalAction,
+    private val reportProgress: app.aerie.monitoring.application.ReportProgress,
 ) {
     // ----------------------------------------------------------------- projects
 
@@ -435,6 +436,40 @@ class AerieAutomation(
             is app.aerie.workspaces.application.RunTerminalAction.Result.Failed -> throw AutomationException(result.reason)
         }
     }
+
+    /**
+     * A workspace's agent says how far it is. Which workspace: [workspaceRef] (id, title or its folder) or else [caller],
+     * the terminal the call came from (Aerie's MCP config for workspaces sends it).
+     */
+    fun reportProgress(workspaceRef: String?, caller: String?, done: Int, total: Int, step: String, projectRef: String?): Map<String, Any?> {
+        val workspace = when {
+            !workspaceRef.isNullOrBlank() -> workspaceByFolder(workspaceRef) ?: resolveWorkspace(workspaceRef, projectRef).third
+            !caller.isNullOrBlank() -> projects.findWorkspace(TerminalId(caller))?.second
+                ?: throw AutomationException("The terminal this call came from is not a workspace (the master terminal has no card); pass workspace.")
+            else -> throw AutomationException("Pass workspace: your workspace's id is in the AERIE_TERMINAL_ID environment variable, or give its folder.")
+        }
+        return when (val result = reportProgress.invoke(workspace.id, done, total, step)) {
+            is app.aerie.monitoring.application.ReportProgress.Result.Reported ->
+                mapOf("workspace" to workspace.title, "progress" to progressView(result.progress))
+            app.aerie.monitoring.application.ReportProgress.Result.Cleared -> mapOf("workspace" to workspace.title, "progress" to null)
+            is app.aerie.monitoring.application.ReportProgress.Result.Refused -> throw AutomationException(result.reason)
+        }
+    }
+
+    /** The workspace whose folder (worktree or working directory) is [path] or holds it, e.g. an agent's current folder. */
+    private fun workspaceByFolder(path: String): Workspace? {
+        val file = runCatching { java.io.File(path.trim()).canonicalFile }.getOrNull()?.takeIf { it.isAbsolute && path.trim().length > 3 } ?: return null
+        return projects.all().flatMap { (_, store) -> store.canvas.value.boards.flatMap { it.workspaces } }
+            .mapNotNull { w ->
+                val folder = runCatching { java.io.File(w.code?.worktreePath ?: w.config.workingDirectory).canonicalFile }.getOrNull()
+                // Inside a worktree counts; a plain working directory (often a home folder) must match exactly.
+                folder?.takeIf { file == it || (w.code != null && file.startsWith(it)) }?.let { w to it.path.length }
+            }
+            .maxByOrNull { it.second }?.first
+    }
+
+    private fun progressView(p: app.aerie.monitoring.domain.Progress) =
+        mapOf("done" to p.done, "total" to p.total, "step" to p.step.ifEmpty { null })
 
     private fun actionView(a: app.aerie.projects.domain.TerminalAction) =
         mapOf("name" to a.name, "icon" to a.icon, "kind" to a.kind.name.lowercase(), "text" to a.text, "enter" to a.enter)
@@ -1142,6 +1177,7 @@ class AerieAutomation(
             // Being closed right now (its terminal stopping, its worktree or the script's remove command running).
             "deleting" to (workspace.id in closeWorkspace.deleting.value),
             "ownWindow" to windows.isOpen(workspace.id),
+            "progress" to reportProgress.progress.value[workspace.id]?.let(::progressView),
         )
     }
 

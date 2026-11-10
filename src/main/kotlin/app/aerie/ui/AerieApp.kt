@@ -188,6 +188,7 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
         windows.popOut(it)
     }
 
+    val workspaceProgress by services.reportProgress.progress.collectAsState()
     val actionsRunning by services.runTerminalAction.running.collectAsState()
     val terminalActions = app.aerie.ui.terminal.TerminalActions(shown.terminalActions, actionsRunning) { id, action ->
         scope.launch {
@@ -196,7 +197,7 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
         }
     }
     // The project's link rules (e.g. Jira keys) for every terminal of this window.
-    androidx.compose.runtime.CompositionLocalProvider(app.aerie.ui.terminal.LocalLinkRules provides shown.linkRules, app.aerie.ui.terminal.LocalTerminalActions provides terminalActions) {
+    androidx.compose.runtime.CompositionLocalProvider(app.aerie.ui.terminal.LocalLinkRules provides shown.linkRules, app.aerie.ui.terminal.LocalTerminalActions provides terminalActions, app.aerie.ui.canvas.LocalWorkspaceProgress provides workspaceProgress) {
     MaterialTheme(
         colorScheme = if (AerieColors.palette.dark) darkColorScheme(primary = AerieColors.accent) else lightColorScheme(primary = AerieColors.accent),
     ) {

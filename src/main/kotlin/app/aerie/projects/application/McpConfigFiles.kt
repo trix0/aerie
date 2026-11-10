@@ -4,7 +4,13 @@ import app.aerie.projects.domain.Project
 import app.aerie.shared.kernel.ProjectId
 
 /** Where Aerie's own MCP server listens and the bearer token it wants. */
-data class AerieServer(val url: String, val token: String)
+data class AerieServer(val url: String, val token: String) {
+    companion object {
+        /** Header naming the terminal a call comes from; agents expand it from their environment. */
+        const val CALLER_HEADER = "X-Aerie-Terminal"
+        const val CALLER_VALUE = "\${AERIE_TERMINAL_ID}"
+    }
+}
 
 /** Port: the generated MCP config file of each project, which agents' command lines name (`--mcp-config <file>`). */
 interface McpConfigFiles {

@@ -24,16 +24,17 @@ class JsonMcpConfigFiles(private val dir: File = AppData.dir) : McpConfigFiles {
     override fun write(project: Project, aerie: AerieServer?) {
         // A server of the project named "aerie" wins for its agents; the master always gets Aerie's own.
         val shared = project.shareAerie && project.mcpServer(AERIE) == null
-        write(file(project.id), servers(project, aerie.takeIf { shared }))
+        write(file(project.id), servers(project, aerie.takeIf { shared }, sayCaller = true))
         write(masterFile(project.id), servers(project, aerie))
     }
 
-    private fun servers(project: Project, aerie: AerieServer?): Map<String, Any?> {
+    /** [sayCaller]: workspaces' agents tell Aerie which terminal they run in (for report_progress). */
+    private fun servers(project: Project, aerie: AerieServer?, sayCaller: Boolean = false): Map<String, Any?> {
         val servers = LinkedHashMap<String, Any?>()
         project.mcpServers.forEach { servers[it.name] = entry(it) }
         if (aerie != null) {
             servers.keys.firstOrNull { it.equals(AERIE, ignoreCase = true) }?.let(servers::remove)
-            return linkedMapOf<String, Any?>(AERIE to aerieEntry(aerie)) + servers
+            return linkedMapOf<String, Any?>(AERIE to aerieEntry(aerie, sayCaller)) + servers
         }
         return servers
     }
@@ -54,8 +55,11 @@ class JsonMcpConfigFiles(private val dir: File = AppData.dir) : McpConfigFiles {
         masterFile(project).delete()
     }
 
-    private fun aerieEntry(aerie: AerieServer): Map<String, Any?> =
-        mapOf("type" to "http", "url" to aerie.url, "headers" to mapOf("Authorization" to "Bearer ${aerie.token}"))
+    private fun aerieEntry(aerie: AerieServer, sayCaller: Boolean): Map<String, Any?> {
+        val headers = linkedMapOf("Authorization" to "Bearer ${aerie.token}")
+        if (sayCaller) headers[AerieServer.CALLER_HEADER] = AerieServer.CALLER_VALUE
+        return mapOf("type" to "http", "url" to aerie.url, "headers" to headers)
+    }
 
     private fun entry(server: McpServer): Map<String, Any?> = when (server) {
         is McpServer.Stdio -> mapOf("type" to "stdio", "command" to server.command, "args" to server.args, "env" to server.environment)

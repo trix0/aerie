@@ -44,7 +44,10 @@ class McpConfigFilesTest {
         files.write(project.copy(shareAerie = true), aerie)
         val entry = servers()["aerie"] as Map<*, *>
         assertEquals("http://127.0.0.1:7357/mcp", entry["url"])
-        assertEquals(mapOf("Authorization" to "Bearer secret"), entry["headers"])
+        // The agents also say which terminal they run in (for report_progress), expanded from their environment.
+        assertEquals(mapOf("Authorization" to "Bearer secret", "X-Aerie-Terminal" to "\${AERIE_TERMINAL_ID}"), entry["headers"])
+        val master = (MiniJson.parse(File(files.masterPathOf(id)).readText()) as Map<*, *>)["mcpServers"] as Map<*, *>
+        assertEquals(mapOf("Authorization" to "Bearer secret"), (master["aerie"] as Map<*, *>)["headers"])
         files.write(project.copy(shareAerie = true), null)
         assertFalse("aerie" in servers().keys)
     }

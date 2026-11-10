@@ -248,6 +248,7 @@ class AerieServices {
 
     // Monitoring
     val monitor = MonitorSessions(sessions, events, clock)
+    val reportProgress = app.aerie.monitoring.application.ReportProgress(events)
 
     // Notifications
     @Volatile var windowActive: Boolean = true
@@ -273,7 +274,7 @@ class AerieServices {
         monitor.statuses, setBoardRule, setCanvasBackground, setCanvasPicture, listLeftovers, removeLeftover,
         setExternalWorkspaces, findExternalWorkspaces, importExternalWorkspaces, startMaster,
         terminalWindows, openTerminalWindow, closeTerminalWindow, canvasWindows, openCanvasWindow, settings, updateSettings, clock,
-        setLinkRules, setTerminalActions, runTerminalAction,
+        setLinkRules, setTerminalActions, runTerminalAction, reportProgress,
     )
     // Sync (an encrypted snapshot of the chosen parts, pushed to the user's own git repository)
     private val stateFiles = AppDataStateFiles()
@@ -308,6 +309,7 @@ class AerieServices {
         SessionsReactToCanvas(events, startSession, stopSession).attach(scope)
         MasterReactsToProjects(events, stopSession).attach(scope)
         monitor.attach(scope)
+        reportProgress.attach(scope)
         AutoBoards(events, projects).attach(scope)
         canvasWindows.attach(scope)
         rememberWindows.restore()

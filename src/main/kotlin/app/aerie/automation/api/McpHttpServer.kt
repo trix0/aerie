@@ -58,6 +58,7 @@ class McpHttpServer(private val tools: McpTools, private val settings: ApiSettin
             return reply(exchange, 405, null)
         }
 
+        val caller = callerOf(exchange)
         val message = try {
             MiniJson.parse(exchange.requestBody.readBytes().toString(Charsets.UTF_8))
         } catch (e: Exception) {
@@ -66,19 +67,26 @@ class McpHttpServer(private val tools: McpTools, private val settings: ApiSettin
 
         when (message) {
             is Map<*, *> -> {
-                val response = dispatch(message)
+                val response = dispatch(message, caller)
                 if (response == null) reply(exchange, 202, null) else reply(exchange, 200, response)
             }
             is List<*> -> {
-                val responses = message.filterIsInstance<Map<*, *>>().mapNotNull { dispatch(it) }
+                val responses = message.filterIsInstance<Map<*, *>>().mapNotNull { dispatch(it, caller) }
                 if (responses.isEmpty()) reply(exchange, 202, null) else reply(exchange, 200, responses)
             }
             else -> reply(exchange, 400, rpcError(null, -32600, "Invalid request"))
         }
     }
 
+    /**
+     * The terminal a call came from: the [CALLER_HEADER] Aerie's workspace MCP config sets to `${AERIE_TERMINAL_ID}`.
+     * Left unexpanded (an agent that doesn't expand variables) or missing, there is none.
+     */
+    private fun callerOf(exchange: HttpExchange): String? =
+        exchange.requestHeaders.getFirst(app.aerie.projects.application.AerieServer.CALLER_HEADER)?.trim()?.takeIf { it.isNotEmpty() && '$' !in it && '{' !in it }
+
     /** Handles one JSON-RPC message. Returns null for notifications (no reply). */
-    private fun dispatch(message: Map<*, *>): Any? {
+    private fun dispatch(message: Map<*, *>, caller: String? = null): Any? {
         val id = message["id"]
         val method = message["method"] as? String ?: return if (id == null) null else rpcError(id, -32600, "Invalid request")
         val params = message["params"] as? Map<*, *> ?: emptyMap<String, Any?>()
@@ -103,7 +111,7 @@ class McpHttpServer(private val tools: McpTools, private val settings: ApiSettin
                 val name = params["name"] as? String
                 val tool = name?.let(tools::find) ?: return rpcError(id, -32602, "Unknown tool: $name")
                 val result = try {
-                    toolResult(MiniJson.write(tool.run(Args(params["arguments"] as? Map<*, *> ?: emptyMap<String, Any?>()))), isError = false)
+                    toolResult(MiniJson.write(tool.run(Args(params["arguments"] as? Map<*, *> ?: emptyMap<String, Any?>(), caller))), isError = false)
                 } catch (e: AutomationException) {
                     toolResult(e.message ?: "Failed", isError = true)
                 } catch (e: Throwable) {
@@ -157,6 +165,7 @@ class McpHttpServer(private val tools: McpTools, private val settings: ApiSettin
                 "with status NeedsInput is waiting for an answer. Before close_workspace, have its agent commit and push or " +
                 "open a pull request: closing deletes the branch (except for workspaces with owner external, made outside Aerie: " +
                 "closing only removes them from the canvas). list_leftovers and remove_leftover clean up old aerie/ branches and " +
-                "worktree folders no workspace uses."
+                "worktree folders no workspace uses. If AERIE_TERMINAL_ID is set you run in an Aerie workspace yourself: " +
+                "when you work through a plan, task list or workflow, call report_progress at the start and after each step."
     }
 }
