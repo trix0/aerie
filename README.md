@@ -34,7 +34,7 @@ Or open the folder in IntelliJ IDEA and run `app.aerie.app.MainKt`.
    The card turns amber, the area header shows "1 needs input" and you get an OS notification.
 5. Drag a card by its title bar into another area — the process keeps running.
 6. Double-click a title to rename. Drag empty canvas or scroll to pan; ⌘/Ctrl + scroll to zoom.
-   ⌘J / Ctrl+J opens the next terminal waiting for you.
+   ⌘J / Ctrl+J opens the next terminal waiting for you, in any project (in an open terminal: ⌘J / Ctrl+Shift+J).
 7. Click **>_** under the zoom buttons (or ⌘⇧M / Ctrl+Shift+M) to show the project's **master terminal**: a
    Claude Code docked on the right that has Aerie's tools and is told to run the project's work through workspaces.
    Ask it e.g. "split the payments refactor into three workspaces and keep the note's checklist up to date". Click
@@ -49,7 +49,8 @@ The board auto-saves to `~/Library/Application Support/Aerie/boards/default.json
 
 ## Let Claude drive Aerie (MCP API)
 
-Aerie runs a local MCP server (127.0.0.1 only, token protected). Click **Connect Claude** (bottom-left) to copy
+Aerie runs a local MCP server (127.0.0.1 only, token protected). Agents in Aerie's own terminals and the master get it
+automatically. For a Claude Code started outside Aerie, open **Settings › Claude Code outside Aerie** and copy
 the setup command, paste it into any terminal and run it once:
 
 ```

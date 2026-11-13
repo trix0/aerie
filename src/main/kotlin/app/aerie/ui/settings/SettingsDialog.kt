@@ -11,11 +11,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +46,8 @@ fun SettingsDialog(
     onClose: () -> Unit,
     /** The Sync section (its own state and use cases). */
     sync: @Composable () -> Unit = {},
+    /** The command that registers Aerie's MCP server with Claude Code; null while the server is not running. */
+    claudeCommand: String? = null,
 ) {
     // Reading the installed fonts takes a moment the first time.
     val fonts by produceState<List<String>?>(null) { value = withContext(Dispatchers.IO) { MonospaceFonts.installed() } }
@@ -70,6 +78,11 @@ fun SettingsDialog(
         Section("Sync")
         sync()
 
+        if (claudeCommand != null) {
+            Section("Claude Code outside Aerie")
+            ConnectClaude(claudeCommand)
+        }
+
         Section("Help")
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(settings.showGetStarted, { show -> onChange { it.copy(showGetStarted = show) } })
@@ -87,6 +100,33 @@ fun SettingsDialog(
 @Composable
 private fun Section(title: String) {
     Text(title, color = AerieColors.text, fontSize = 14.sp)
+}
+
+/**
+ * What "Connect Claude" is for, and the button that copies the command. Agents in Aerie's terminals and the master get
+ * Aerie's MCP server by themselves; this is only for a Claude Code started elsewhere (another terminal, an IDE).
+ */
+@Composable
+private fun ConnectClaude(command: String) {
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(4000)
+            copied = false
+        }
+    }
+    Text(
+        "Agents in Aerie's terminals and the master terminal can already drive Aerie: nothing to do for them. " +
+            "To let a Claude Code you start elsewhere (another terminal, your IDE) see and drive Aerie too, " +
+            "run this command once in a terminal.",
+        color = AerieColors.textMuted, fontSize = 12.sp,
+    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(onClick = {
+            app.aerie.ui.terminal.copyToClipboard(command)
+            copied = true
+        }) { Text(if (copied) "Copied! Paste it in a terminal" else "Copy the command") }
+    }
 }
 
 /** A line in the chosen terminal font and colours, to see the choice before opening a terminal. */

@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -122,6 +124,10 @@ fun CanvasScreen(
     hasRepository: Boolean,
     onAddProject: () -> Unit,
     onShowShortcuts: () -> Unit,
+    /** Other projects with terminals waiting for the user: their name and how many. */
+    waitingElsewhere: List<Pair<String, Int>> = emptyList(),
+    /** Opens the next terminal waiting for the user (here first, then in other projects). */
+    onOpenNextWaiting: () -> Unit = {},
 ) {
     val density = LocalDensity.current.density
     var viewport by remember { mutableStateOf(canvas.viewport) }
@@ -323,8 +329,8 @@ fun CanvasScreen(
                             onRename = { services.renameNote(note.id, it, project = project) },
                             onOpenDetails = { taskDetails = note.id to it.id },
                             onEditBlock = { block, text -> services.editNoteText(note.id, block, text, project = project) },
-                            onLineToItem = { block, text, line -> services.convertNoteLine.toItem(note.id, block, text, line, project = project) },
-                            onItemToText = { services.convertNoteLine.toText(note.id, it, project = project) },
+                            onLineToItem = { block, text, first, last -> services.convertNoteLine.toItems(note.id, block, text, first, last, project = project) },
+                            onItemToText = { item, bullet -> services.convertNoteLine.toText(note.id, item, project = project, bullet = bullet) },
                             onNewItemAfter = { services.addNoteItem.after(note.id, it, project = project) },
                             onToggleItem = { item, done -> services.toggleNoteItem(note.id, item, done, project = project) },
                             onRemoveItem = { services.removeNoteItem(note.id, it, project = project) },
@@ -405,24 +411,30 @@ fun CanvasScreen(
             )
         }
 
-        Hud(
-            modifier = Modifier.align(Alignment.BottomStart).zIndex(OVERLAY_Z).padding(16.dp),
-            claudeCommand = services.apiServer.url?.let { services.apiSettings.claudeCodeCommand(it) },
-        )
+        Hud(Modifier.align(Alignment.BottomStart).zIndex(OVERLAY_Z).padding(16.dp))
 
         val waiting = canvas.allWorkspaces.filter { statuses[it.id]?.status == SessionStatus.NeedsInput }
-        if (waiting.isNotEmpty()) {
+        val elsewhere = waitingElsewhere.sumOf { it.second }
+        if (waiting.isNotEmpty() || elsewhere > 0) {
             Row(
                 Modifier.align(Alignment.TopEnd).zIndex(OVERLAY_Z).padding(16.dp).swallowPointer().clip(RoundedCornerShape(8.dp))
                     .background(AerieColors.needsInput.copy(alpha = 0.18f)).padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                // Other projects keep running unseen: name them, so a terminal waiting there is not missed.
+                val text = listOfNotNull(
+                    "${waiting.size} waiting for you".takeIf { waiting.isNotEmpty() },
+                    waitingElsewhere.takeIf { it.isNotEmpty() }?.joinToString(", ", prefix = if (waiting.isEmpty()) "Waiting for you in " else "also in ") { (name, n) -> "$name ($n)" },
+                ).joinToString(" · ")
                 BasicText(
-                    "${waiting.size} waiting for you",
+                    text,
+                    Modifier.widthIn(max = 420.dp),
                     style = TextStyle(color = AerieColors.needsInput, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                PillButton("Open next (${primaryModifierLabel}J)", { onOpenTerminal(waiting.first().id) }, AerieColors.needsInput)
+                PillButton("Open next (${primaryModifierLabel}J)", onOpenNextWaiting, AerieColors.needsInput)
             }
         }
 
@@ -598,26 +610,14 @@ private data class CanvasMenu(
     val background: Boolean = false,
 )
 
+/** The hints in the bottom corner. (Connecting a Claude Code outside Aerie is in Settings: Aerie's own agents need nothing.) */
 @Composable
-private fun Hud(modifier: Modifier, claudeCommand: String?) {
-    var copied by remember { mutableStateOf(false) }
-    LaunchedEffect(copied) {
-        if (copied) {
-            delay(4000)
-            copied = false
-        }
-    }
+private fun Hud(modifier: Modifier) {
     Row(
         modifier.swallowPointer().clip(RoundedCornerShape(8.dp)).background(AerieColors.boardHeader).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (claudeCommand != null) {
-            PillButton(if (copied) "Copied! Paste it in a terminal" else "Connect Claude", {
-                copyToClipboard(claudeCommand)
-                copied = true
-            }, AerieColors.working)
-        }
         BasicText(
             "Right-click for menus · drag to pan · ${primaryModifierLabel}scroll to zoom · F1 shortcuts",
             style = TextStyle(color = AerieColors.textMuted, fontSize = 11.sp),

@@ -312,13 +312,20 @@ fun InteractiveTerminal(
                 PillButton("Back to live", onLive)
             }
         }
-        pendingLink?.let { url -> LinkConfirmation(url, onOpen = { openLink(url); pendingLink = null }, onCancel = { pendingLink = null }) }
+        pendingLink?.let { url ->
+            LinkConfirmation(
+                url,
+                onOpen = { openLink(url); pendingLink = null },
+                onCopy = { copyToClipboard(url); pendingLink = null },
+                onCancel = { pendingLink = null },
+            )
+        }
     }
 }
 
-/** Over the terminal: "Open this link?" with the address, Cancel and Open. A click beside the card cancels. */
+/** Over the terminal: "Open this link?" with the address, Cancel, Copy link and Open. A click beside the card cancels. */
 @Composable
-private fun LinkConfirmation(url: String, onOpen: () -> Unit, onCancel: () -> Unit) {
+private fun LinkConfirmation(url: String, onOpen: () -> Unit, onCopy: () -> Unit, onCancel: () -> Unit) {
     Box(
         Modifier.fillMaxSize().background(AerieColors.canvas.copy(alpha = 0.55f)).pointerInput(Unit) { detectTapGestures { onCancel() } },
         contentAlignment = Alignment.Center,
@@ -333,6 +340,7 @@ private fun LinkConfirmation(url: String, onOpen: () -> Unit, onCancel: () -> Un
             BasicText(url, style = TextStyle(color = AerieColors.accent, fontSize = 12.sp), maxLines = 4, overflow = TextOverflow.Ellipsis)
             Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PillButton("Cancel", onCancel, AerieColors.textMuted)
+                PillButton("Copy link", onCopy)
                 PillButton("Open ↗", onOpen)
             }
         }

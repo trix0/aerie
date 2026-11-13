@@ -183,6 +183,26 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
     LaunchedEffect(focused == null, selected != null) {
         if (focused == null) runCatching { canvasKeys.requestFocus() }
     }
+    // Terminals waiting for the user: here (in canvas order) and in the other projects, which keep running unseen.
+    val waitingHere = canvas.allWorkspaces.filter { statuses[it.id]?.status == SessionStatus.NeedsInput }.map { it.id }.toSet()
+    val waitingElsewhere = projects.projects.filter { it.id != shownId }.flatMap { p ->
+        services.projects.canvasOf(p.id)?.canvas?.value?.allWorkspaces.orEmpty()
+            .filter { statuses[it.id]?.status == SessionStatus.NeedsInput }
+            .map { WaitingTerminal(p.id, it.id) }
+    }
+    // Cmd/Ctrl+J: the next terminal that waits, here first, then in other projects (switching to that project).
+    val openNextWaiting: () -> Unit = {
+        nextWaiting(focused, shownId, canvas.allWorkspaces.map { it.id }, waitingHere, waitingElsewhere)?.let { next ->
+            if (focused != null && !windows.isPoppedOut(next.terminal)) services.focusSession.unfocus()
+            if (next.project != shownId) {
+                notice = null
+                showBoard = null
+                services.canvasWindows.focus(windowId)
+                services.switchProject(next.project)
+            }
+            open(next.terminal)
+        }
+    }
     val popOut: (TerminalId) -> Unit = {
         if (focused == it) close()
         windows.popOut(it)
@@ -226,10 +246,7 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                         selected = current ?: canvas.allWorkspaces.firstOrNull()?.id
                         true
                     }
-                    primary && e.key == Key.J -> {
-                        canvas.allWorkspaces.firstOrNull { statuses[it.id]?.status == SessionStatus.NeedsInput }?.let { open(it.id) }
-                        true
-                    }
+                    primary && e.key == Key.J -> { openNextWaiting(); true }
                     primary && e.isShiftPressed && e.key == Key.M -> { toggleMaster(); true }
                     primary && e.isShiftPressed && e.key == Key.N -> { services.openCanvasWindow(shownId); true }
                     primary && e.key == Key.Comma -> { showingSettings = true; true }
@@ -302,6 +319,9 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                             hasRepository = shown.repoPath != null,
                             onAddProject = addProject,
                             onShowShortcuts = { showingShortcuts = true },
+                            waitingElsewhere = waitingElsewhere.groupingBy { it.project }.eachCount()
+                                .mapNotNull { (id, n) -> projects.find(id)?.let { it.name to n } },
+                            onOpenNextWaiting = openNextWaiting,
                         )
                     }
                 }
@@ -391,9 +411,13 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
             }
 
             if (showingSettings) {
-                SettingsDialog(appSettings, onChange = { services.updateSettings(it) }, onClose = { showingSettings = false }) {
-                    SyncSection(services, onPush = syncPusher::push, onQuit = onQuit)
-                }
+                SettingsDialog(
+                    appSettings,
+                    onChange = { services.updateSettings(it) },
+                    onClose = { showingSettings = false },
+                    sync = { SyncSection(services, onPush = syncPusher::push, onQuit = onQuit) },
+                    claudeCommand = services.apiServer.url?.let { services.apiSettings.claudeCodeCommand(it) },
+                )
             }
 
             if (showingShortcuts) ShortcutsDialog { showingShortcuts = false }
@@ -516,6 +540,8 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                     onMouse = { services.sendMouse(workspace.id, it) },
                     onPopOut = { popOut(workspace.id) },
                     onClose = close,
+                    waitingOthers = (waitingHere - workspace.id).size + waitingElsewhere.size,
+                    onNextWaiting = openNextWaiting,
                 )
             }
         }

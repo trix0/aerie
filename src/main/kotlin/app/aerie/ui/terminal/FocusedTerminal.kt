@@ -37,6 +37,7 @@ import app.aerie.ui.common.AerieColors
 import app.aerie.ui.settings.LocalTerminalFont
 import app.aerie.ui.common.swallowPointer
 import app.aerie.ui.common.primaryModifierLabel
+import app.aerie.ui.common.isMac
 import java.awt.event.KeyEvent
 
 /**
@@ -59,6 +60,10 @@ fun FocusedTerminal(
     /** Opens the terminal in its own window (and leaves this view). */
     onPopOut: () -> Unit,
     onClose: () -> Unit,
+    /** How many other terminals (here and in other projects) wait for the user. */
+    waitingOthers: Int = 0,
+    /** Opens the next terminal that waits for the user. */
+    onNextWaiting: () -> Unit = {},
 ) {
     val view by rememberView(handle)
     val selection = remember(workspace.id) { TerminalSelection() }
@@ -67,6 +72,7 @@ fun FocusedTerminal(
             isCopy(e, selection.range != null) -> { selection.copy(handle); true }
             pageScroll(e, view) != null -> { onScroll(pageScroll(e, view)!!); true }
             isPrimary(e, KeyEvent.VK_ENTER) -> { onClose(); true }
+            isNextWaitingInTerminal(e) -> { onNextWaiting(); true }
             else -> { if (!isModifierKey(e)) selection.clear(); false }
         }
     }
@@ -86,6 +92,10 @@ fun FocusedTerminal(
             )
             app.aerie.ui.canvas.ProgressLabel(workspace.id, maxWidth = 280.dp, fontSize = 12)
             app.aerie.ui.terminal.TerminalActionBar(workspace.id, compact = false)
+            // Another terminal needs an answer: the canvas banner is hidden behind this view, so say it here.
+            if (waitingOthers > 0) {
+                PillButton("$waitingOthers more waiting for you ·$NEXT_WAITING_IN_TERMINAL", onNextWaiting, AerieColors.needsInput)
+            }
             BasicText("${primaryModifierLabel}Enter to go back", style = TextStyle(color = AerieColors.textMuted, fontSize = 12.sp), maxLines = 1)
             PillButton("Open in new window", onPopOut)
             PillButton("Back to board", onClose)
@@ -104,4 +114,13 @@ fun FocusedTerminal(
         }
     }
 }
+
+/**
+ * In an open terminal, the key that goes to the next terminal waiting for the user: ⌘J on macOS (Cmd keys never reach
+ * the program), Ctrl+Shift+J elsewhere (Ctrl+J is a newline for the program, e.g. in Claude Code).
+ */
+fun isNextWaitingInTerminal(e: KeyEvent): Boolean =
+    e.keyCode == KeyEvent.VK_J && if (isMac) e.isMetaDown else e.isControlDown && e.isShiftDown
+
+val NEXT_WAITING_IN_TERMINAL: String = if (isMac) "⌘J" else "Ctrl+Shift+J"
 
