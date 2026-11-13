@@ -314,4 +314,30 @@ class NoteTest {
         val back = assertNotNull(convert.toText(note, cursor.block))
         assertEquals(NoteCursor(text, "Ideas".length + 1), back)
     }
+
+    @Test fun `selected lines become one task each, blank lines between them dropped`() {
+        val c = Canvas().createNote(note, WorldPoint(0f, 0f), "Plan\n• Refund API\n\n- Docs\nlater").canvas
+        val text = c.n().blocks.single().id
+        val ids = listOf(first, second, NoteItemId("i_3"))
+        val split = c.noteLinesToItems(note, text, "Plan\n• Refund API\n\n- Docs\nlater", 1, 3, ids).canvas.n()
+        assertEquals(listOf("Plan", "Refund API", "Docs", "later"), split.blocks.map { it.text })
+        assertEquals(listOf(first, second), split.items.map { it.id })
+    }
+
+    @Test fun `a task becomes a bulleted line, the cursor after its bullet`() {
+        val canvases = canvases(canvas())
+        val cursor = assertNotNull(ConvertNoteLine(canvases).toText(note, second, bullet = true))
+        val blocks = canvases.active.canvas.value.n().blocks
+        // It merges with the empty text block every note ends with.
+        assertEquals(listOf("Ideas", "Refund API", "• Docs\n"), blocks.map { it.text })
+        assertEquals(NoteCursor(second, Note.BULLET.length), cursor)
+    }
+
+    @Test fun `converting several lines puts the cursor at the end of the last new task`() {
+        val canvases = canvases(canvas())
+        val text = canvases.active.canvas.value.n().blocks.first().id
+        val cursor = assertNotNull(ConvertNoteLine(canvases).toItems(note, text, "Ideas\nShip\nTest", 1, 2))
+        assertEquals("Test".length, cursor.offset)
+        assertEquals(listOf("Ship", "Test", "Refund API", "Docs"), canvases.active.canvas.value.n().items.map { it.text })
+    }
 }

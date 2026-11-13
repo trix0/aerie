@@ -16,7 +16,7 @@ fun shortcutGroups(): List<ShortcutGroup> {
             "Anywhere in Aerie",
             "While no terminal has the keyboard.",
             listOfNotNull(
-                Shortcut("${p}J", "Open the next terminal that needs input"),
+                Shortcut("${p}J", "Open the next terminal that needs input, in this project or another"),
                 Shortcut("${p}Shift+M", "Show or hide the master terminal"),
                 Shortcut("${p}Shift+N", "Open this project in a new window"),
                 Shortcut("$p,", "Settings (theme, fonts, interface size, sync)"),
@@ -42,6 +42,7 @@ fun shortcutGroups(): List<ShortcutGroup> {
             "Maximised, in its own window, or the master panel after a click into it. Every other key goes to the program, Esc included.",
             listOf(
                 Shortcut("${p}Enter", "Back to the board (maximised terminal); it stays selected"),
+                Shortcut(app.aerie.ui.terminal.NEXT_WAITING_IN_TERMINAL, "Go on to the next terminal that needs input"),
                 Shortcut("← ↑ ↓ →  then  Enter", "On the board after that: choose another workspace, open it (Esc: done)"),
                 Shortcut("${p}Shift+M", "Hide the master panel (while it has the keyboard)"),
                 Shortcut(if (isMac) "⌘S" else "Ctrl+Shift+S", "Push to the sync repository (Ctrl+S stays with the program)"),
@@ -61,7 +62,7 @@ fun shortcutGroups(): List<ShortcutGroup> {
             "Notes",
             null,
             listOf(
-                Shortcut("${p}Shift+L", "Turn the line into a checklist item, or back"),
+                Shortcut("${p}Shift+L", "Turn the line (or the selected lines) into checklist items, or an item back"),
                 Shortcut("Enter", "On an item: a new item; on an empty one: end the list"),
                 Shortcut("Backspace", "At the start of an item: back to text; on an empty one: remove it"),
             ),

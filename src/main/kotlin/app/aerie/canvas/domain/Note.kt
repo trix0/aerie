@@ -141,23 +141,38 @@ data class Note(
      * Turns line [line] of text block [blockId] (whose current text is [text]) into checklist item [itemId], splitting
      * the text around it. A leading bullet ("• ", "- ") is dropped.
      */
-    fun lineToItem(blockId: NoteItemId, text: String, line: Int, itemId: NoteItemId, newId: () -> NoteItemId = NoteItemId::new): Note {
+    fun lineToItem(blockId: NoteItemId, text: String, line: Int, itemId: NoteItemId, newId: () -> NoteItemId = NoteItemId::new): Note =
+        linesToItems(blockId, text, line, line, listOf(itemId), newId)
+
+    /**
+     * Turns lines [first] to [last] of text block [blockId] (whose current text is [text]) into checklist items, one per
+     * line, splitting the text around them; the items take their ids from [itemIds] in order. Of several lines, blank
+     * ones are dropped (a single blank line still becomes an empty item, to type into). Leading bullets are dropped.
+     */
+    fun linesToItems(blockId: NoteItemId, text: String, first: Int, last: Int, itemIds: List<NoteItemId>, newId: () -> NoteItemId = NoteItemId::new): Note {
         val index = blocks.indexOfFirst { it.id == blockId && it is NoteText }
         if (index < 0) return this
         val lines = text.take(MAX_TEXT).split('\n')
-        val at = line.coerceIn(0, lines.lastIndex)
+        val from = first.coerceIn(0, lines.lastIndex)
+        val to = last.coerceIn(from, lines.lastIndex)
+        val picked = lines.subList(from, to + 1).let { range -> if (range.size == 1) range else range.filter { it.isNotBlank() }.ifEmpty { listOf("") } }
+        require(itemIds.size >= picked.size) { "${picked.size} ids needed, ${itemIds.size} given" }
         val replacement = buildList {
-            if (at > 0) add(NoteText(blockId, lines.subList(0, at).joinToString("\n")))
-            add(ChecklistItem(itemId, cleanItemText(lines[at].removePrefix("• ").removePrefix("- "))))
-            if (at < lines.lastIndex) add(NoteText(newId(), lines.subList(at + 1, lines.size).joinToString("\n")))
+            if (from > 0) add(NoteText(blockId, lines.subList(0, from).joinToString("\n")))
+            picked.forEachIndexed { i, line -> add(ChecklistItem(itemIds[i], cleanItemText(line.removePrefix("• ").removePrefix("- ")))) }
+            if (to < lines.lastIndex) add(NoteText(newId(), lines.subList(to + 1, lines.size).joinToString("\n")))
         }
         return copy(blocks = blocks.subList(0, index) + replacement + blocks.subList(index + 1, blocks.size)).normalized(newId)
     }
 
-    /** Turns a checklist item back into a line of text, merged with the text around it. Its tick and link are dropped. */
-    fun itemToText(itemId: NoteItemId, newId: () -> NoteItemId = NoteItemId::new): Note {
+    /**
+     * Turns a checklist item back into a line of text, merged with the text around it; with [bullet], a bulleted line
+     * ("• "). Its tick and link are dropped.
+     */
+    fun itemToText(itemId: NoteItemId, bullet: Boolean = false, newId: () -> NoteItemId = NoteItemId::new): Note {
         val item = item(itemId) ?: return this
-        return copy(blocks = blocks.map { if (it == item) NoteText(item.id, item.text) else it }).normalized(newId)
+        val text = if (bullet) BULLET + item.text else item.text
+        return copy(blocks = blocks.map { if (it == item) NoteText(item.id, text) else it }).normalized(newId)
     }
 
     /** Where the cursor goes when [itemId] becomes text: the start of that line in the merged text block. */
@@ -239,6 +254,9 @@ data class Note(
         val MIN_SIZE = WorldSize(160f, 100f)
         const val MAX_TEXT = 10_000
         const val MAX_ITEM_TEXT = 500
+
+        /** What starts a bulleted line of text. */
+        const val BULLET = "• "
         private val ITEM_LINE = Regex("""^\s*[-*] \[([ xX])] ?(.*)$""")
         private val LINE_BREAKS = Regex("\\s*[\\r\\n]+\\s*")
 

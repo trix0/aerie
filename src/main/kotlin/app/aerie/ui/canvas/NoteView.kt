@@ -98,9 +98,10 @@ class NoteActions(
     val onOpenDetails: (ChecklistItem) -> Unit,
     /** Typing in a text block or an item. */
     val onEditBlock: (NoteItemId, String) -> Unit,
-    /** Turns line n of a text block (with its current text) into an item. */
-    val onLineToItem: (NoteItemId, String, Int) -> NoteCursor?,
-    val onItemToText: (NoteItemId) -> NoteCursor?,
+    /** Turns lines first to last of a text block (with its current text) into items, one per line. */
+    val onLineToItem: (NoteItemId, String, Int, Int) -> NoteCursor?,
+    /** Turns an item back into a line of text; true: a bulleted one. */
+    val onItemToText: (NoteItemId, Boolean) -> NoteCursor?,
     /** Enter on an item: a new empty item after it. */
     val onNewItemAfter: (NoteItemId) -> NoteItemId?,
     val onRemoveItem: (NoteItemId) -> NoteCursor?,
@@ -116,12 +117,16 @@ class NoteActions(
     val onContextMenu: () -> Unit,
 )
 
-/** Where the user last was in the note: a block, its text as typed, and the line of the cursor in it. */
-private data class Caret(val block: NoteItemId, val isItem: Boolean, val text: String, val line: Int, val offset: Int)
+/**
+ * Where the user last was in the note: a block, its text as typed, and the line of the cursor in it; [line] to
+ * [lastLine] are the lines the selection covers (just the cursor's line when nothing is selected).
+ */
+private data class Caret(val block: NoteItemId, val isItem: Boolean, val text: String, val line: Int, val offset: Int, val lastLine: Int = line)
 
 /**
  * A sticky note: an optional title, then free text with checklist items (tasks) anywhere in it. Header: drag to move,
- * "☐ Task" turns the current line into an item (or back), "• List" toggles a bullet, ✕ deletes. Items linked to a
+ * "☐ Task" turns the current line (or the selected lines) into items, or an item back; "• List" toggles bullets on the
+ * selected lines, or turns a task into a bulleted line; ✕ deletes. Items linked to a
  * workspace show its live status instead of a tick box; ≡ next to every task (highlighted when it has a description)
  * opens its title and description. Resize from any edge or corner.
  */
@@ -155,14 +160,13 @@ fun NoteView(
 
     fun toggleTask() {
         val c = spot()
-        focusRequest = if (c.isItem) current.onItemToText(c.block) else current.onLineToItem(c.block, c.text, c.line)
+        focusRequest = if (c.isItem) current.onItemToText(c.block, false) else current.onLineToItem(c.block, c.text, c.line, c.lastLine)
     }
 
+    // On text: bullets on the selected lines (or off, when they all have one). On a task: it becomes a bulleted line.
     fun toggleBullet() {
         val c = spot()
-        if (c.isItem) return
-        bulletRequest = c.block
-        focusRequest = NoteCursor(c.block, c.offset)
+        if (c.isItem) focusRequest = current.onItemToText(c.block, true) else bulletRequest = c.block
     }
 
     Box(
@@ -242,8 +246,8 @@ fun NoteView(
                         maxLines = 1,
                     )
                 }
-                ToolbarButton("☐ Task", "Turn the line into a task, or back (${primaryModifierLabel}Shift+L)") { toggleTask() }
-                ToolbarButton("• List", "Start or end a bulleted line") { toggleBullet() }
+                ToolbarButton("☐ Task", "Turn the line, or the selected lines, into tasks, or a task back (${primaryModifierLabel}Shift+L)") { toggleTask() }
+                ToolbarButton("• List", "Bullets on the line or the selected lines, or turn a task into a bulleted line") { toggleBullet() }
                 CloseButton(if (confirmDelete) "Delete note?" else null) {
                     // An empty note goes at once; one with content asks for a second click.
                     if (confirmDelete || note.isEmpty) current.onDelete() else confirmDelete = true
@@ -271,7 +275,7 @@ fun NoteView(
                                 bullet = bulletRequest == block.id,
                                 onBulletDone = { bulletRequest = null },
                                 onEdit = { current.onEditBlock(block.id, it) },
-                                onTypedCheckbox = { text, line -> focusRequest = current.onLineToItem(block.id, text, line) },
+                                onTypedCheckbox = { text, line -> focusRequest = current.onLineToItem(block.id, text, line, line) },
                             )
                             is ChecklistItem -> {
                                 val workspace = block.workspace?.let { workspaces[it] }
@@ -365,7 +369,10 @@ private fun TextBlock(
     val links = rememberNoteLinks()
     var focused by remember { mutableStateOf(false) }
 
-    fun caret() = state.value.let { v -> Caret(block.id, false, v.text, lineOf(v.text, v.selection.start), v.selection.start) }
+    fun caret() = state.value.let { v ->
+        val lines = selectedLines(v.text, v.selection.start, v.selection.end)
+        Caret(block.id, false, v.text, lines.first, v.selection.start, lines.last)
+    }
 
     fun update(new: TextFieldValue) {
         if (state.take(new)) onEdit(new.text)
@@ -374,7 +381,10 @@ private fun TextBlock(
 
     LaunchedEffect(bullet) {
         if (!bullet) return@LaunchedEffect
-        update(toggleBullet(state.value))
+        val v = state.value
+        val edit = toggleBullets(v.text, v.selection.start, v.selection.end)
+        update(TextFieldValue(edit.text, TextRange(edit.start, edit.end)))
+        runCatching { focus.requestFocus() } // the toolbar click may have taken it
         onBulletDone()
     }
 
@@ -547,14 +557,14 @@ private fun ChecklistRow(
                     when {
                         // Enter starts the next task; on an empty task it ends the list.
                         e.key == Key.Enter -> {
-                            if (v.text.isBlank()) onMoveCursor(actions.onItemToText(item.id))
+                            if (v.text.isBlank()) onMoveCursor(actions.onItemToText(item.id, false))
                             else onMoveCursor(actions.onNewItemAfter(item.id)?.let { NoteCursor(it, 0) })
                             true
                         }
                         // Backspace on an empty task removes it; at the start of one it turns it into text.
                         e.key == Key.Backspace && v.text.isEmpty() -> { onMoveCursor(actions.onRemoveItem(item.id)); true }
                         e.key == Key.Backspace && v.selection.collapsed && v.selection.start == 0 -> {
-                            onMoveCursor(actions.onItemToText(item.id))
+                            onMoveCursor(actions.onItemToText(item.id, false))
                             true
                         }
                         else -> false
@@ -606,14 +616,50 @@ private fun continueBullet(v: TextFieldValue): TextFieldValue? {
     return TextFieldValue(v.text.substring(0, at) + "\n" + BULLET + v.text.substring(at), TextRange(at + 1 + BULLET.length))
 }
 
-/** Adds or removes the bullet at the start of the cursor's line. */
-private fun toggleBullet(v: TextFieldValue): TextFieldValue {
-    val start = v.text.lastIndexOf('\n', v.selection.start - 1) + 1
-    return if (v.text.startsWith(BULLET, start)) {
-        TextFieldValue(v.text.removeRange(start, start + BULLET.length), TextRange((v.selection.start - BULLET.length).coerceAtLeast(start)))
-    } else {
-        TextFieldValue(v.text.substring(0, start) + BULLET + v.text.substring(start), TextRange(v.selection.start + BULLET.length))
+/** Text after an edit, with the selection ([start] to [end]; equal: just the cursor). */
+internal data class TextEdit(val text: String, val start: Int, val end: Int)
+
+/** The range in [text] of the lines a selection from [selStart] to [selEnd] covers (one ending at a line's start leaves it out). */
+private fun lineSpan(text: String, selStart: Int, selEnd: Int): Pair<Int, Int> {
+    val lo = minOf(selStart, selEnd).coerceIn(0, text.length)
+    var hi = maxOf(selStart, selEnd).coerceIn(0, text.length)
+    if (hi > lo && text[hi - 1] == '\n') hi -= 1
+    val first = text.lastIndexOf('\n', lo - 1) + 1
+    val end = text.indexOf('\n', hi).let { if (it < 0) text.length else it }
+    return first to end
+}
+
+/** The numbers (from 0) of the lines a selection from [selStart] to [selEnd] covers. */
+internal fun selectedLines(text: String, selStart: Int, selEnd: Int): IntRange {
+    val (first, end) = lineSpan(text, selStart, selEnd)
+    val from = text.substring(0, first).count { it == '\n' }
+    return from..from + text.substring(first, end).count { it == '\n' }
+}
+
+/**
+ * "• List" on the lines a selection covers: when all of them (blank lines aside) have a bullet it goes, otherwise each
+ * gets one. Just a cursor keeps its place in the line; a selection then spans the changed lines.
+ */
+internal fun toggleBullets(text: String, selStart: Int, selEnd: Int): TextEdit {
+    val (first, end) = lineSpan(text, selStart, selEnd)
+    val lines = text.substring(first, end).split('\n')
+    val single = lines.size == 1
+    val targets = lines.filter { single || it.isNotBlank() }
+    val remove = targets.isNotEmpty() && targets.all { it.startsWith(BULLET) }
+    val joined = lines.joinToString("\n") { line ->
+        when {
+            !single && line.isBlank() -> line
+            remove -> line.removePrefix(BULLET)
+            line.startsWith(BULLET) -> line
+            else -> BULLET + line
+        }
     }
+    val result = text.substring(0, first) + joined + text.substring(end)
+    if (single && selStart == selEnd) {
+        val at = (selStart + if (remove) -BULLET.length else BULLET.length).coerceIn(first, first + joined.length)
+        return TextEdit(result, at, at)
+    }
+    return TextEdit(result, first, first + joined.length)
 }
 
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
@@ -674,5 +720,5 @@ private fun Hint(text: String) {
 
 private val noteTextStyle = TextStyle(color = AerieColors.text, fontSize = 13.sp, lineHeight = 18.sp)
 private const val HEADER_HEIGHT = 30
-private const val BULLET = "• "
+private const val BULLET = Note.BULLET
 private val CHECKBOX_PREFIXES = listOf("[] ", "[ ] ")

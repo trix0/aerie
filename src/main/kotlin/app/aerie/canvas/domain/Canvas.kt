@@ -563,14 +563,19 @@ data class Canvas(
     }
 
     /** Turns line [line] of text block [blockId] (currently [text]) into checklist item [itemId]. */
-    fun noteLineToItem(noteId: NoteId, blockId: NoteItemId, text: String, line: Int, itemId: NoteItemId): CanvasChange {
+    fun noteLineToItem(noteId: NoteId, blockId: NoteItemId, text: String, line: Int, itemId: NoteItemId): CanvasChange =
+        noteLinesToItems(noteId, blockId, text, line, line, listOf(itemId))
+
+    /** Turns lines [first] to [last] of text block [blockId] (currently [text]) into checklist items with [itemIds]. */
+    fun noteLinesToItems(noteId: NoteId, blockId: NoteItemId, text: String, first: Int, last: Int, itemIds: List<NoteItemId>): CanvasChange {
         val note = note(noteId) ?: return CanvasChange.none(this)
-        require(note.block(itemId) == null) { "Block $itemId already on note $noteId" }
-        return updateNote(noteId) { it.lineToItem(blockId, text, line, itemId) }
+        itemIds.forEach { require(note.block(it) == null) { "Block $it already on note $noteId" } }
+        return updateNote(noteId) { it.linesToItems(blockId, text, first, last, itemIds) }
     }
 
-    /** Turns a checklist item back into a line of text; a link to a workspace is dropped. */
-    fun noteItemToText(noteId: NoteId, itemId: NoteItemId): CanvasChange = updateNoteDroppingLinks(noteId) { it.itemToText(itemId) }
+    /** Turns a checklist item back into a line of text ([bullet]: a bulleted one); a link to a workspace is dropped. */
+    fun noteItemToText(noteId: NoteId, itemId: NoteItemId, bullet: Boolean = false): CanvasChange =
+        updateNoteDroppingLinks(noteId) { it.itemToText(itemId, bullet) }
 
     fun setNoteItemDone(noteId: NoteId, itemId: NoteItemId, done: Boolean): CanvasChange =
         updateItem(noteId, itemId) { it.copy(done = done) }
