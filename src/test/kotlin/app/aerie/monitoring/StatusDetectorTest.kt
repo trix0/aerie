@@ -76,6 +76,19 @@ class StatusDetectorTest {
         assertEquals("Generic", DetectorProfile.forCommand("vim /tmp/claude/x.txt").name)
     }
 
+    @Test fun `claude typed into a shell workspace still gets its questions noticed`() {
+        // The screen of a Shell workspace where the user ran `claude` and it asked a question (2026-11-13).
+        val tail = listOf(
+            " ☐ Topic", "", "What do you want to write or plan?", "",
+            "❯ 1. Project plan", "     Break down a project into goals and steps",
+            "  2. Personal plan", "  3. Document", "  4. Brainstorm", "  5. Type something.",
+            "──────", "  6. Chat about this", "", "Enter to select · ↑/↓ to navigate · Esc to cancel",
+        )
+        assertEquals(SessionStatus.NeedsInput, generic.evaluate(obs(lastOutputAt = 1_000, tail = tail)))
+        // A shell's own `>` lines are not menus.
+        assertEquals(SessionStatus.Idle, generic.evaluate(obs(lastOutputAt = 1_000, tail = listOf(">> 1. item", ">"))))
+    }
+
     @Test fun `claude question with another option selected needs input`() {
         val tail = listOf("Which one?", "  1. Maestro", "❯ 2. Something else", "  3. Type something.", "", "Enter to select · Tab/Arrow keys to navigate · Esc to cancel", "")
         assertEquals(SessionStatus.NeedsInput, claude.evaluate(obs(tail = tail)))

@@ -31,19 +31,23 @@ data class DetectorProfile(
                 rule("continue?", """\b(continue|proceed)\s*\?\s*$"""),
                 rule("press enter", """\bpress (enter|return|any key)\b"""),
                 rule("password", """(password|passphrase)[^:\n]*:\s*$"""),
-            ),
-        )
-
-        /** Claude Code permission dialogs show a numbered menu with a selection arrow near the bottom, other menus a hint. */
-        val ClaudeCode = Generic.copy(
-            name = "Claude Code",
-            rules = Generic.rules +
-                rule("numbered choice", """^\s*[│|]?\s*[❯>]\s*1\.\s+\S""", lines = 10) +
-                // The selection arrow moved to another option (the user went down the list, or Claude preselected one).
-                rule("numbered choice, other selected", """^\s*[│|]?\s*❯\s*\d+\.\s+\S""", lines = 10) +
+                // Claude Code's menus (permission dialogs, its questions) in any terminal: it is often started by
+                // typing `claude` in a Shell workspace, whose command says nothing about it (missed on 2026-11-13).
+                // A ❯ arrow on a numbered option (Claude preselected one, or the user went down the list).
+                rule("numbered choice, selected", """^\s*[│|]?\s*❯\s*\d+\.\s+\S""", lines = 10),
                 // Its menus end with a key hint: "Enter to confirm · Esc to cancel" (e.g. "Do you trust this folder?") or
                 // "Enter to select · ↑/↓ to navigate · Esc to cancel" (questions, whose options can be far above).
                 rule("menu hint", """\b(enter to (confirm|select)|esc to cancel)\b""", lines = 4),
+            ),
+        )
+
+        /**
+         * Started as Claude Code: also a plain `>` as the arrow on option 1 (older versions; too common in shells to
+         * count everywhere).
+         */
+        val ClaudeCode = Generic.copy(
+            name = "Claude Code",
+            rules = Generic.rules + rule("numbered choice", """^\s*[│|]?\s*[❯>]\s*1\.\s+\S""", lines = 10),
         )
 
         /**
