@@ -30,7 +30,8 @@ Or open the folder in IntelliJ IDEA and run `app.aerie.app.MainKt`.
    Zoom with the buttons on the left (**[ ]** fits everything); the minimap bottom-right jumps around the canvas.
 2. **+ Terminal** → pick *Shell* or *Claude Code*, set a working directory, Create.
 3. The card shows a live preview. Click it to maximise and type; **⌘Enter / Ctrl+Enter** goes back.
-4. Run something that asks a question, e.g. `sleep 5; read -p "Do you want to proceed? (y/n) " a`.
+4. Run something that asks a question, e.g. on macOS `sleep 5; read -p "Do you want to proceed? (y/n) " a`,
+   on Windows (PowerShell) `Start-Sleep 5; Read-Host "Do you want to proceed? (y/n)"`.
    The card turns amber, the area header shows "1 needs input" and you get an OS notification.
 5. Drag a card by its title bar into another area — the process keeps running.
 6. Double-click a title to rename. Drag empty canvas or scroll to pan; ⌘/Ctrl + scroll to zoom.

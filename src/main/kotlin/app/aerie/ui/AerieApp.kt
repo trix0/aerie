@@ -191,8 +191,17 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
             .map { WaitingTerminal(p.id, it.id) }
     }
     // Cmd/Ctrl+J: the next terminal that waits, here first, then in other projects (switching to that project).
+    // Said when Cmd/Ctrl+J finds nothing, so the key visibly did something; it goes away by itself.
+    LaunchedEffect(notice) {
+        if (notice == NOTHING_WAITING) {
+            delay(3000)
+            if (notice == NOTHING_WAITING) notice = null
+        }
+    }
     val openNextWaiting: () -> Unit = {
-        nextWaiting(focused, shownId, canvas.allWorkspaces.map { it.id }, waitingHere, waitingElsewhere)?.let { next ->
+        val next = nextWaiting(focused, shownId, canvas.allWorkspaces.map { it.id }, waitingHere, waitingElsewhere)
+        if (next == null) notice = NOTHING_WAITING
+        next?.let { next ->
             if (focused != null && !windows.isPoppedOut(next.terminal)) services.focusSession.unfocus()
             if (next.project != shownId) {
                 notice = null
@@ -587,6 +596,8 @@ private data class AddingWorkspace(
 )
 
 private val MASTER_MAX_WIDTH = 1400.dp
+
+private val NOTHING_WAITING = "No terminal is waiting for your input right now (${primaryModifierLabel}J opens the next one that is)."
 
 private data class NoteItemRef(val note: NoteId, val item: NoteItemId)
 
