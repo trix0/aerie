@@ -127,16 +127,45 @@ foreach ($img in $images) { $w.Write($img) }
 $w.Flush()
 [System.IO.File]::WriteAllBytes((Join-Path $root "packaging\aerie.ico"), $ico.ToArray())
 
-# --- macOS .icns: big-endian; each entry is a 4-letter type, its length, then PNG data
+# --- macOS .icns: big-endian; each entry is a 4-letter type, its length, then its data.
+# Laid out like Apple's iconutil: 16 and 32 px as classic RGB bitmaps with an 8-bit mask (is32/s8mk, il32/l8mk),
+# everything else as PNG in the types macOS reads PNG from (ic07-ic14; ic11-ic14 are the Retina 2x sizes).
+# PNG in icp4/icp5/icp6 (16-64 px) is not read reliably: Activity Monitor and Finder lists showed a generic picture.
 function BE([int]$v) { $b = [BitConverter]::GetBytes([UInt32]$v); [Array]::Reverse($b); return , $b }
-$icnsTypes = [ordered]@{ "icp4" = 16; "icp5" = 32; "icp6" = 64; "ic07" = 128; "ic08" = 256; "ic09" = 512; "ic10" = 1024 }
 $entries = New-Object System.IO.MemoryStream
-foreach ($t in $icnsTypes.Keys) {
-    $png = PngBytes (Sized $icnsTypes[$t])
-    $entries.Write([Text.Encoding]::ASCII.GetBytes($t), 0, 4)
-    $len = BE ($png.Length + 8); $entries.Write($len, 0, 4)
-    $entries.Write($png, 0, $png.Length)
+function Entry([string]$type, [byte[]]$data) {
+    $entries.Write([Text.Encoding]::ASCII.GetBytes($type), 0, 4)
+    $len = BE ($data.Length + 8); $entries.Write($len, 0, 4)
+    $entries.Write($data, 0, $data.Length)
 }
+# is32/il32: the red, then green, then blue plane, each packed in literal runs (a count byte n-1, then n bytes).
+function RgbAndMask([int]$px) {
+    $bmp = Sized $px
+    $rgb = New-Object System.IO.MemoryStream
+    $mask = New-Object byte[] ($px * $px)
+    foreach ($channel in 0, 1, 2) {
+        $plane = New-Object byte[] ($px * $px)
+        for ($y = 0; $y -lt $px; $y++) {
+            for ($x = 0; $x -lt $px; $x++) {
+                $c = $bmp.GetPixel($x, $y)
+                $plane[$y * $px + $x] = switch ($channel) { 0 { $c.R } 1 { $c.G } 2 { $c.B } }
+                $mask[$y * $px + $x] = $c.A
+            }
+        }
+        for ($i = 0; $i -lt $plane.Length; $i += 128) {
+            $n = [Math]::Min(128, $plane.Length - $i)
+            $rgb.WriteByte([byte]($n - 1))
+            $rgb.Write($plane, $i, $n)
+        }
+    }
+    return @(, $rgb.ToArray()), @(, $mask)
+}
+$small = RgbAndMask 16
+Entry "is32" $small[0][0]; Entry "s8mk" $small[1][0]
+$large = RgbAndMask 32
+Entry "il32" $large[0][0]; Entry "l8mk" $large[1][0]
+$icnsPng = [ordered]@{ "ic11" = 32; "ic12" = 64; "ic07" = 128; "ic13" = 256; "ic08" = 256; "ic14" = 512; "ic09" = 512; "ic10" = 1024 }
+foreach ($t in $icnsPng.Keys) { Entry $t (PngBytes (Sized $icnsPng[$t])) }
 $icns = New-Object System.IO.MemoryStream
 $icns.Write([Text.Encoding]::ASCII.GetBytes("icns"), 0, 4)
 $total = BE ($entries.Length + 8); $icns.Write($total, 0, 4)
