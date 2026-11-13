@@ -548,6 +548,64 @@ class WorkspaceUseCasesTest {
         assertTrue("not found" in assertIs<RunTerminalAction.Result.Failed>(failing(id, "Studio")).reason)
     }
 
+    @Test fun `a script button runs its kept script in the workspace folder, and unused kept files go`() {
+        val kept = mutableMapOf("script_1a2b3c4d_build.ps1" to File(root, "kept/script_1a2b3c4d_build.ps1"), "icon_1a2b3c4d.png" to File(root, "kept/icon.png"))
+        var keptOnly: Set<String>? = null
+        val files = object : app.aerie.projects.application.ActionFiles {
+            override fun importIcon(path: String) = null
+            override fun importScript(path: String) = null
+            override fun file(name: String) = kept[name]
+            override fun keepOnly(used: Set<String>) { keptOnly = used }
+        }
+        val set = SetTerminalActions(store, files)
+        assertIs<SetTerminalActions.Result.Refused>(set(shop, listOf(TerminalAction("Build", kind = TerminalAction.Kind.Script))))
+        assertEquals(
+            SetTerminalActions.Result.Updated,
+            set(shop, listOf(TerminalAction("Build", "icon_1a2b3c4d.png", TerminalAction.Kind.Script, " --release {folder} ", script = "script_1a2b3c4d_build.ps1"))),
+        )
+        assertEquals(setOf("icon_1a2b3c4d.png", "script_1a2b3c4d_build.ps1"), keptOnly)
+
+        val id = created("Fix login")
+        val ran = FakeScript { WorkspaceScript.Outcome(0, "built") }
+        val run = RunTerminalAction(store, SendInput(sessions, Clock.System), ran, ShellSyntax.PowerShell, files = files)
+        assertEquals(RunTerminalAction.Result.Ran("built"), run(id, "build"))
+        val folder = workspace(id).config.workingDirectory
+        val script = kept.getValue("script_1a2b3c4d_build.ps1").absolutePath
+        assertEquals("powershell -NoProfile -ExecutionPolicy Bypass -File '$script' --release '$folder'" to folder, ran.ran.single())
+
+        kept.clear()
+        assertTrue("missing" in assertIs<RunTerminalAction.Result.Failed>(run(id, "Build")).reason)
+    }
+
+    @Test fun `scripts run through the program their kind of file needs`() {
+        val a = TerminalAction("X", kind = TerminalAction.Kind.Script, script = "script_1a2b3c4d_x")
+        assertEquals("sh '/k/a.sh'", a.scriptCommandLine("/k/a.sh", "/w", ShellSyntax.Posix))
+        assertEquals("python3 '/k/a.py' '/w'", a.copy(text = "{folder}").scriptCommandLine("/k/a.py", "/w", ShellSyntax.Posix))
+        assertEquals("'/k/tool'", a.scriptCommandLine("/k/tool", "/w", ShellSyntax.Posix))
+        assertEquals("& 'C:\\k\\tool.exe'", a.scriptCommandLine("C:\\k\\tool.exe", "C:\\w", ShellSyntax.PowerShell))
+        assertEquals("cmd /c 'C:\\k\\go.bat'", a.scriptCommandLine("C:\\k\\go.bat", "C:\\w", ShellSyntax.PowerShell))
+        assertEquals("x", a.copy(script = "script_1a2b3c4d_x").scriptName)
+    }
+
+    @Test fun `kept button files - pictures must be pictures, scripts keep their name, unused ones go`() {
+        val dir = File(root, "actions")
+        val files = app.aerie.projects.infrastructure.FileActionFiles(dir)
+        val notPicture = File(root, "fake.png").apply { writeText("not a picture") }
+        assertNull(files.importIcon(notPicture.path))
+        val picture = File(root, "dot.png")
+        javax.imageio.ImageIO.write(java.awt.image.BufferedImage(2, 2, java.awt.image.BufferedImage.TYPE_INT_ARGB), "png", picture)
+        val icon = assertNotNull(files.importIcon(picture.path))
+        val source = File(root, "my build.ps1").apply { writeText("Write-Output hi") }
+        val script = assertNotNull(files.importScript(source.path))
+        assertTrue(script.endsWith("_my_build.ps1"), script)
+        assertEquals("Write-Output hi", files.file(script)!!.readText())
+        assertNull(files.file("../secret.txt"))
+
+        files.keepOnly(setOf(script))
+        assertNull(files.file(icon))
+        assertNotNull(files.file(script))
+    }
+
     @Test fun `a remove script that refuses keeps the workspace and logs no deletion, even when it exits 0`() {
         SetExternalWorkspaces(store)(shop, sessionScript)
         val logged = mutableListOf<String>()

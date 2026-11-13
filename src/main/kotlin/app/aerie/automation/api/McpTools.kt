@@ -248,13 +248,21 @@ class McpTools(private val automation: AerieAutomation, private val sync: SyncAu
         Tool(
             "set_terminal_actions",
             "Replace the buttons on every terminal of a project (shown on the card, the opened terminal and its window). Each " +
-                "action: name (e.g. \"Open in Android Studio\"), text, optional icon (a symbol or emoji, e.g. \"🤖\"), kind " +
-                "\"type\" (default: writes text into the terminal, then Enter unless enter=false) or \"run\" (runs text as a command " +
-                "in the workspace's folder with the user's shell, in the background). {folder} in text is the workspace's folder. " +
-                "Example: [{\"name\": \"Open in Android Studio\", \"icon\": \"🤖\", \"kind\": \"run\", \"text\": \"studio64 {folder}\"}]. " +
-                "An empty list removes all.",
+                "action: name (e.g. \"Open in Android Studio\"), kind \"type\" (default: writes text into the terminal, then " +
+                "Enter unless enter=false), \"run\" (runs text as a command in the workspace's folder with the user's shell, in " +
+                "the background) or \"script\" (runs a script file in the workspace's folder, in the background, text being its " +
+                "arguments; give script_file, the path of the script: Aerie keeps a copy, synced with the projects). Optional " +
+                "icon_file: the path of a PNG/JPEG/GIF/BMP picture for the button (copied in too). To keep an existing button's " +
+                "picture or script, pass its icon / script as listed by get_canvas. {folder} in text is the workspace's folder. " +
+                "Example: [{\"name\": \"Open in Android Studio\", \"kind\": \"run\", \"text\": \"studio64 {folder}\", " +
+                "\"icon_file\": \"C:/icons/studio.png\"}, {\"name\": \"Build\", \"kind\": \"script\", \"script_file\": " +
+                "\"C:/tools/build.ps1\", \"text\": \"--release\"}]. An empty list removes all.",
             listOf(
-                Param("actions", "array", "Actions in the order shown: objects with name, text, icon, kind, enter", required = true, itemType = "object"),
+                Param(
+                    "actions", "array",
+                    "Actions in the order shown: objects with name, kind, text, enter, icon_file or icon, script_file or script",
+                    required = true, itemType = "object",
+                ),
                 project,
             ),
         ) { a -> automation.setTerminalActions(a.objects("actions"), a.project) },

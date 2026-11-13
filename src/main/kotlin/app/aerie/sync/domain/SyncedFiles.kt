@@ -2,7 +2,7 @@ package app.aerie.sync.domain
 
 /** A part of Aerie's state the user can choose to sync or not (ticked in Settings › Sync). */
 enum class SyncPart(val label: String, val detail: String) {
-    Projects("Projects and canvases", "Projects, boards, workspaces, notes and tasks"),
+    Projects("Projects and canvases", "Projects, boards, workspaces, notes and tasks, terminal buttons with their pictures and scripts"),
     Scrollback("Terminal scrollback", "What each terminal printed, shown again after a restore"),
     Settings("Settings", "Theme, terminal colours and font, interface size"),
     Presets("Agent presets", "Claude Code, Codex, Shell and your own presets"),
@@ -18,6 +18,8 @@ object SyncedFiles {
     private val rules = listOf(
         Regex("projects/index\\.json") to SyncPart.Projects,
         Regex("projects/[^/]+/canvas\\.json") to SyncPart.Projects,
+        // Terminal buttons' pictures and scripts (kept copies of the files the user chose).
+        Regex("actions/[^/]+") to SyncPart.Projects,
         Regex("transcripts/[^/]+\\.txt") to SyncPart.Scrollback,
         Regex("settings\\.json") to SyncPart.Settings,
         Regex("presets\\.json") to SyncPart.Presets,

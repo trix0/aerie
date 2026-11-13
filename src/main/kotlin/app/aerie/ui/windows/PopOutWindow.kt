@@ -110,7 +110,7 @@ fun PopOutWindow(services: AerieServices, windows: AerieWindows, popped: Termina
             app.aerie.ui.canvas.LocalWorkspaceProgress provides progress,
             app.aerie.ui.terminal.LocalLinkRules provides projects.find(popped.project)?.linkRules.orEmpty(),
             app.aerie.ui.terminal.LocalTerminalActions provides app.aerie.ui.terminal.TerminalActions(
-                projects.find(popped.project)?.terminalActions.orEmpty(), actionsRunning,
+                projects.find(popped.project)?.terminalActions.orEmpty(), actionsRunning, services.actionFiles::file,
             ) { tid, action -> Thread { services.runTerminalAction(tid, action.name) }.apply { isDaemon = true }.start() },
         ) { WithTitleBar(window, "${shown.first} — Aerie") { WithAppearance(services) {
             val view by rememberView(handle)

@@ -22,6 +22,8 @@ class RunTerminalAction(
     private val syntax: ShellSyntax,
     /** Where a workspace really is: `~` and blanks expanded (as its terminal starts there). */
     private val resolveFolder: (String) -> String = { it },
+    /** The kept scripts of [TerminalAction.Kind.Script] buttons. */
+    private val files: app.aerie.projects.application.ActionFiles? = null,
 ) {
     sealed interface Result {
         data object Typed : Result
@@ -54,18 +56,24 @@ class RunTerminalAction(
                 }
                 Result.Typed
             }
-            TerminalAction.Kind.Run -> {
-                val key = Running(id, action.name)
-                if (key in runningNow.value) return Result.Failed("“${action.name}” is still running.")
-                runningNow.update { it + key }
-                try {
-                    val line = action.commandLine(folder, syntax)
-                    val outcome = script.run(line, folder)
-                    if (outcome.ok) Result.Ran(outcome.output) else Result.Failed(outcome.failure(line))
-                } finally {
-                    runningNow.update { it - key }
-                }
+            TerminalAction.Kind.Run -> runInBackground(id, action, action.commandLine(folder, syntax), folder)
+            TerminalAction.Kind.Script -> {
+                val file = files?.file(action.script)
+                    ?: return Result.Failed("The script of “${action.name}” is missing: choose it again in Project settings.")
+                runInBackground(id, action, action.scriptCommandLine(file.absolutePath, folder, syntax), folder)
             }
+        }
+    }
+
+    private fun runInBackground(id: TerminalId, action: TerminalAction, line: String, folder: String): Result {
+        val key = Running(id, action.name)
+        if (key in runningNow.value) return Result.Failed("“${action.name}” is still running.")
+        runningNow.update { it + key }
+        return try {
+            val outcome = script.run(line, folder)
+            if (outcome.ok) Result.Ran(outcome.output) else Result.Failed(outcome.failure(line))
+        } finally {
+            runningNow.update { it - key }
         }
     }
 

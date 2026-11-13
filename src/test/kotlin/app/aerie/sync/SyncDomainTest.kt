@@ -43,6 +43,9 @@ class SyncDomainTest {
         assertEquals(SyncPart.Settings, SyncedFiles.partOf("settings.json"))
         assertEquals(SyncPart.Presets, SyncedFiles.partOf("presets.json"))
         assertEquals(SyncPart.Backgrounds, SyncedFiles.partOf("backgrounds/sea.jpg"))
+        // Terminal buttons' kept pictures and scripts go with the projects.
+        assertEquals(SyncPart.Projects, SyncedFiles.partOf("actions/script_1a2b3c4d_build.ps1"))
+        assertEquals(SyncPart.Projects, SyncedFiles.partOf("actions/icon_1a2b3c4d.png"))
         listOf("api-token", "api.json", "windows.json", "projects/p_1/mcp.json", "projects/p_1/master-mcp.json", "launch/t.sh",
             "projects/p_1/canvas.json.tmp", "sync/settings.json", "instance.lock", "deletions.log").forEach { assertNull(SyncedFiles.partOf(it), it) }
     }

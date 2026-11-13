@@ -68,7 +68,7 @@ class JsonProjectRepository(private val dir: File = AppData.dir) : ProjectReposi
                 },
                 "linkRules" to p.linkRules.map { mapOf("detect" to it.detect, "url" to it.url) },
                 "terminalActions" to p.terminalActions.map {
-                    mapOf("name" to it.name, "icon" to it.icon, "kind" to it.kind.name, "text" to it.text, "enter" to it.enter)
+                    mapOf("name" to it.name, "icon" to it.icon, "kind" to it.kind.name, "text" to it.text, "enter" to it.enter, "script" to it.script)
                 },
             )
         },
@@ -102,7 +102,7 @@ class JsonProjectRepository(private val dir: File = AppData.dir) : ProjectReposi
                         TerminalAction(
                             it["name"] as? String ?: "", it["icon"] as? String ?: "",
                             TerminalAction.Kind.entries.firstOrNull { k -> k.name == it["kind"] } ?: TerminalAction.Kind.Type,
-                            it["text"] as? String ?: "", it["enter"] as? Boolean ?: true,
+                            it["text"] as? String ?: "", it["enter"] as? Boolean ?: true, it["script"] as? String ?: "",
                         )
                     }
                 },

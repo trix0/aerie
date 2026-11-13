@@ -157,6 +157,7 @@ class AerieAutomation(
     private val setTerminalActions: app.aerie.projects.application.SetTerminalActions,
     private val runTerminalAction: app.aerie.workspaces.application.RunTerminalAction,
     private val reportProgress: app.aerie.monitoring.application.ReportProgress,
+    private val importActionFile: app.aerie.projects.application.ImportActionFile? = null,
 ) {
     // ----------------------------------------------------------------- projects
 
@@ -405,16 +406,25 @@ class AerieAutomation(
         return projectView(projects.projects.value.find(project.id)!!, store(project))
     }
 
-    /** Replaces the buttons on a project's terminals; each map has name, text and optionally icon, kind (type|run), enter. */
+    /**
+     * Replaces the buttons on a project's terminals; each map has name, text and optionally kind (type|run|script),
+     * enter, icon_file / script_file (paths of files to copy in), or icon / script (names of files already kept).
+     */
     fun setTerminalActions(actions: List<Map<*, *>>, projectRef: String?): Map<String, Any?> {
         val project = resolveProject(projectRef)
         val parsed = actions.map { a ->
-            val kind = (a["kind"] as? String)?.trim()?.lowercase() ?: "type"
+            val kind = (a["kind"] as? String)?.trim()?.lowercase() ?: if (a["script_file"] != null) "script" else "type"
+            val icon = (a["icon_file"] as? String)?.takeIf { it.isNotBlank() }?.let { path ->
+                importActionFile?.icon(path) ?: throw AutomationException("icon_file '$path' is not a picture Aerie can show (PNG, JPEG, GIF or BMP, at most 2 MB).")
+            } ?: a["icon"] as? String ?: ""
+            val script = (a["script_file"] as? String)?.takeIf { it.isNotBlank() }?.let { path ->
+                importActionFile?.script(path) ?: throw AutomationException("script_file '$path' is not a file Aerie can keep (at most 2 MB).")
+            } ?: a["script"] as? String ?: ""
             app.aerie.projects.domain.TerminalAction(
-                name = a["name"] as? String ?: "", icon = a["icon"] as? String ?: "",
+                name = a["name"] as? String ?: "", icon = icon,
                 kind = app.aerie.projects.domain.TerminalAction.Kind.entries.firstOrNull { it.name.lowercase() == kind }
-                    ?: throw AutomationException("kind is type or run, not '$kind'."),
-                text = a["text"] as? String ?: "", enter = a["enter"] as? Boolean ?: true,
+                    ?: throw AutomationException("kind is type, run or script, not '$kind'."),
+                text = a["text"] as? String ?: "", enter = a["enter"] as? Boolean ?: true, script = script,
             )
         }
         when (val result = setTerminalActions.invoke(project.id, parsed)) {
@@ -472,7 +482,10 @@ class AerieAutomation(
         mapOf("done" to p.done, "total" to p.total, "step" to p.step.ifEmpty { null })
 
     private fun actionView(a: app.aerie.projects.domain.TerminalAction) =
-        mapOf("name" to a.name, "icon" to a.icon, "kind" to a.kind.name.lowercase(), "text" to a.text, "enter" to a.enter)
+        mapOf(
+            "name" to a.name, "icon" to a.icon.ifEmpty { null }, "kind" to a.kind.name.lowercase(), "text" to a.text, "enter" to a.enter,
+            "script" to a.script.takeIf { a.kind == app.aerie.projects.domain.TerminalAction.Kind.Script && it.isNotEmpty() },
+        )
 
     /** The workspaces made outside Aerie in a project's workspaces folder, and which can be imported. */
     fun listExternalWorkspaces(projectRef: String?): Map<String, Any?> {

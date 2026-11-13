@@ -1,14 +1,39 @@
 package app.aerie.ui.sidebar
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import app.aerie.ui.common.ScrollBar
+import app.aerie.ui.common.pickFile
+import app.aerie.ui.common.pickPicture
+import app.aerie.ui.terminal.ActionIcon
+import java.io.File
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,6 +81,11 @@ fun ProjectSettingsDialog(
     /** Opens the project's MCP servers (closing this dialog without saving). */
     onOpenMcpServers: () -> Unit,
     onCancel: () -> Unit,
+    /** Terminal buttons: keeps a copy of a chosen picture or script and returns its name (null: cannot be used). */
+    importIcon: (String) -> String? = { null },
+    importScript: (String) -> String? = { null },
+    /** A kept picture of a terminal button, by name. */
+    iconFile: (String) -> File? = { null },
 ) {
     var name by remember { mutableStateOf(project.name) }
     var base by remember { mutableStateOf(project.baseBranch) }
@@ -78,7 +108,7 @@ fun ProjectSettingsDialog(
         error = onSave(name, base, preset, masterPreset, copies.split(',').map { it.trim() }.filter { it.isNotEmpty() }, external, linkRules, actions)
     }
 
-    DialogFrame("Project settings", onCancel, submit, width = 500.dp, scrollable = true) {
+    DialogFrame("Project settings", onCancel, submit, width = 680.dp, scrollable = true) {
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
         if (project.repoPath == null) {
             Text("No repository: workspaces here are plain terminals without their own branch.", color = AerieColors.textMuted, fontSize = 12.sp)
@@ -138,7 +168,7 @@ fun ProjectSettingsDialog(
             )
         }
         LinkRulesEditor(linkRules) { linkRules = it; error = null }
-        TerminalActionsEditor(actions) { actions = it; error = null }
+        TerminalActionsEditor(actions, importIcon, importScript, iconFile) { actions = it; error = null }
         error?.let { Text(it, color = AerieColors.error, fontSize = 12.sp) }
         Picker("New workspaces run", presets.presets, preset, "Pick a preset", { it.name }) { preset = it }
         Picker("The master terminal runs", presets.presets, masterPreset, "Pick a preset", { it.name }) { masterPreset = it }
@@ -205,49 +235,75 @@ private fun LinkRulesEditor(rules: List<LinkRule>, onChange: (List<LinkRule>) ->
     TextButton(onClick = { onChange(rules + LinkRule("", "")) }) { Text("+ Add a link") }
 }
 
-/** Buttons on every terminal of the project: each types a text into the terminal or runs a command in its folder. */
+/**
+ * Buttons on every terminal of the project, as a table that scrolls: each row a picture (chosen from a file), a name,
+ * what it does (type a text into the terminal, run a command, or run a chosen script) and its text, command or script.
+ * Chosen pictures and scripts are copied into Aerie's files at once ([importIcon], [importScript]).
+ */
 @Composable
-private fun TerminalActionsEditor(actions: List<TerminalAction>, onChange: (List<TerminalAction>) -> Unit) {
+private fun TerminalActionsEditor(
+    actions: List<TerminalAction>,
+    importIcon: (String) -> String?,
+    importScript: (String) -> String?,
+    iconFile: (String) -> File?,
+    onChange: (List<TerminalAction>) -> Unit,
+) {
     fun set(i: Int, action: TerminalAction) = onChange(actions.toMutableList().also { it[i] = action })
+    var fileProblem by remember { mutableStateOf<String?>(null) }
     Text("Terminal buttons", color = AerieColors.text, fontSize = 13.sp)
     Text(
-        "Buttons on every terminal of this project. “Type” writes the text into the terminal (e.g. a prompt for the agent); " +
-            "“Run” runs it as a command in the workspace's folder, in the background, e.g. studio64 {folder} to open it " +
-            "in Android Studio. {folder} is the workspace's folder.",
+        "Buttons on every terminal of this project. Type writes the text into the terminal (e.g. a prompt for the agent); " +
+            "Run runs a command in the workspace's folder, in the background (e.g. studio64 {folder}); Script runs a script " +
+            "you choose there, with optional arguments. {folder} is the workspace's folder. Pictures and scripts are copied " +
+            "into Aerie, so they are synced with your projects.",
         color = AerieColors.textMuted, fontSize = 12.sp,
     )
-    actions.forEachIndexed { i, action ->
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                action.icon, { set(i, action.copy(icon = it.take(TerminalAction.MAX_ICON))) }, Modifier.width(72.dp), singleLine = true,
-                label = { Text("Icon") }, placeholder = { Text("🤖") },
-            )
-            OutlinedTextField(
-                action.name, { set(i, action.copy(name = it)) }, Modifier.weight(1f), singleLine = true,
-                label = { Text("Name") }, placeholder = { Text("Open in Android Studio") },
-            )
-            TextButton(onClick = { onChange(actions.toMutableList().also { it.removeAt(i) }) }) { Text("✕") }
+    val scroll = rememberScrollState()
+    val shape = RoundedCornerShape(8.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).border(1.dp, AerieColors.boardBorder, shape)) {
+        Row(
+            Modifier.fillMaxWidth().background(AerieColors.boardHeader).padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            HeaderCell("Picture", Modifier.width(ICON_CELL))
+            HeaderCell("Name", Modifier.weight(0.34f))
+            HeaderCell("Does", Modifier.width(KIND_CELL))
+            HeaderCell("Text, command or script", Modifier.weight(0.66f))
+            Spacer(Modifier.width(REMOVE_CELL))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            TerminalAction.Kind.entries.forEach { kind ->
-                FilterChip(
-                    selected = action.kind == kind, onClick = { set(i, action.copy(kind = kind)) },
-                    label = { Text(if (kind == TerminalAction.Kind.Type) "Type into terminal" else "Run command") },
-                )
+        Box(Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
+                if (actions.isEmpty()) {
+                    Text("No buttons yet.", color = AerieColors.textMuted, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                }
+                actions.forEachIndexed { i, action ->
+                    ActionRow(
+                        action,
+                        iconFile,
+                        onChange = { set(i, it) },
+                        onRemove = { onChange(actions.toMutableList().also { it.removeAt(i) }) },
+                        onChooseIcon = {
+                            pickPicture("Picture for “${action.name.ifBlank { "the button" }}”")?.let { path ->
+                                val kept = importIcon(path)
+                                fileProblem = if (kept == null) "That file is not a picture Aerie can show (PNG, JPEG, GIF or BMP, at most 2 MB)." else null
+                                kept?.let { set(i, action.copy(icon = it)) }
+                            }
+                        },
+                        onChooseScript = {
+                            pickFile("Script for “${action.name.ifBlank { "the button" }}”")?.let { path ->
+                                val kept = importScript(path)
+                                fileProblem = if (kept == null) "That script cannot be used (at most 2 MB)." else null
+                                kept?.let { set(i, action.copy(script = it, kind = TerminalAction.Kind.Script)) }
+                            }
+                        },
+                    )
+                    if (i < actions.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(AerieColors.boardBorder))
+                }
             }
-            if (action.kind == TerminalAction.Kind.Type) {
-                Checkbox(action.enter, { set(i, action.copy(enter = it)) })
-                Text("then Enter", fontSize = 12.sp)
-            }
+            ScrollBar(scroll, Modifier.matchParentSize())
         }
-        OutlinedTextField(
-            action.text, { set(i, action.copy(text = it)) }, Modifier.fillMaxWidth(), singleLine = action.kind == TerminalAction.Kind.Run,
-            label = { Text(if (action.kind == TerminalAction.Kind.Type) "Text to type" else "Command") },
-            placeholder = { Text(if (action.kind == TerminalAction.Kind.Type) "Run the tests and fix what fails" else "studio64 {folder}") },
-        )
-        val problem = action.problem.takeUnless { action.name.isBlank() && action.text.isBlank() }
-        if (problem != null) Text(problem, color = AerieColors.error, fontSize = 12.sp)
     }
+    fileProblem?.let { Text(it, color = AerieColors.error, fontSize = 12.sp) }
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         TextButton(onClick = { onChange(actions + TerminalAction("")) }) { Text("+ Add a button") }
         if (actions.none { it.name.equals(ANDROID_STUDIO.name, ignoreCase = true) }) {
@@ -256,8 +312,110 @@ private fun TerminalActionsEditor(actions: List<TerminalAction>, onChange: (List
     }
 }
 
+@Composable
+private fun HeaderCell(text: String, modifier: Modifier) {
+    Text(text, modifier, color = AerieColors.textMuted, fontSize = 11.sp, maxLines = 1)
+}
+
+/** One button in the table. */
+@Composable
+private fun ActionRow(
+    action: TerminalAction,
+    iconFile: (String) -> File?,
+    onChange: (TerminalAction) -> Unit,
+    onRemove: () -> Unit,
+    onChooseIcon: () -> Unit,
+    onChooseScript: () -> Unit,
+) {
+    val small = TextStyle(fontSize = 13.sp)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Picture: a click chooses a file; with one already, a menu to change or remove it.
+            var iconMenu by remember { mutableStateOf(false) }
+            Box(Modifier.width(ICON_CELL)) {
+                val cell = RoundedCornerShape(6.dp)
+                Box(
+                    Modifier.size(ICON_CELL).clip(cell).border(1.dp, AerieColors.boardBorder, cell)
+                        .pointerHoverIcon(PointerIcon.Hand)
+                        .clickable { if (action.icon.isBlank()) onChooseIcon() else iconMenu = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (action.icon.isBlank() && action.name.isBlank()) {
+                        Text("+", color = AerieColors.textMuted, fontSize = 16.sp)
+                    } else {
+                        ActionIcon(action, iconFile, 22.dp)
+                    }
+                }
+                DropdownMenu(iconMenu, { iconMenu = false }) {
+                    DropdownMenuItem({ Text("Choose another picture…") }, { iconMenu = false; onChooseIcon() })
+                    DropdownMenuItem({ Text("Remove picture") }, { iconMenu = false; onChange(action.copy(icon = "")) })
+                }
+            }
+            OutlinedTextField(
+                action.name, { onChange(action.copy(name = it)) }, Modifier.weight(0.34f), singleLine = true, textStyle = small,
+                placeholder = { Text("Open in Studio", fontSize = 13.sp) },
+            )
+            var kindMenu by remember { mutableStateOf(false) }
+            Box(Modifier.width(KIND_CELL)) {
+                OutlinedButton(onClick = { kindMenu = true }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Text("${kindLabel(action.kind)} ▾", fontSize = 12.sp, maxLines = 1)
+                }
+                DropdownMenu(kindMenu, { kindMenu = false }) {
+                    TerminalAction.Kind.entries.forEach { kind ->
+                        DropdownMenuItem({ Text(kindHint(kind)) }, { kindMenu = false; onChange(action.copy(kind = kind)) })
+                    }
+                }
+            }
+            Row(Modifier.weight(0.66f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                when (action.kind) {
+                    TerminalAction.Kind.Type -> {
+                        OutlinedTextField(
+                            action.text, { onChange(action.copy(text = it)) }, Modifier.weight(1f), singleLine = true, textStyle = small,
+                            placeholder = { Text("Run the tests and fix what fails", fontSize = 13.sp) },
+                        )
+                        Checkbox(action.enter, { onChange(action.copy(enter = it)) })
+                        Text("Enter", fontSize = 12.sp, color = AerieColors.textMuted)
+                    }
+                    TerminalAction.Kind.Run -> OutlinedTextField(
+                        action.text, { onChange(action.copy(text = it)) }, Modifier.weight(1f), singleLine = true, textStyle = small,
+                        placeholder = { Text("studio64 {folder}", fontSize = 13.sp) },
+                    )
+                    TerminalAction.Kind.Script -> {
+                        OutlinedButton(onClick = onChooseScript, Modifier.weight(0.5f), contentPadding = PaddingValues(horizontal = 8.dp)) {
+                            Text(action.scriptName.ifEmpty { "Choose script…" }, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedTextField(
+                            action.text, { onChange(action.copy(text = it)) }, Modifier.weight(0.5f), singleLine = true, textStyle = small,
+                            placeholder = { Text("Arguments", fontSize = 13.sp) },
+                        )
+                    }
+                }
+            }
+            TextButton(onClick = onRemove, Modifier.width(REMOVE_CELL), contentPadding = PaddingValues(0.dp)) { Text("✕") }
+        }
+        val problem = action.problem.takeUnless { action.name.isBlank() && action.text.isBlank() && action.script.isBlank() }
+        if (problem != null) Text(problem, color = AerieColors.error, fontSize = 12.sp)
+    }
+}
+
+private fun kindLabel(kind: TerminalAction.Kind) = when (kind) {
+    TerminalAction.Kind.Type -> "Type"
+    TerminalAction.Kind.Run -> "Run"
+    TerminalAction.Kind.Script -> "Script"
+}
+
+private fun kindHint(kind: TerminalAction.Kind) = when (kind) {
+    TerminalAction.Kind.Type -> "Type into the terminal"
+    TerminalAction.Kind.Run -> "Run a command"
+    TerminalAction.Kind.Script -> "Run a script file"
+}
+
+private val ICON_CELL = 36.dp
+private val KIND_CELL = 92.dp
+private val REMOVE_CELL = 32.dp
+
 /** A ready-made action: opens the workspace's folder in Android Studio (its launcher on the PATH, or the app on macOS). */
 private val ANDROID_STUDIO = TerminalAction(
-    "Open in Android Studio", "🤖", TerminalAction.Kind.Run,
+    "Open in Android Studio", "", TerminalAction.Kind.Run,
     if (app.aerie.ui.common.isMac) "open -a \"Android Studio\" {folder}" else "studio64 {folder}",
 )

@@ -241,7 +241,7 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
 
     val workspaceProgress by services.reportProgress.progress.collectAsState()
     val actionsRunning by services.runTerminalAction.running.collectAsState()
-    val terminalActions = app.aerie.ui.terminal.TerminalActions(shown.terminalActions, actionsRunning) { id, action ->
+    val terminalActions = app.aerie.ui.terminal.TerminalActions(shown.terminalActions, actionsRunning, services.actionFiles::file) { id, action ->
         scope.launch {
             val result = withContext(Dispatchers.IO) { services.runTerminalAction(id, action.name) }
             if (result is app.aerie.workspaces.application.RunTerminalAction.Result.Failed) notice = result.reason
@@ -501,6 +501,9 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                     },
                     onOpenMcpServers = { settingsFor = null; mcpServersFor = project.id },
                     onCancel = { settingsFor = null },
+                    importIcon = services.importActionFile::icon,
+                    importScript = services.importActionFile::script,
+                    iconFile = services.actionFiles::file,
                 )
             }
 

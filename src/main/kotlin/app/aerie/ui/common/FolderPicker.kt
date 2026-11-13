@@ -50,3 +50,16 @@ fun pickPicture(title: String): String? {
     }
     return if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) chooser.selectedFile?.absolutePath else null
 }
+
+/** Shows the system's file picker for any file (e.g. a script); returns its path, or null if cancelled. */
+fun pickFile(title: String): String? {
+    if (isMac) {
+        val dialog = FileDialog(null as Frame?, title, FileDialog.LOAD)
+        dialog.isVisible = true
+        val name = dialog.file ?: return null
+        return File(dialog.directory, name).absolutePath
+    }
+    runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
+    val chooser = JFileChooser().apply { dialogTitle = title }
+    return if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) chooser.selectedFile?.absolutePath else null
+}

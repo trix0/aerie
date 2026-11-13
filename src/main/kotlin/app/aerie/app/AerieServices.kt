@@ -151,7 +151,9 @@ class AerieServices {
     val updateProjectSettings = UpdateProjectSettings(projects)
     val removeProject = RemoveProject(projects)
     val setLinkRules = app.aerie.projects.application.SetLinkRules(projects)
-    val setTerminalActions = app.aerie.projects.application.SetTerminalActions(projects)
+    val actionFiles = app.aerie.projects.infrastructure.FileActionFiles()
+    val setTerminalActions = app.aerie.projects.application.SetTerminalActions(projects, actionFiles)
+    val importActionFile = app.aerie.projects.application.ImportActionFile(actionFiles)
 
     // Project MCP servers, written to one config file per project for the agents started there
     private val mcpConfigFiles = JsonMcpConfigFiles()
@@ -229,7 +231,7 @@ class AerieServices {
     val listLeftovers = ListLeftovers(projects, git)
     val removeLeftover = RemoveLeftover(listLeftovers, git, deletions)
     val setExternalWorkspaces = SetExternalWorkspaces(projects)
-    val runTerminalAction = app.aerie.workspaces.application.RunTerminalAction(projects, sendInput, workspaceScript, shellSyntax, ShellResolver::resolveDirectory)
+    val runTerminalAction = app.aerie.workspaces.application.RunTerminalAction(projects, sendInput, workspaceScript, shellSyntax, ShellResolver::resolveDirectory, actionFiles)
     val findExternalWorkspaces = FindExternalWorkspaces(projects, git)
     val importExternalWorkspaces = ImportExternalWorkspaces(findExternalWorkspaces, createWorkspace)
     private val checkWorkspaces = CheckWorkspacesOnLaunch(projects, worktreeSetup)
@@ -275,6 +277,7 @@ class AerieServices {
         setExternalWorkspaces, findExternalWorkspaces, importExternalWorkspaces, startMaster,
         terminalWindows, openTerminalWindow, closeTerminalWindow, canvasWindows, openCanvasWindow, settings, updateSettings, clock,
         setLinkRules, setTerminalActions, runTerminalAction, reportProgress,
+        importActionFile = importActionFile,
     )
     // Sync (an encrypted snapshot of the chosen parts, pushed to the user's own git repository)
     private val stateFiles = AppDataStateFiles()
