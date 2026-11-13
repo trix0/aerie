@@ -38,6 +38,10 @@ data class DetectorProfile(
                 // Its menus end with a key hint: "Enter to confirm · Esc to cancel" (e.g. "Do you trust this folder?") or
                 // "Enter to select · ↑/↓ to navigate · Esc to cancel" (questions, whose options can be far above).
                 rule("menu hint", """\b(enter to (confirm|select)|esc to cancel)\b""", lines = 4),
+                // Claude finished its turn ("✻ Brewed for 8s", "✻ Cooked for 1m 12s · done 10:38 PM" above its input
+                // box): it waits for the user, whether it asked a question in plain text or is done. While it works the
+                // spinner line says "(12s · esc to interrupt)" instead, and keeps the terminal busy (Working).
+                rule("claude turn done", """^\s*[✻✢✳✶✽*]\s+\S+ for (\d+h\s*)?(\d+m\s*)?\d+s\b""", lines = 12),
             ),
         )
 
