@@ -548,7 +548,7 @@ class WorkspaceUseCasesTest {
         assertTrue("not found" in assertIs<RunTerminalAction.Result.Failed>(failing(id, "Studio")).reason)
     }
 
-    @Test fun `a script button runs its kept script in the workspace folder, and unused kept files go`() {
+    @Test fun `a script button types the command for its kept script into the terminal, and unused kept files go`() {
         val kept = mutableMapOf("script_1a2b3c4d_build.ps1" to File(root, "kept/script_1a2b3c4d_build.ps1"), "icon_1a2b3c4d.png" to File(root, "kept/icon.png"))
         var keptOnly: Set<String>? = null
         val files = object : app.aerie.projects.application.ActionFiles {
@@ -565,13 +565,28 @@ class WorkspaceUseCasesTest {
         )
         assertEquals(setOf("icon_1a2b3c4d.png", "script_1a2b3c4d_build.ps1"), keptOnly)
 
-        val id = created("Fix login")
-        val ran = FakeScript { WorkspaceScript.Outcome(0, "built") }
+        val ran = FakeScript { WorkspaceScript.Outcome(0, "") }
         val run = RunTerminalAction(store, SendInput(sessions, Clock.System), ran, ShellSyntax.PowerShell, files = files)
-        assertEquals(RunTerminalAction.Result.Ran("built"), run(id, "build"))
-        val folder = workspace(id).config.workingDirectory
         val script = kept.getValue("script_1a2b3c4d_build.ps1").absolutePath
-        assertEquals("powershell -NoProfile -ExecutionPolicy Bypass -File '$script' --release '$folder'" to folder, ran.ran.single())
+
+        // A shell workspace: the line goes into its shell, so the output shows in the terminal.
+        val shell = created("Shell") { it.copy(preset = PresetLibrary.SHELL) }
+        StartSession(sessions)(shell, "", workspace(shell).config.workingDirectory)
+        assertEquals(RunTerminalAction.Result.Typed, run(shell, "build"))
+        val shellFolder = workspace(shell).config.workingDirectory
+        assertEquals(
+            listOf("powershell -NoProfile -ExecutionPolicy Bypass -File '$script' --release '$shellFolder'", "\r"),
+            runtime.written.toList(),
+        )
+        assertTrue(ran.ran.isEmpty(), "nothing runs in the background")
+
+        // Claude Code: a ! shell command (Bash-style quoting), not a prompt.
+        runtime.written.clear()
+        val id = created("Fix login")
+        StartSession(sessions)(id, "claude", workspace(id).config.workingDirectory)
+        assertEquals(RunTerminalAction.Result.Typed, run(id, "Build"))
+        val folder = workspace(id).config.workingDirectory
+        assertEquals(listOf("!", "powershell -NoProfile -ExecutionPolicy Bypass -File '$script' --release '$folder'", "\r"), runtime.written.toList())
 
         kept.clear()
         assertTrue("missing" in assertIs<RunTerminalAction.Result.Failed>(run(id, "Build")).reason)

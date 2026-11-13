@@ -96,7 +96,7 @@ fun TerminalActionBar(id: TerminalId, compact: Boolean, modifier: Modifier = Mod
             val what = when (action.kind) {
                 TerminalAction.Kind.Type -> "Types: ${action.text.trim()}"
                 TerminalAction.Kind.Run -> "Runs: ${action.text.trim()}"
-                TerminalAction.Kind.Script -> "Runs the script ${action.scriptName}" + action.text.trim().let { if (it.isEmpty()) "" else " $it" }
+                TerminalAction.Kind.Script -> "Runs the script ${action.scriptName} in the terminal" + action.text.trim().let { if (it.isEmpty()) "" else " ($it)" }
             }
             TooltipArea(
                 tooltip = {

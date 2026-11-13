@@ -254,7 +254,7 @@ private fun TerminalActionsEditor(
     Text(
         "Buttons on every terminal of this project. Type writes the text into the terminal (e.g. a prompt for the agent); " +
             "Run runs a command in the workspace's folder, in the background (e.g. studio64 {folder}); Script runs a script " +
-            "you choose there, with optional arguments. {folder} is the workspace's folder. Pictures and scripts are copied " +
+            "you choose inside the terminal, so you see its output (with optional arguments). {folder} is the workspace's folder. Pictures and scripts are copied " +
             "into Aerie, so they are synced with your projects.",
         color = AerieColors.textMuted, fontSize = 12.sp,
     )
@@ -407,7 +407,7 @@ private fun kindLabel(kind: TerminalAction.Kind) = when (kind) {
 private fun kindHint(kind: TerminalAction.Kind) = when (kind) {
     TerminalAction.Kind.Type -> "Type into the terminal"
     TerminalAction.Kind.Run -> "Run a command"
-    TerminalAction.Kind.Script -> "Run a script file"
+    TerminalAction.Kind.Script -> "Run a script file in the terminal"
 }
 
 private val ICON_CELL = 36.dp

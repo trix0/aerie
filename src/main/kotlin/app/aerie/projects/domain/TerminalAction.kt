@@ -5,10 +5,10 @@ import app.aerie.agents.domain.ShellSyntax
 
 /**
  * A button on every terminal of a project, e.g. "Open in Android Studio": it either [Kind.Type]s [text] into the
- * terminal (then presses Enter if [enter]), [Kind.Run]s it as a command in the workspace's folder, or runs a
- * [Kind.Script] the user chose, in the workspace's folder, with [text] as its arguments. [Kind.Run] and [Kind.Script]
- * run in the background without touching the terminal. In [text], `{folder}` is the workspace's folder (quoted when
- * run). [icon] and [script] name files Aerie keeps a copy of (in its app-data folder, synced with the projects).
+ * terminal (then presses Enter if [enter]), [Kind.Run]s it as a command in the workspace's folder in the background
+ * (the terminal is left alone), or runs a [Kind.Script] the user chose inside the terminal, with [text] as its
+ * arguments, so its output shows there. In [text], `{folder}` is the workspace's folder (quoted when run). [icon] and
+ * [script] name files Aerie keeps a copy of (in its app-data folder, synced with the projects).
  */
 data class TerminalAction(
     val name: String,
@@ -27,7 +27,7 @@ data class TerminalAction(
         Type,
         /** Run the text as a command in the workspace's folder with the user's shell; the terminal is left alone. */
         Run,
-        /** Run the chosen script in the workspace's folder; the terminal is left alone. */
+        /** Run the chosen script inside the terminal (its command is typed there), so its output shows there. */
         Script,
     }
 
@@ -54,11 +54,12 @@ data class TerminalAction(
 
     /**
      * The command line that runs the kept script at [scriptPath] for a workspace in [folder]: through the program its
-     * kind of file needs (PowerShell, cmd, bash, Python, Node…), or directly, then its arguments.
+     * kind of file needs (PowerShell, cmd, bash, Python, Node…), or directly, then its arguments. [syntax] is the
+     * shell it is typed into; [windows] picks the programs' names (`powershell`/`python` there, `pwsh`/`python3` else).
      */
-    fun scriptCommandLine(scriptPath: String, folder: String, syntax: ShellSyntax): String {
+    fun scriptCommandLine(scriptPath: String, folder: String, syntax: ShellSyntax, windows: Boolean = syntax == ShellSyntax.PowerShell): String {
         val path = ShellQuoting.quote(scriptPath, syntax)
-        val windows = syntax == ShellSyntax.PowerShell
+        val powerShell = syntax == ShellSyntax.PowerShell
         val run = when (scriptPath.substringAfterLast('.', "").lowercase()) {
             "ps1" -> (if (windows) "powershell" else "pwsh") + " -NoProfile -ExecutionPolicy Bypass -File $path"
             "bat", "cmd" -> "cmd /c $path"
@@ -69,7 +70,7 @@ data class TerminalAction(
             "js", "mjs", "cjs" -> "node $path"
             "rb" -> "ruby $path"
             // Anything else runs by itself (PowerShell needs & before a quoted program).
-            else -> if (windows) "& $path" else path
+            else -> if (powerShell) "& $path" else path
         }
         val arguments = text.trim().replace(FOLDER, ShellQuoting.quote(folder, syntax))
         return if (arguments.isEmpty()) run else "$run $arguments"

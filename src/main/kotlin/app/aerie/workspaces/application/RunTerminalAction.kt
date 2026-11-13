@@ -46,22 +46,36 @@ class RunTerminalAction(
         val folder = resolveFolder(workspace.config.workingDirectory)
         return when (action.kind) {
             TerminalAction.Kind.Type -> {
-                val typed = action.typed(folder)
-                // The text and Enter apart: TUIs such as Claude Code take a burst ending in Enter as pasted text.
-                val text = typed.removeSuffix("\r")
-                sendInput(id, text)
-                if (typed.endsWith("\r")) {
-                    if (text.isNotEmpty()) Thread.sleep(ENTER_DELAY_MS)
-                    sendInput(id, "\r")
-                }
+                type(id, action.typed(folder))
                 Result.Typed
             }
             TerminalAction.Kind.Run -> runInBackground(id, action, action.commandLine(folder, syntax), folder)
             TerminalAction.Kind.Script -> {
                 val file = files?.file(action.script)
                     ?: return Result.Failed("The script of “${action.name}” is missing: choose it again in Project settings.")
-                runInBackground(id, action, action.scriptCommandLine(file.absolutePath, folder, syntax), folder)
+                // Typed into the terminal, so its output shows there. In Claude Code the line would be a prompt, so it
+                // goes in as a ! shell command, which Claude runs in its Bash-style shell.
+                val claude = workspace.config.resumesConversation
+                val line = action.scriptCommandLine(
+                    file.absolutePath, folder, if (claude) ShellSyntax.Posix else syntax, windows = syntax == ShellSyntax.PowerShell,
+                )
+                if (claude) {
+                    sendInput(id, "!")
+                    Thread.sleep(ENTER_DELAY_MS) // Claude switches to its shell mode on the !
+                }
+                type(id, "$line\r")
+                Result.Typed
             }
+        }
+    }
+
+    /** Types [typed] into terminal [id]; a final Enter goes apart (TUIs such as Claude Code take a burst ending in Enter as pasted text). */
+    private fun type(id: TerminalId, typed: String) {
+        val text = typed.removeSuffix("\r")
+        sendInput(id, text)
+        if (typed.endsWith("\r")) {
+            if (text.isNotEmpty()) Thread.sleep(ENTER_DELAY_MS)
+            sendInput(id, "\r")
         }
     }
 
