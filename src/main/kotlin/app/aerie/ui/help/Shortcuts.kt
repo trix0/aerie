@@ -62,6 +62,7 @@ fun shortcutGroups(): List<ShortcutGroup> {
             null,
             listOf(
                 Shortcut("${p}Shift+L", "Turn the line (or the selected lines) into checklist items, or an item back"),
+                Shortcut("Shift+click tasks", "Select several tasks; then ☐ Task or • List turns them into text or bulleted lines"),
                 Shortcut("Enter", "On an item: a new item; on an empty one: end the list"),
                 Shortcut("Backspace", "At the start of an item: back to text; on an empty one: remove it"),
             ),

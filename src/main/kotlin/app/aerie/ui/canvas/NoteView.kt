@@ -51,6 +51,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -102,6 +105,8 @@ class NoteActions(
     val onLineToItem: (NoteItemId, String, Int, Int) -> NoteCursor?,
     /** Turns an item back into a line of text; true: a bulleted one. */
     val onItemToText: (NoteItemId, Boolean) -> NoteCursor?,
+    /** The same for several items (the selected tasks). */
+    val onItemsToText: (List<NoteItemId>, Boolean) -> NoteCursor?,
     /** Enter on an item: a new empty item after it. */
     val onNewItemAfter: (NoteItemId) -> NoteItemId?,
     val onRemoveItem: (NoteItemId) -> NoteCursor?,
@@ -158,13 +163,36 @@ fun NoteView(
     // The block may have changed since (e.g. it was split), so only use the caret while its block still exists.
     fun spot(): Caret = caret?.takeIf { c -> currentNote.block(c.block) != null } ?: lastSpot()
 
+    // Tasks picked with Shift+click (in note order); ☐ Task and • List then act on all of them.
+    var picked by remember { mutableStateOf(emptySet<NoteItemId>()) }
+    var pickAnchor by remember { mutableStateOf<NoteItemId?>(null) }
+    fun pickedInOrder() = currentNote.items.map { it.id }.filter { it in picked }
+
+    /** Shift+click on a task: selects the tasks from the last one clicked (or the one being edited) to [item]. */
+    fun pickTo(item: NoteItemId) {
+        val ids = currentNote.items.map { it.id }
+        val from = (pickAnchor ?: caret?.takeIf { it.isItem }?.block)?.takeIf { it in ids } ?: item
+        val (a, b) = ids.indexOf(from) to ids.indexOf(item)
+        picked = ids.subList(minOf(a, b), maxOf(a, b) + 1).toSet()
+        pickAnchor = from
+    }
+
+    fun convertPicked(bullet: Boolean) {
+        val ids = pickedInOrder()
+        picked = emptySet()
+        pickAnchor = null
+        focusRequest = current.onItemsToText(ids, bullet)
+    }
+
     fun toggleTask() {
+        if (pickedInOrder().isNotEmpty()) return convertPicked(bullet = false)
         val c = spot()
         focusRequest = if (c.isItem) current.onItemToText(c.block, false) else current.onLineToItem(c.block, c.text, c.line, c.lastLine)
     }
 
-    // On text: bullets on the selected lines (or off, when they all have one). On a task: it becomes a bulleted line.
+    // Selected tasks, or a task: bulleted lines. On text: bullets on the selected lines (or off, when they all have one).
     fun toggleBullet() {
+        if (pickedInOrder().isNotEmpty()) return convertPicked(bullet = true)
         val c = spot()
         if (c.isItem) focusRequest = current.onItemToText(c.block, true) else bulletRequest = c.block
     }
@@ -239,15 +267,16 @@ fun NoteView(
                     )
                 }
                 val done = note.items.count { it.done }
+                val pickedCount = note.items.count { it.id in picked }
                 if (note.items.isNotEmpty()) {
                     BasicText(
-                        "$done/${note.items.size} done",
+                        if (pickedCount > 0) "$pickedCount selected" else "$done/${note.items.size} done",
                         style = TextStyle(color = AerieColors.noteMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
                         maxLines = 1,
                     )
                 }
-                ToolbarButton("☐ Task", "Turn the line, or the selected lines, into tasks, or a task back (${primaryModifierLabel}Shift+L)") { toggleTask() }
-                ToolbarButton("• List", "Bullets on the line or the selected lines, or turn a task into a bulleted line") { toggleBullet() }
+                ToolbarButton("☐ Task", "Turn the line, or the selected lines, into tasks, or tasks back into text (${primaryModifierLabel}Shift+L; Shift+click selects tasks)") { toggleTask() }
+                ToolbarButton("• List", "Bullets on the line or the selected lines, or turn tasks into bulleted lines (Shift+click selects tasks)") { toggleBullet() }
                 CloseButton(if (confirmDelete) "Delete note?" else null) {
                     // An empty note goes at once; one with content asks for a second click.
                     if (confirmDelete || note.isEmpty) current.onDelete() else confirmDelete = true
@@ -256,7 +285,20 @@ fun NoteView(
             val scroll = rememberScrollState()
             Box(Modifier.weight(1f).fillMaxWidth()) {
             Column(
-                Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 12.dp, vertical = 8.dp),
+                Modifier.fillMaxSize()
+                    // A click in the content without Shift ends a selection of tasks (the toolbar keeps it, to act on it).
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (event.type == PointerEventType.Press && !event.keyboardModifiers.isShiftPressed) {
+                                    picked = emptySet()
+                                    pickAnchor = null
+                                }
+                            }
+                        }
+                    }
+                    .verticalScroll(scroll).padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 val keys = BlockKeys(
@@ -279,9 +321,13 @@ fun NoteView(
                             )
                             is ChecklistItem -> {
                                 val workspace = block.workspace?.let { workspaces[it] }
-                                ChecklistRow(block, workspace, workspace?.let { statuses[it.id] }, keys, current, { currentNote.items.indexOfFirst { it.id == block.id } }) {
-                                    focusRequest = it
-                                }
+                                ChecklistRow(
+                                    block, workspace, workspace?.let { statuses[it.id] }, keys, current,
+                                    indexNow = { currentNote.items.indexOfFirst { it.id == block.id } },
+                                    picked = block.id in picked,
+                                    onShiftClick = { pickTo(block.id) },
+                                    onMoveCursor = { focusRequest = it },
+                                )
                             }
                         }
                     }
@@ -451,8 +497,12 @@ private fun ChecklistRow(
     actions: NoteActions,
     /** Where this task is among the note's tasks right now. */
     indexNow: () -> Int,
+    /** Selected with Shift+click, for ☐ Task or • List on several tasks. */
+    picked: Boolean,
+    onShiftClick: () -> Unit,
     onMoveCursor: (NoteCursor?) -> Unit,
 ) {
+    val currentShiftClick by rememberUpdatedState(onShiftClick)
     var hovered by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
     var rowHeight by remember { mutableStateOf(1) }
@@ -473,10 +523,23 @@ private fun ChecklistRow(
             .background(
                 when {
                     moving -> AerieColors.accent.copy(alpha = 0.14f)
+                    picked -> AerieColors.accent.copy(alpha = 0.22f)
                     hovered -> Color.White.copy(alpha = 0.04f)
                     else -> Color.Transparent
                 },
             )
+            // Shift+click anywhere on the task selects it (and the ones up to it), before its text field sees the click.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.type == PointerEventType.Press && event.buttons.isPrimaryPressed && event.keyboardModifiers.isShiftPressed) {
+                            event.changes.forEach { it.consume() }
+                            currentShiftClick()
+                        }
+                    }
+                }
+            }
             .onPointerEvent(PointerEventType.Enter) { hovered = true }
             .onPointerEvent(PointerEventType.Exit) { hovered = false }
             .padding(vertical = 1.dp),

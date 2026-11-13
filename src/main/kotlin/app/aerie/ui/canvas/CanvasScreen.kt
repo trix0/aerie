@@ -331,6 +331,7 @@ fun CanvasScreen(
                             onEditBlock = { block, text -> services.editNoteText(note.id, block, text, project = project) },
                             onLineToItem = { block, text, first, last -> services.convertNoteLine.toItems(note.id, block, text, first, last, project = project) },
                             onItemToText = { item, bullet -> services.convertNoteLine.toText(note.id, item, project = project, bullet = bullet) },
+                            onItemsToText = { items, bullet -> services.convertNoteLine.toText(note.id, items, project = project, bullet = bullet) },
                             onNewItemAfter = { services.addNoteItem.after(note.id, it, project = project) },
                             onToggleItem = { item, done -> services.toggleNoteItem(note.id, item, done, project = project) },
                             onRemoveItem = { services.removeNoteItem(note.id, it, project = project) },

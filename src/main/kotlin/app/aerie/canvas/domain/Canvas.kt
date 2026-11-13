@@ -575,7 +575,11 @@ data class Canvas(
 
     /** Turns a checklist item back into a line of text ([bullet]: a bulleted one); a link to a workspace is dropped. */
     fun noteItemToText(noteId: NoteId, itemId: NoteItemId, bullet: Boolean = false): CanvasChange =
-        updateNoteDroppingLinks(noteId) { it.itemToText(itemId, bullet) }
+        noteItemsToText(noteId, setOf(itemId), bullet)
+
+    /** Turns several checklist items back into lines of text ([bullet]: bulleted ones); their links are dropped. */
+    fun noteItemsToText(noteId: NoteId, itemIds: Set<NoteItemId>, bullet: Boolean = false): CanvasChange =
+        updateNoteDroppingLinks(noteId) { it.itemsToText(itemIds, bullet) }
 
     fun setNoteItemDone(noteId: NoteId, itemId: NoteItemId, done: Boolean): CanvasChange =
         updateItem(noteId, itemId) { it.copy(done = done) }

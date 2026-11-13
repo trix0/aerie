@@ -169,10 +169,17 @@ data class Note(
      * Turns a checklist item back into a line of text, merged with the text around it; with [bullet], a bulleted line
      * ("• "). Its tick and link are dropped.
      */
-    fun itemToText(itemId: NoteItemId, bullet: Boolean = false, newId: () -> NoteItemId = NoteItemId::new): Note {
-        val item = item(itemId) ?: return this
-        val text = if (bullet) BULLET + item.text else item.text
-        return copy(blocks = blocks.map { if (it == item) NoteText(item.id, text) else it }).normalized(newId)
+    fun itemToText(itemId: NoteItemId, bullet: Boolean = false, newId: () -> NoteItemId = NoteItemId::new): Note =
+        itemsToText(setOf(itemId), bullet, newId)
+
+    /** [itemToText] for several items at once (e.g. the tasks the user selected); ids not on the note are ignored. */
+    fun itemsToText(itemIds: Set<NoteItemId>, bullet: Boolean = false, newId: () -> NoteItemId = NoteItemId::new): Note {
+        if (items.none { it.id in itemIds }) return this
+        return copy(
+            blocks = blocks.map { b ->
+                if (b is ChecklistItem && b.id in itemIds) NoteText(b.id, if (bullet) BULLET + b.text else b.text) else b
+            },
+        ).normalized(newId)
     }
 
     /** Where the cursor goes when [itemId] becomes text: the start of that line in the merged text block. */

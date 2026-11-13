@@ -25,10 +25,16 @@ class ConvertNoteLine(private val canvases: Canvases) {
         return NoteCursor(item.id, item.text.length)
     }
 
-    fun toText(note: NoteId, item: NoteItemId, project: ProjectId? = null, bullet: Boolean = false): NoteCursor? {
+    fun toText(note: NoteId, item: NoteItemId, project: ProjectId? = null, bullet: Boolean = false): NoteCursor? =
+        toText(note, listOf(item), project, bullet)
+
+    /** Several items (e.g. the selected tasks) at once; the cursor goes to the start of the first one's line. */
+    fun toText(note: NoteId, items: List<NoteItemId>, project: ProjectId? = null, bullet: Boolean = false): NoteCursor? {
         val store = canvases.of(project) ?: return null
-        val cursor = store.canvas.value.note(note)?.takeIf { it.item(item) != null }?.cursorForItemAsText(item) ?: return null
-        store.change { it.noteItemToText(note, item, bullet) }
+        val current = store.canvas.value.note(note) ?: return null
+        val first = current.items.firstOrNull { it.id in items } ?: return null
+        val cursor = current.cursorForItemAsText(first.id) ?: return null
+        store.change { it.noteItemsToText(note, items.toSet(), bullet) }
         return if (bullet) cursor.copy(offset = cursor.offset + Note.BULLET.length) else cursor
     }
 }

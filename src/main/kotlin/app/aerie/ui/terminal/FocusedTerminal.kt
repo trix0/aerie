@@ -59,8 +59,8 @@ fun FocusedTerminal(
     /** Opens the terminal in its own window (and leaves this view). */
     onPopOut: () -> Unit,
     onClose: () -> Unit,
-    /** How many other terminals (here and in other projects) wait for the user. */
-    waitingOthers: Int = 0,
+    /** The other terminals (here and in other projects) that wait for the user, by name. */
+    waitingOthers: List<String> = emptyList(),
     /** Opens the next terminal that waits for the user. */
     onNextWaiting: () -> Unit = {},
 ) {
@@ -90,10 +90,6 @@ fun FocusedTerminal(
             )
             app.aerie.ui.canvas.ProgressLabel(workspace.id, maxWidth = 280.dp, fontSize = 12)
             app.aerie.ui.terminal.TerminalActionBar(workspace.id, compact = false)
-            // Another terminal needs an answer: the canvas banner is hidden behind this view, so say it here.
-            if (waitingOthers > 0) {
-                PillButton("$waitingOthers more waiting for you", onNextWaiting, AerieColors.needsInput)
-            }
             BasicText("${primaryModifierLabel}Enter to go back", style = TextStyle(color = AerieColors.textMuted, fontSize = 12.sp), maxLines = 1)
             PillButton("Open in new window", onPopOut)
             PillButton("Back to board", onClose)
@@ -110,6 +106,30 @@ fun FocusedTerminal(
                 InteractiveTerminal(view, handle, selection, fontSize, showCursor = true, onScroll, onLive, onPaste, Modifier.fillMaxSize(), onMouse = onMouse)
             }
         }
+        // Other terminals need an answer: the canvas banner is hidden behind this view, so say it under the terminal.
+        if (waitingOthers.isNotEmpty()) WaitingStrip(waitingOthers, onNextWaiting)
+    }
+}
+
+/** Under the open terminal: which other terminals wait for the user, and a button to go to the next one. */
+@Composable
+private fun WaitingStrip(names: List<String>, onNext: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AerieColors.needsInput.copy(alpha = 0.16f))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        StatusDot(app.aerie.monitoring.domain.SessionStatus.NeedsInput, 9.dp)
+        val shown = names.take(3).joinToString("  ·  ") + if (names.size > 3) "  ·  +${names.size - 3} more" else ""
+        BasicText(
+            "Needs input:  $shown",
+            Modifier.weight(1f),
+            style = TextStyle(color = AerieColors.needsInput, fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        PillButton("Open next", onNext, AerieColors.needsInput)
     }
 }
 

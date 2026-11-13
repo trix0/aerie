@@ -333,6 +333,15 @@ class NoteTest {
         assertEquals(NoteCursor(second, Note.BULLET.length), cursor)
     }
 
+    @Test fun `selected tasks become bulleted lines together, losing their links`() {
+        val canvases = canvases(canvas().linkNoteItem(note, first, term).canvas)
+        val cursor = assertNotNull(ConvertNoteLine(canvases).toText(note, listOf(second, first), bullet = true))
+        val n = canvases.active.canvas.value.n()
+        assertEquals(listOf("Ideas\n• Refund API\n• Docs\n"), n.blocks.map { it.text })
+        assertTrue(n.items.isEmpty())
+        assertEquals(NoteCursor(n.blocks.single().id, "Ideas\n".length + Note.BULLET.length), cursor)
+    }
+
     @Test fun `converting several lines puts the cursor at the end of the last new task`() {
         val canvases = canvases(canvas())
         val text = canvases.active.canvas.value.n().blocks.first().id

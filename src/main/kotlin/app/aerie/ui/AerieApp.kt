@@ -561,7 +561,11 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                     onMouse = { services.sendMouse(workspace.id, it) },
                     onPopOut = { popOut(workspace.id) },
                     onClose = close,
-                    waitingOthers = (waitingHere - workspace.id).size + waitingElsewhere.size,
+                    waitingOthers = canvas.allWorkspaces.filter { it.id in waitingHere && it.id != workspace.id }.map { it.title } +
+                        waitingElsewhere.mapNotNull { w ->
+                            val title = services.projects.canvasOf(w.project)?.canvas?.value?.findWorkspace(w.terminal)?.second?.title
+                            projects.find(w.project)?.let { p -> "${p.name} › ${title ?: "terminal"}" }
+                        },
                     onNextWaiting = openNextWaiting,
                 )
             }
