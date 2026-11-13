@@ -9,6 +9,10 @@
       <stop offset="0" stop-color="#D6E8FF"/>
       <stop offset="1" stop-color="#3F7FEA"/>
     </linearGradient>
+    <linearGradient id="bar" x1="0" y1="189" x2="0" y2="560" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#D6E8FF"/>
+      <stop offset="1" stop-color="#3F7FEA"/>
+    </linearGradient>
     <radialGradient id="glow" cx="512" cy="186" r="104" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#F7A928" stop-opacity="0.43"/>
       <stop offset="1" stop-color="#F7A928" stop-opacity="0"/>
@@ -23,6 +27,8 @@
     <polygon points="512,300 946,1010 810,1010 512,520 214,1010 78,1010" fill="url(#rock)"/>
     <polygon points="512,520 810,1010 214,1010" fill="url(#sky)"/>
   </g>
+  <!-- The cursor: turned a quarter to the right, the peak and this bar read ">_". -->
+  <rect x="760" y="190" width="104" height="260" rx="14" fill="url(#bar)"/>
   <circle cx="512" cy="186" r="104" fill="url(#glow)"/>
   <circle cx="512" cy="186" r="54" fill="#F7A928"/>
 </svg>

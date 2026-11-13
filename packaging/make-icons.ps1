@@ -3,8 +3,9 @@
     packaging/aerie.ico    (Windows: 16, 24, 32, 48, 64, 128, 256 px, PNG-compressed entries)
     packaging/aerie.icns   (macOS: 16 to 1024 px, PNG entries)
     src/main/resources/icons/aerie.png  (window icon, 256 px)
-  The design (same as packaging/aerie.svg): a dark rounded tile with a peak shaped like the letter A, and an amber
-  light above the summit, the lookout that keeps watch.
+  The design (same as packaging/aerie.svg): a dark rounded tile with a peak shaped like the letter A, an amber
+  light above the summit, the lookout that keeps watch, and a bar top right. Turned a quarter to the right the
+  peak and the bar read ">_", a terminal prompt.
   Run from the repository root:  powershell -ExecutionPolicy Bypass -File packaging\make-icons.ps1
 #>
 Add-Type -AssemblyName System.Drawing
@@ -68,6 +69,13 @@ function Draw([int]$size) {
     # Inside the A is sky, so the peak behind does not show through it.
     Poly $sky $inner
     $g.ResetClip()
+
+    # The cursor: a bar top right in the peak's colours. Turned a quarter to the right, the peak is a ">" and this bar
+    # its "_": a terminal prompt (with the light between them).
+    $barW = 104 * $bold
+    $bar = RoundedRect ((812 - $barW / 2) * $s) (190 * $s) ($barW * $s) (260 * $s) (14 * $s)
+    $barBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush((Pt 0 (189 * $s)), (Pt 0 (560 * $s)), (Color "#D6E8FF"), (Color "#3F7FEA"))
+    $g.FillPath($barBrush, $bar)
 
     # The lookout: an amber light above the summit, with a soft glow fading out.
     $r1 = 104 * $s
