@@ -53,13 +53,13 @@ class RunTerminalAction(
             TerminalAction.Kind.Script -> {
                 val file = files?.file(action.script)
                     ?: return Result.Failed("The script of “${action.name}” is missing: choose it again in Project settings.")
-                // Typed into the terminal, so its output shows there. In Claude Code the line would be a prompt, so it
-                // goes in as a ! shell command, which Claude runs in its Bash-style shell.
+                // Typed into the terminal, so its output shows there. In Claude Code the line would be a prompt, so
+                // (unless the button says otherwise) it goes in as a ! shell command, run in Claude's Bash-style shell.
                 val claude = workspace.config.resumesConversation
                 val line = action.scriptCommandLine(
                     file.absolutePath, folder, if (claude) ShellSyntax.Posix else syntax, windows = syntax == ShellSyntax.PowerShell,
                 )
-                if (claude) {
+                if (claude && action.shellInClaude) {
                     sendInput(id, "!")
                     Thread.sleep(ENTER_DELAY_MS) // Claude switches to its shell mode on the !
                 }

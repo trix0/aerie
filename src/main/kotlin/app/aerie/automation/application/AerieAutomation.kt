@@ -425,6 +425,7 @@ class AerieAutomation(
                 kind = app.aerie.projects.domain.TerminalAction.Kind.entries.firstOrNull { it.name.lowercase() == kind }
                     ?: throw AutomationException("kind is type, run or script, not '$kind'."),
                 text = a["text"] as? String ?: "", enter = a["enter"] as? Boolean ?: true, script = script,
+                shellInClaude = a["shell_in_claude"] as? Boolean ?: true,
             )
         }
         when (val result = setTerminalActions.invoke(project.id, parsed)) {
@@ -485,6 +486,7 @@ class AerieAutomation(
         mapOf(
             "name" to a.name, "icon" to a.icon.ifEmpty { null }, "kind" to a.kind.name.lowercase(), "text" to a.text, "enter" to a.enter,
             "script" to a.script.takeIf { a.kind == app.aerie.projects.domain.TerminalAction.Kind.Script && it.isNotEmpty() },
+            "shell_in_claude" to a.shellInClaude.takeIf { a.kind == app.aerie.projects.domain.TerminalAction.Kind.Script },
         )
 
     /** The workspaces made outside Aerie in a project's workspaces folder, and which can be imported. */

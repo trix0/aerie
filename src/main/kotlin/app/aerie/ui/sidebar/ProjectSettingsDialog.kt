@@ -393,6 +393,15 @@ private fun ActionRow(
             }
             TextButton(onClick = onRemove, Modifier.width(REMOVE_CELL), contentPadding = PaddingValues(0.dp)) { Text("✕") }
         }
+        if (action.kind == TerminalAction.Kind.Script) {
+            Row(Modifier.padding(start = ICON_CELL + 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(action.shellInClaude, { onChange(action.copy(shellInClaude = it)) })
+                Text(
+                    "In Claude Code workspaces, run it as a ! shell command (off: send it to Claude as a message)",
+                    fontSize = 12.sp, color = AerieColors.textMuted,
+                )
+            }
+        }
         val problem = action.problem.takeUnless { action.name.isBlank() && action.text.isBlank() && action.script.isBlank() }
         if (problem != null) Text(problem, color = AerieColors.error, fontSize = 12.sp)
     }

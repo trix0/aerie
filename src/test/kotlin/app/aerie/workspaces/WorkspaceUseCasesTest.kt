@@ -588,6 +588,12 @@ class WorkspaceUseCasesTest {
         val folder = workspace(id).config.workingDirectory
         assertEquals(listOf("!", "powershell -NoProfile -ExecutionPolicy Bypass -File '$script' --release '$folder'", "\r"), runtime.written.toList())
 
+        // The button can send it to Claude as a message instead.
+        set(shop, listOf(TerminalAction("Build", kind = TerminalAction.Kind.Script, script = "script_1a2b3c4d_build.ps1", shellInClaude = false)))
+        runtime.written.clear()
+        assertEquals(RunTerminalAction.Result.Typed, run(id, "Build"))
+        assertEquals(listOf("powershell -NoProfile -ExecutionPolicy Bypass -File '$script'", "\r"), runtime.written.toList())
+
         kept.clear()
         assertTrue("missing" in assertIs<RunTerminalAction.Result.Failed>(run(id, "Build")).reason)
     }

@@ -21,6 +21,11 @@ data class TerminalAction(
     val enter: Boolean = true,
     /** [Kind.Script] only: the script file Aerie keeps, by name. */
     val script: String = "",
+    /**
+     * [Kind.Script] only, in a Claude Code workspace: send the line as a `!` shell command (Claude runs it at once);
+     * false: as a message in Claude's prompt (Claude decides how to run it).
+     */
+    val shellInClaude: Boolean = true,
 ) {
     enum class Kind {
         /** Write the text into the terminal, as if typed. */
