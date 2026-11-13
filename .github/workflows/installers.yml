@@ -1,5 +1,6 @@
 # Builds Aerie's installers: the Windows MSI and the macOS DMGs (a DMG can only be built on a Mac).
-# Run it from the Actions tab ("Run workflow") or push a tag like v1.0.0; the installers are attached to the run.
+# Run it from the Actions tab ("Run workflow") or push a tag like v1.0.0; the installers go into a draft release
+# (Releases on GitHub, visible only to the repository's owners until published).
 name: Installers
 
 on:
@@ -7,8 +8,30 @@ on:
   push:
     tags: ["v*"]
 
+permissions:
+  contents: write
+
 jobs:
+  # One draft release per run (a pushed tag v* names it; otherwise build-<run number>); every build adds its installer.
+  release:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.make.outputs.tag }}
+    steps:
+      - id: make
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then tag="${{ github.ref_name }}"; else tag="build-${{ github.run_number }}"; fi
+          gh release create "$tag" --repo "$REPO" --draft --target "${{ github.sha }}" \
+            --title "Aerie $tag" --notes "Installers built from ${{ github.sha }}. Unsigned: on macOS right-click Aerie, Open." \
+            || gh release view "$tag" --repo "$REPO" > /dev/null
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: release
     strategy:
       fail-fast: false
       matrix:
@@ -45,8 +68,16 @@ jobs:
         run: ./gradlew ${{ matrix.task }} --console=plain
         shell: bash
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.name }}
-          path: build/compose/binaries/main/${{ matrix.folder }}/*
-          if-no-files-found: error
+      # Attached to the run's draft release (only visible to the repository's owners). Release files do not count
+      # against the Actions storage quota, which once refused the installers ("Artifact storage quota has been hit").
+      - name: Attach to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        shell: bash
+        run: |
+          mkdir -p upload
+          for f in build/compose/binaries/main/${{ matrix.folder }}/*; do
+            cp "$f" "upload/${{ matrix.name }}-$(basename "$f")"
+          done
+          gh release upload "$TAG" upload/* --clobber
