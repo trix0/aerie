@@ -24,6 +24,8 @@ class RunTerminalAction(
     private val resolveFolder: (String) -> String = { it },
     /** The kept scripts of [TerminalAction.Kind.Script] buttons. */
     private val files: app.aerie.projects.application.ActionFiles? = null,
+    /** Whether a terminal's screen shows Claude Code now (also when the user started it in a Shell workspace). */
+    private val showsClaude: (TerminalId) -> Boolean = { false },
 ) {
     sealed interface Result {
         data object Typed : Result
@@ -55,7 +57,7 @@ class RunTerminalAction(
                     ?: return Result.Failed("The script of “${action.name}” is missing: choose it again in Project settings.")
                 // Typed into the terminal, so its output shows there. In Claude Code the line would be a prompt, so
                 // (unless the button says otherwise) it goes in as a ! shell command, run in Claude's Bash-style shell.
-                val claude = workspace.config.resumesConversation
+                val claude = workspace.config.resumesConversation || showsClaude(id)
                 val line = action.scriptCommandLine(
                     file.absolutePath, folder, if (claude) ShellSyntax.Posix else syntax, windows = syntax == ShellSyntax.PowerShell,
                 )

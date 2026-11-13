@@ -231,7 +231,9 @@ class AerieServices {
     val listLeftovers = ListLeftovers(projects, git)
     val removeLeftover = RemoveLeftover(listLeftovers, git, deletions)
     val setExternalWorkspaces = SetExternalWorkspaces(projects)
-    val runTerminalAction = app.aerie.workspaces.application.RunTerminalAction(projects, sendInput, workspaceScript, shellSyntax, ShellResolver::resolveDirectory, actionFiles)
+    val runTerminalAction = app.aerie.workspaces.application.RunTerminalAction(projects, sendInput, workspaceScript, shellSyntax, ShellResolver::resolveDirectory, actionFiles,
+        showsClaude = { id -> app.aerie.agents.domain.ClaudeScreen.isShowing(sessions[id]?.screen?.value?.lines?.map { it.text }.orEmpty()) },
+    )
     val findExternalWorkspaces = FindExternalWorkspaces(projects, git)
     val importExternalWorkspaces = ImportExternalWorkspaces(findExternalWorkspaces, createWorkspace)
     private val checkWorkspaces = CheckWorkspacesOnLaunch(projects, worktreeSetup)
