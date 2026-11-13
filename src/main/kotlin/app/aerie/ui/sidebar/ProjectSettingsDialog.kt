@@ -108,7 +108,8 @@ fun ProjectSettingsDialog(
         error = onSave(name, base, preset, masterPreset, copies.split(',').map { it.trim() }.filter { it.isNotEmpty() }, external, linkRules, actions)
     }
 
-    DialogFrame("Project settings", onCancel, submit, width = 680.dp, scrollable = true) {
+    // Wide, so the terminal buttons' table has room (a smaller window narrows it).
+    DialogFrame("Project settings", onCancel, submit, width = 980.dp, scrollable = true) {
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
         if (project.repoPath == null) {
             Text("No repository: workspaces here are plain terminals without their own branch.", color = AerieColors.textMuted, fontSize = 12.sp)
@@ -254,7 +255,9 @@ private fun TerminalActionsEditor(
     Text(
         "Buttons on every terminal of this project. Type writes the text into the terminal (e.g. a prompt for the agent); " +
             "Run runs a command in the workspace's folder, in the background (e.g. studio64 {folder}); Script runs a script " +
-            "you choose inside the terminal, so you see its output (with optional arguments). {folder} is the workspace's folder. Pictures and scripts are copied " +
+            "you choose inside the terminal, so you see its output (with optional arguments); with “! in Claude” ticked, a " +
+            "Claude Code workspace runs it as a ! shell command, otherwise Claude gets the line as a message. " +
+            "{folder} is the workspace's folder. Pictures and scripts are copied " +
             "into Aerie, so they are synced with your projects.",
         color = AerieColors.textMuted, fontSize = 12.sp,
     )
@@ -388,19 +391,13 @@ private fun ActionRow(
                             action.text, { onChange(action.copy(text = it)) }, Modifier.weight(0.5f), singleLine = true, textStyle = small,
                             placeholder = { Text("Arguments", fontSize = 13.sp) },
                         )
+                        // In Claude Code workspaces: a ! shell command (runs at once), or a message to Claude.
+                        Checkbox(action.shellInClaude, { onChange(action.copy(shellInClaude = it)) })
+                        Text("! in Claude", fontSize = 12.sp, color = AerieColors.textMuted, maxLines = 1)
                     }
                 }
             }
             TextButton(onClick = onRemove, Modifier.width(REMOVE_CELL), contentPadding = PaddingValues(0.dp)) { Text("✕") }
-        }
-        if (action.kind == TerminalAction.Kind.Script) {
-            Row(Modifier.padding(start = ICON_CELL + 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(action.shellInClaude, { onChange(action.copy(shellInClaude = it)) })
-                Text(
-                    "In Claude Code workspaces, run it as a ! shell command (off: send it to Claude as a message)",
-                    fontSize = 12.sp, color = AerieColors.textMuted,
-                )
-            }
         }
         val problem = action.problem.takeUnless { action.name.isBlank() && action.text.isBlank() && action.script.isBlank() }
         if (problem != null) Text(problem, color = AerieColors.error, fontSize = 12.sp)
