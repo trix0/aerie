@@ -17,4 +17,9 @@ class ClaudeScreenTest {
         val exited = listOf("─".repeat(20), "❯ old prompt") + List(15) { "output $it" } + "PS C:\\Users\\ana>"
         assertFalse(ClaudeScreen.isShowing(exited))
     }
+
+    @Test fun `claude's box from before a restart does not count`() {
+        val restored = listOf("─".repeat(80), "❯", "─".repeat(80), "  ⏵⏵ auto mode on · 1 shell", "── Output before the restart ──", "PS C:\\Users\\ana>")
+        assertFalse(ClaudeScreen.isShowing(restored))
+    }
 }

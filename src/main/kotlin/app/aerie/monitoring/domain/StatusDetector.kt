@@ -1,5 +1,7 @@
 package app.aerie.monitoring.domain
 
+import app.aerie.shared.kernel.RestoredOutput
+
 /**
  * Pure domain service: turns an [Observation] into a [SessionStatus].
  *
@@ -24,8 +26,11 @@ class StatusDetector(private val profile: DetectorProfile) {
         return if (quietFor < profile.workingWindowMillis) SessionStatus.Working else SessionStatus.Idle
     }
 
-    fun matchingRule(tail: List<String>): PromptRule? =
-        profile.rules.firstOrNull { rule -> tail.takeLast(rule.linesFromBottom).any { rule.pattern.containsMatchIn(it) } }
+    /** The first rule matching near the bottom; output from before a restart (above its marker line) never counts. */
+    fun matchingRule(tail: List<String>): PromptRule? {
+        val live = RestoredOutput.live(tail)
+        return profile.rules.firstOrNull { rule -> live.takeLast(rule.linesFromBottom).any { rule.pattern.containsMatchIn(it) } }
+    }
 
     private fun matchesPrompt(tail: List<String>) = matchingRule(tail) != null
 }

@@ -102,6 +102,17 @@ class StatusDetectorTest {
         assertEquals(SessionStatus.Idle, claude.evaluate(obs(lastOutputAt = 1_000, tail = done.take(3) + List(12) { "line $it" } + "$ ")))
     }
 
+    @Test fun `output from before a restart never counts`() {
+        // A Shell workspace after a restart: Claude's last screen shown again, then the marker, then a fresh prompt (2026-11-13).
+        val tail = listOf(
+            "✻ Churned for 11s · done 11:22 PM · 1 shell still running", "──────", "❯", "──────", "  ⏵⏵ auto mode on · 1 shell",
+            "── Output before the restart ──", "PS C:\\Users\\ana>",
+        )
+        assertEquals(SessionStatus.Idle, generic.evaluate(obs(lastOutputAt = 1_000, tail = tail)))
+        // A question asked after the restart still counts.
+        assertEquals(SessionStatus.NeedsInput, generic.evaluate(obs(tail = tail + "Overwrite file? (y/n)")))
+    }
+
     @Test fun `claude question with another option selected needs input`() {
         val tail = listOf("Which one?", "  1. Maestro", "❯ 2. Something else", "  3. Type something.", "", "Enter to select · Tab/Arrow keys to navigate · Esc to cancel", "")
         assertEquals(SessionStatus.NeedsInput, claude.evaluate(obs(tail = tail)))

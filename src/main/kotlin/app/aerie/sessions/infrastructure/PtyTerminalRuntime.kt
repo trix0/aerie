@@ -140,7 +140,7 @@ internal class PtyTerminal(
         // Every colour code starts with a reset, which would end the dimming: it is dimmed again after each.
         val clean = StyledText.sanitize(text).replace("\u001b[0;", "\u001b[0;2;").replace(RESET, "\u001b[0;2m")
             .lines().joinToString("\r\n")
-        val marker = "\r\n$DIM── Output before the restart ──$RESET\r\n"
+        val marker = "\r\n$DIM${app.aerie.shared.kernel.RestoredOutput.MARKER}$RESET\r\n"
         val stream = ReaderDataStream(StringReader(DIM + clean + RESET + marker)) {}
         val emulator = JediEmulator(stream, terminal)
         try {
