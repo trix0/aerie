@@ -34,7 +34,7 @@ Or open the folder in IntelliJ IDEA and run `app.aerie.app.MainKt`.
    The card turns amber, the area header shows "1 needs input" and you get an OS notification.
 5. Drag a card by its title bar into another area — the process keeps running.
 6. Double-click a title to rename. Drag empty canvas or scroll to pan; ⌘/Ctrl + scroll to zoom.
-   ⌘J / Ctrl+J opens the next terminal waiting for you, in any project (in an open terminal: ⌘J / Ctrl+Shift+J).
+   ⌘J / Ctrl+J opens the next terminal waiting for you, in any project (on the canvas).
 7. Click **>_** under the zoom buttons (or ⌘⇧M / Ctrl+Shift+M) to show the project's **master terminal**: a
    Claude Code docked on the right that has Aerie's tools and is told to run the project's work through workspaces.
    Ask it e.g. "split the payments refactor into three workspaces and keep the note's checklist up to date". Click

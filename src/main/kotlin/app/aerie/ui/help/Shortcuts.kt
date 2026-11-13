@@ -42,7 +42,6 @@ fun shortcutGroups(): List<ShortcutGroup> {
             "Maximised, in its own window, or the master panel after a click into it. Every other key goes to the program, Esc included.",
             listOf(
                 Shortcut("${p}Enter", "Back to the board (maximised terminal); it stays selected"),
-                Shortcut(app.aerie.ui.terminal.NEXT_WAITING_IN_TERMINAL, "Go on to the next terminal that needs input"),
                 Shortcut("← ↑ ↓ →  then  Enter", "On the board after that: choose another workspace, open it (Esc: done)"),
                 Shortcut("${p}Shift+M", "Hide the master panel (while it has the keyboard)"),
                 Shortcut(if (isMac) "⌘S" else "Ctrl+Shift+S", "Push to the sync repository (Ctrl+S stays with the program)"),

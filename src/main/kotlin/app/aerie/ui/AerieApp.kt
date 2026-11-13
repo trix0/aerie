@@ -203,6 +203,28 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
             open(next.terminal)
         }
     }
+    // Cmd/Ctrl+J on the canvas, caught for the whole window: the Compose handler below only hears keys while something
+    // inside it has the keyboard focus, which is often not the case after a click (it failed that way on macOS).
+    // Not while a terminal or the master panel has the keyboard: there the key belongs to the program.
+    val awtWindow = app.aerie.ui.windows.LocalAwtWindow.current
+    val currentNextWaiting by androidx.compose.runtime.rememberUpdatedState(openNextWaiting)
+    val onCanvas by androidx.compose.runtime.rememberUpdatedState(focused == null && !masterKeys)
+    androidx.compose.runtime.DisposableEffect(awtWindow) {
+        val dispatcher = java.awt.KeyEventDispatcher { e ->
+            val isNextWaiting = e.id == java.awt.event.KeyEvent.KEY_PRESSED && e.keyCode == java.awt.event.KeyEvent.VK_J &&
+                (if (isMac) e.isMetaDown else e.isControlDown)
+            val here = awtWindow == null || e.component === awtWindow || javax.swing.SwingUtilities.getWindowAncestor(e.component) === awtWindow
+            if (isNextWaiting && here && onCanvas) {
+                currentNextWaiting()
+                true
+            } else {
+                false
+            }
+        }
+        val manager = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager()
+        manager.addKeyEventDispatcher(dispatcher)
+        onDispose { manager.removeKeyEventDispatcher(dispatcher) }
+    }
     val popOut: (TerminalId) -> Unit = {
         if (focused == it) close()
         windows.popOut(it)
@@ -246,7 +268,6 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                         selected = current ?: canvas.allWorkspaces.firstOrNull()?.id
                         true
                     }
-                    primary && e.key == Key.J -> { openNextWaiting(); true }
                     primary && e.isShiftPressed && e.key == Key.M -> { toggleMaster(); true }
                     primary && e.isShiftPressed && e.key == Key.N -> { services.openCanvasWindow(shownId); true }
                     primary && e.key == Key.Comma -> { showingSettings = true; true }
