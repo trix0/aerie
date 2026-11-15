@@ -49,6 +49,42 @@ class ZipSnapshotCodec : SnapshotCodec {
         return SyncSnapshot(manifest ?: error("the snapshot has no manifest"), files)
     }
 
+    override fun compress(bytes: ByteArray): ByteArray {
+        val deflater = java.util.zip.Deflater(java.util.zip.Deflater.BEST_COMPRESSION)
+        try {
+            deflater.setInput(bytes)
+            deflater.finish()
+            val out = ByteArrayOutputStream(maxOf(64, bytes.size / 3))
+            val buffer = ByteArray(64 * 1024)
+            while (!deflater.finished()) out.write(buffer, 0, deflater.deflate(buffer))
+            return out.toByteArray()
+        } finally {
+            deflater.end()
+        }
+    }
+
+    override fun decompress(bytes: ByteArray): ByteArray {
+        val inflater = java.util.zip.Inflater()
+        try {
+            inflater.setInput(bytes)
+            val out = ByteArrayOutputStream(bytes.size * 3)
+            val buffer = ByteArray(64 * 1024)
+            while (!inflater.finished()) {
+                val n = try { inflater.inflate(buffer) } catch (e: java.util.zip.DataFormatException) {
+                    throw app.aerie.sync.application.SyncException("A conversation in the snapshot could not be read (${e.message}).")
+                }
+                if (n == 0 && (inflater.needsInput() || inflater.needsDictionary())) {
+                    throw app.aerie.sync.application.SyncException("A conversation in the snapshot is cut short.")
+                }
+                out.write(buffer, 0, n)
+                if (out.size() > MAX_UNPACKED) throw app.aerie.sync.application.SyncException("A conversation in the snapshot unpacks to more than ${MAX_UNPACKED / (1 shl 20)} MB.")
+            }
+            return out.toByteArray()
+        } finally {
+            inflater.end()
+        }
+    }
+
     private fun manifestMap(m: SyncManifest) = mapOf(
         "format" to m.format,
         "createdAt" to m.createdAtMillis,

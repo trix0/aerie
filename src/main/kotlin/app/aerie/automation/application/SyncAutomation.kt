@@ -26,6 +26,8 @@ class SyncAutomation(
     private val checkThisComputer: () -> Unit = {},
     /** The project named or with id [ref]; null when there is none. */
     private val projectOf: (String) -> app.aerie.projects.domain.Project? = { null },
+    /** What the Claude conversations weigh here (null: not available). */
+    private val conversationsFound: (() -> app.aerie.sync.application.ConversationSync.Found)? = null,
 ) {
     /** What the check of this computer found and did (see [SetUpThisComputer]); runs it again first when [again]. */
     fun thisComputer(again: Boolean): Map<String, Any?> {
@@ -63,6 +65,7 @@ class SyncAutomation(
             "branch" to (s.branch ?: "(the repository's default branch)"),
             "connected" to s.connected,
             "parts" to SyncPart.entries.associate { it.name.lowercase() to (it in s.parts) },
+            "conversations" to if (SyncPart.Conversations in s.parts) conversationsFound?.let { found -> runCatching { found() }.getOrNull()?.let { mapOf("onThisComputer" to it.count, "bytes" to it.bytes) } } else null,
             "lastPushSecondsAgo" to s.lastPushMillis?.let { (clock.nowMillis() - it) / 1000 },
             "pushing" to push.pushing.value,
             "note" to if (s.connected) null else "The user connects with a password in Settings › Sync (Ctrl+, / ⌘,).",
@@ -125,7 +128,7 @@ class SyncAutomation(
 
     fun pushNow(): Map<String, Any?> = try {
         val pushed = push()
-        status() + mapOf("pushedFiles" to pushed.files, "pushedBytes" to pushed.bytes)
+        status() + mapOf("pushedFiles" to pushed.files, "pushedBytes" to pushed.bytes, "pushedConversations" to pushed.conversations, "pushedConversationBytes" to pushed.conversationBytes)
     } catch (e: SyncException) {
         throw AutomationException(e.message ?: "Sync failed")
     }

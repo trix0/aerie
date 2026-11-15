@@ -7,6 +7,10 @@ enum class SyncPart(val label: String, val detail: String) {
     Settings("Settings", "Theme, terminal colours and font, interface size"),
     Presets("Agent presets", "Claude Code, Codex, Shell and your own presets"),
     Backgrounds("Background pictures", "Pictures used as canvas backgrounds"),
+    Conversations(
+        "Claude conversations",
+        "Claude Code's conversations in your Aerie workspaces, so they continue on the other computer. They can be large; only changed ones are pushed",
+    ),
 }
 
 /**
@@ -24,6 +28,8 @@ object SyncedFiles {
         Regex("settings\\.json") to SyncPart.Settings,
         Regex("presets\\.json") to SyncPart.Presets,
         Regex("backgrounds/[^/]+") to SyncPart.Backgrounds,
+        // Restored conversations wait here until Aerie puts them where Claude Code keeps them (see PlaceConversations).
+        Regex("conversations/[^/]+\\.jsonl") to SyncPart.Conversations,
     )
 
     /** The part [path] belongs to, or null when it is never synced. */

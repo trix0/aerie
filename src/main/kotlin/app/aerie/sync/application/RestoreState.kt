@@ -1,7 +1,9 @@
 package app.aerie.sync.application
 
+import app.aerie.sync.domain.HomeRewrite
 import app.aerie.sync.domain.SyncBranch
 import app.aerie.sync.domain.SyncManifest
+import app.aerie.sync.domain.SyncPart
 
 /**
  * Use case: bring the state pushed from another computer to this one. The snapshot in the repository at [url] is
@@ -14,6 +16,8 @@ class RestoreState(
     private val codec: SnapshotCodec,
     private val cipher: SyncCipher,
     private val remote: SyncRemote,
+    /** The Claude conversations, when they can be synced here (null: never). */
+    private val conversations: ConversationSync? = null,
 ) {
     /**
      * [branch]: the one the snapshot was pushed to (blank: the repository's default branch); later pushes go there too.
@@ -26,7 +30,8 @@ class RestoreState(
         } catch (e: IllegalArgumentException) {
             throw SyncException(e.message ?: "Not a valid branch name.")
         }
-        val sealed = (downloaded ?: remote.fetch(repo, onBranch))?.sealed
+        val fetched = downloaded ?: remote.fetch(repo, onBranch)
+        val sealed = fetched?.sealed
             ?: throw SyncException(if (onBranch == null) "Nothing was pushed to this repository yet." else "Nothing was pushed to the branch $onBranch yet.")
         val key = cipher.keyFor(password, sealed)
         password.fill(' ')
@@ -38,8 +43,18 @@ class RestoreState(
             throw SyncException("The snapshot could not be read (${e.message}). It may come from a newer Aerie.")
         }
         if (snapshot.manifest.format > SyncManifest.FORMAT) throw SyncException("The snapshot comes from a newer Aerie: update Aerie first.")
-        files.stage(snapshot.manifest.parts, snapshot.restoredFor(files.home()))
-        store.change { it.withRepo(repo).copy(branch = onBranch, key = key, parts = snapshot.manifest.parts) }
+        val home = files.home()
+        // The conversations wait in the app-data folder too; at the next start each goes where Claude Code looks for it.
+        val restored = if (SyncPart.Conversations in snapshot.manifest.parts && conversations != null) {
+            conversations.restored(key, fetched.conversations, HomeRewrite(snapshot.manifest.home, home))
+        } else {
+            null
+        }
+        val staged = snapshot.restoredFor(home) + restored?.conversations.orEmpty().mapKeys { (id, _) -> "conversations/$id.jsonl" }
+        files.stage(snapshot.manifest.parts, staged)
+        store.change {
+            it.withRepo(repo).copy(branch = onBranch, key = key, parts = snapshot.manifest.parts, pushedConversations = restored?.pushed.orEmpty())
+        }
         return snapshot.manifest
     }
 }

@@ -23,9 +23,10 @@ class JsonSyncSettingsRepository(dir: File = AppData.dir) : SyncSettingsReposito
             repoUrl = m["repo"] as? String,
             branch = m["branch"] as? String,
             parts = (m["parts"] as? List<*>)?.mapNotNull { name -> SyncPart.entries.firstOrNull { it.name == name } }?.toSet()
-                ?: SyncPart.entries.toSet(),
+                ?: SyncSettings.DEFAULT_PARTS,
             key = key,
             lastPushMillis = (m["lastPush"] as? Number)?.toLong(),
+            pushedConversations = (m["pushedConversations"] as? Map<*, *>).orEmpty().entries.associate { (k, v) -> k.toString() to v.toString() },
         )
     }
 
@@ -38,6 +39,7 @@ class JsonSyncSettingsRepository(dir: File = AppData.dir) : SyncSettingsReposito
                 "parts" to SyncPart.entries.filter { it in settings.parts }.map { it.name },
                 "key" to settings.key?.let { mapOf("salt" to encode(it.salt), "iterations" to it.iterations, "secret" to encode(it.secret)) },
                 "lastPush" to settings.lastPushMillis,
+                "pushedConversations" to settings.pushedConversations,
             ),
         )
         val temp = File(file.parentFile, file.name + ".tmp")

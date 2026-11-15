@@ -36,6 +36,8 @@ fun main() {
     val instance = SingleInstance.acquire(AppData.dir) ?: exitProcess(0)
     // State restored from a sync repository waits for this moment: before anything is loaded.
     val restored = runCatching { AerieServices.applyPendingRestore() }.onFailure { System.err.println("Aerie: could not apply the restore: ${it.message}") }.getOrDefault(false)
+    // Also at every start, so one that could not be placed last time is tried again.
+    runCatching { AerieServices.placeRestoredConversations() }.onFailure { System.err.println("Aerie: could not place the restored Claude conversations: ${it.message}") }
     var wakeUps by mutableIntStateOf(0)
     instance.listenForWakeUps { wakeUps++ }
     val services = AerieServices(justRestored = restored)

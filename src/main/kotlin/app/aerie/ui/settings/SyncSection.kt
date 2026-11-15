@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.aerie.app.AerieServices
+import app.aerie.sync.application.ConversationSync
 import app.aerie.sync.application.OpenSyncRepository
 import app.aerie.sync.application.RemoteBranches
 import app.aerie.sync.application.SyncException
@@ -356,10 +358,29 @@ private fun Parts(settings: SyncSettings, services: AerieServices) {
                 Column {
                     Text(part.label, color = AerieColors.text, fontSize = 13.sp)
                     Text(part.detail, color = AerieColors.textMuted, fontSize = 11.sp)
+                    if (part == SyncPart.Conversations) ConversationsFound(services)
                 }
             }
         }
     }
+}
+
+/** How many of the workspaces' Claude conversations are on this computer, and their size (read off the UI thread). */
+@Composable
+private fun ConversationsFound(services: AerieServices) {
+    val found by produceState<ConversationSync.Found?>(null) {
+        value = withContext(Dispatchers.IO) { runCatching { services.conversationSync.found() }.getOrNull() }
+    }
+    val text = when (val f = found) {
+        null -> "Looking for them…"
+        else -> if (f.count == 0) {
+            "None of your workspaces has a Claude conversation on this computer yet."
+        } else {
+            "${f.count} on this computer, ${formatSize(f.bytes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())} " +
+                "(about a quarter of that once compressed). The first push sends them whole, later ones only what was added."
+        }
+    }
+    Text(text, color = AerieColors.textMuted, fontSize = 11.sp)
 }
 
 /** A framed step of the flow; [done] tints its edge green. */

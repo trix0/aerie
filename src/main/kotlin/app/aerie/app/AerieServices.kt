@@ -4,6 +4,7 @@ import app.aerie.agents.application.CreatePreset
 import app.aerie.agents.application.DeletePreset
 import app.aerie.agents.application.PresetStore
 import app.aerie.agents.application.UpdatePreset
+import app.aerie.agents.domain.Conversations
 import app.aerie.agents.domain.ShellSyntax
 import app.aerie.agents.infrastructure.JsonPresetRepository
 import app.aerie.automation.api.McpHttpServer
@@ -12,6 +13,8 @@ import app.aerie.automation.application.AerieAutomation
 import app.aerie.automation.application.SyncAutomation
 import app.aerie.sync.application.ChangeSyncPassword
 import app.aerie.sync.application.ConnectSync
+import app.aerie.sync.application.ConversationSync
+import app.aerie.sync.application.PlaceConversations
 import app.aerie.sync.application.ListSyncBranches
 import app.aerie.sync.application.OpenSyncRepository
 import app.aerie.sync.application.PushState
@@ -20,6 +23,7 @@ import app.aerie.sync.application.SyncStore
 import app.aerie.sync.application.UpdateSyncSettings
 import app.aerie.sync.infrastructure.AesGcmSyncCipher
 import app.aerie.sync.infrastructure.AppDataStateFiles
+import app.aerie.sync.infrastructure.ClaudeConversationFiles
 import app.aerie.sync.infrastructure.GitSyncRemote
 import app.aerie.sync.infrastructure.JsonSyncSettingsRepository
 import app.aerie.sync.infrastructure.ZipSnapshotCodec
@@ -305,18 +309,25 @@ class AerieServices(private val justRestored: Boolean = false) {
     val syncStore = SyncStore(JsonSyncSettingsRepository())
     val updateSync = UpdateSyncSettings(syncStore)
     val connectSync = ConnectSync(syncStore, syncRemote, syncCipher)
-    val pushState = PushState(syncStore, stateFiles, snapshotCodec, syncCipher, syncRemote, clock) {
+    /** The Claude conversations of every project's workspaces and master terminal (Settings › Sync › Claude conversations). */
+    val conversationSync = ConversationSync(ClaudeConversationFiles(), snapshotCodec, syncCipher) {
+        projects.all().flatMap { (project, store) ->
+            store.canvas.value.allWorkspaces.map { Conversations.idFor(it.id.value) } + MasterTerminal.conversationOf(project.id)
+        }.toSet()
+    }
+    val pushState = PushState(syncStore, stateFiles, snapshotCodec, syncCipher, syncRemote, clock, conversationSync) {
         rememberProjectRemotes() // the snapshot tells other computers where to clone each project from
         projects.flush()
         saveTranscripts()
     }
-    val restoreState = RestoreState(syncStore, stateFiles, snapshotCodec, syncCipher, syncRemote)
+    val restoreState = RestoreState(syncStore, stateFiles, snapshotCodec, syncCipher, syncRemote, conversationSync)
     val changeSyncPassword = ChangeSyncPassword(syncStore, syncCipher, pushState)
     val listSyncBranches = ListSyncBranches(syncRemote)
     val openSyncRepository = OpenSyncRepository(syncRemote)
     private val syncAutomation = SyncAutomation(
         syncStore, updateSync, pushState, listSyncBranches, openSyncRepository, clock,
         thisComputer = setUpThisComputer, checkThisComputer = ::checkThisComputer, projectOf = { automation.resolveProject(it) },
+        conversationsFound = conversationSync::found,
     )
 
     val apiServer: McpHttpServer = McpHttpServer(McpTools(automation, syncAutomation), apiSettings)
@@ -334,6 +345,9 @@ class AerieServices(private val justRestored: Boolean = false) {
     companion object {
         /** Moves a restore staged by [RestoreState] into place; call before anything is loaded. */
         fun applyPendingRestore(): Boolean = AppDataStateFiles().applyStaged()
+
+        /** Puts restored Claude conversations where Claude Code looks for them; call before any terminal starts. */
+        fun placeRestoredConversations(): Int = PlaceConversations(ClaudeConversationFiles())()
     }
 
     init {

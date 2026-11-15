@@ -3,6 +3,7 @@ package app.aerie.sync.application
 import app.aerie.shared.kernel.Clock
 import app.aerie.sync.domain.SyncKey
 import app.aerie.sync.domain.SyncManifest
+import app.aerie.sync.domain.SyncPart
 import app.aerie.sync.domain.SyncSnapshot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +20,8 @@ class PushState(
     private val cipher: SyncCipher,
     private val remote: SyncRemote,
     private val clock: Clock,
+    /** The Claude conversations, when they can be synced here (null: never, e.g. in tests of the rest). */
+    private val conversations: ConversationSync? = null,
     private val saveFirst: () -> Unit,
 ) {
     private val running = MutableStateFlow(false)
@@ -26,7 +29,8 @@ class PushState(
     /** Whether a push is under way. */
     val pushing: StateFlow<Boolean> = running.asStateFlow()
 
-    data class Pushed(val files: Int, val bytes: Int)
+    /** [files] in the snapshot, [bytes] sent in all; [conversations] changed of them, weighing [conversationBytes]. */
+    data class Pushed(val files: Int, val bytes: Int, val conversations: Int = 0, val conversationBytes: Int = 0)
 
     /**
      * Pushes, sealed with the stored key, or with [newKey] (a new password) which is then kept for the next pushes.
@@ -45,7 +49,8 @@ class PushState(
             running.value = true
         }
         try {
-            val existing = remote.fetch(url, settings.branch)?.sealed
+            val fetched = remote.fetch(url, settings.branch)
+            val existing = fetched?.sealed
             if (existing != null) {
                 try {
                     cipher.open(key, existing)
@@ -61,12 +66,22 @@ class PushState(
             val manifest = SyncManifest(SyncManifest.FORMAT, now, files.machine(), files.home(), settings.parts)
             val snapshot = SyncSnapshot(manifest, files.readAll())
             val sealed = cipher.seal(newKey ?: key, codec.encode(snapshot))
-            remote.push(url, settings.branch, sealed, if (newKey != null) "Aerie state from ${manifest.machine} (new password)" else "Aerie state from ${manifest.machine}")
+            val there = fetched?.conversations.orEmpty()
+            // Unticked, the conversations leave the repository: they may hold work the user no longer wants there.
+            val planned = if (SyncPart.Conversations in settings.parts && conversations != null) {
+                conversations.changes(newKey ?: key, key, there, settings.pushedConversations)
+            } else {
+                ConversationSync.Planned(there.keys.map { ConversationChange.Remove(it) }, emptyMap(), 0)
+            }
+            val message = if (newKey != null) "Aerie state from ${manifest.machine} (new password)" else "Aerie state from ${manifest.machine}"
+            remote.push(url, settings.branch, sealed, planned.changes, message)
             store.change {
                 if (it.repoUrl != url) it
-                else it.copy(lastPushMillis = if (it.branch == settings.branch) now else it.lastPushMillis, key = newKey ?: it.key)
+                else if (it.branch != settings.branch) it.copy(key = newKey ?: it.key)
+                else it.copy(lastPushMillis = now, key = newKey ?: it.key, pushedConversations = planned.pushed)
             }
-            return Pushed(snapshot.files.size, sealed.size)
+            val sent = planned.changes.count { it !is ConversationChange.Remove }
+            return Pushed(snapshot.files.size, sealed.size + planned.bytes, sent, planned.bytes)
         } finally {
             running.value = false
         }

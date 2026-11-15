@@ -21,16 +21,26 @@ class SyncKey(val salt: ByteArray, val iterations: Int, val secret: ByteArray) {
 data class SyncSettings(
     val repoUrl: String? = null,
     val branch: String? = null,
-    val parts: Set<SyncPart> = SyncPart.entries.toSet(),
+    val parts: Set<SyncPart> = DEFAULT_PARTS,
     val key: SyncKey? = null,
     val lastPushMillis: Long? = null,
+    /**
+     * The conversations in the repository and the hash of what was pushed of each (by conversation id), so a push
+     * uploads only those that changed. Belongs to the repository and branch: a new one starts empty.
+     */
+    val pushedConversations: Map<String, String> = emptyMap(),
 ) {
+    companion object {
+        /** Everything but the conversations, which can be large and hold work context: those the user ticks. */
+        val DEFAULT_PARTS: Set<SyncPart> = SyncPart.entries.toSet() - SyncPart.Conversations
+    }
+
     val connected: Boolean get() = !repoUrl.isNullOrBlank() && key != null
 
     /** A new repository needs a new password: the old key belongs to the old one. */
     fun withRepo(url: String?): SyncSettings {
         val clean = url?.trim()?.ifEmpty { null }
-        return if (clean == repoUrl) this else copy(repoUrl = clean, branch = null, key = null, lastPushMillis = null)
+        return if (clean == repoUrl) this else copy(repoUrl = clean, branch = null, key = null, lastPushMillis = null, pushedConversations = emptyMap())
     }
 
     /**
@@ -39,7 +49,7 @@ data class SyncSettings(
      */
     fun withBranch(name: String?): SyncSettings {
         val clean = SyncBranch.clean(name)
-        return if (clean == branch) this else copy(branch = clean, lastPushMillis = null)
+        return if (clean == branch) this else copy(branch = clean, lastPushMillis = null, pushedConversations = emptyMap())
     }
 
     fun withPart(part: SyncPart, on: Boolean): SyncSettings = copy(parts = if (on) parts + part else parts - part)

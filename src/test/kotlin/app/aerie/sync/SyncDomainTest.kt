@@ -89,7 +89,8 @@ class SyncDomainTest {
         assertTrue(s.connected)
         assertFalse(s.withRepo("b").connected)
         assertTrue(s.withRepo(" a ").connected)
-        assertEquals(SyncPart.entries.toSet() - SyncPart.Scrollback, s.withPart(SyncPart.Scrollback, false).parts)
+        assertEquals(SyncSettings.DEFAULT_PARTS - SyncPart.Scrollback, s.withPart(SyncPart.Scrollback, false).parts)
+        assertFalse(SyncPart.Conversations in SyncSettings().parts) // large, and may hold work context: the user ticks it
     }
 
     @Test fun `a branch is kept with its repository and checked for git's rules`() {

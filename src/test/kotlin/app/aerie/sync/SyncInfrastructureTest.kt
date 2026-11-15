@@ -113,7 +113,7 @@ class SyncInfrastructureTest {
             val restore = RestoreState(storeB, AppDataStateFiles(b), ZipSnapshotCodec(), cipher, GitSyncRemote(File(b, "sync/repo"), git))
             assertFailsWith<WrongPassword> { restore(url, null, "nope".toCharArray()) }
             val manifest = restore(url, null, "pw".toCharArray())
-            assertEquals(SyncPart.entries.toSet() - SyncPart.Settings, manifest.parts)
+            assertEquals(SyncPart.entries.toSet() - SyncPart.Settings - SyncPart.Conversations, manifest.parts)
             assertTrue(storeB.settings.value.connected)
             assertTrue(AppDataStateFiles(b).applyStaged())
             assertEquals("scrollback", File(b, "transcripts/t_1.txt").readText())
