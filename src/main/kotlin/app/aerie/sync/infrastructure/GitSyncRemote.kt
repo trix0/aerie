@@ -104,7 +104,20 @@ class GitSyncRemote(
     private fun failure(what: String, result: Result): SyncException {
         val detail = (result.err.ifBlank { result.out }).lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("hint:") }
             .joinToString(" ").take(400)
-        return SyncException("Could not $what${if (detail.isEmpty()) "." else ": $detail"}")
+        return SyncException("Could not $what${if (detail.isEmpty()) "." else ": $detail"}${hint(detail)}")
+    }
+
+    /** What to do about the usual login problems (git runs without a terminal here, so it cannot ask anything). */
+    private fun hint(detail: String): String = when {
+        detail.contains("Host key verification failed", ignoreCase = true) ->
+            " — SSH has not met this server yet and cannot ask you to trust it here. Use the repository's HTTPS address " +
+                "(https://…) instead, or run `ssh -T git@<host>` once in a terminal and answer yes."
+        detail.contains("Permission denied (publickey)", ignoreCase = true) ->
+            " — the server accepted no SSH key from this computer. Use the repository's HTTPS address (https://…) instead, " +
+                "or add an SSH key of this computer to your account."
+        detail.contains("could not read Username", ignoreCase = true) || detail.contains("terminal prompts disabled", ignoreCase = true) ->
+            " — git has no login for this server yet. Sign in once in a terminal, e.g. `git ls-remote <address>`, then try again."
+        else -> ""
     }
 
     private fun run(vararg args: String): Result {
