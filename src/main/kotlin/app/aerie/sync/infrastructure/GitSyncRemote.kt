@@ -2,6 +2,7 @@ package app.aerie.sync.infrastructure
 
 import app.aerie.git.infrastructure.GitCliWorktrees
 import app.aerie.shared.files.AppData
+import app.aerie.sync.application.RemoteBranches
 import app.aerie.sync.application.SyncException
 import app.aerie.sync.application.SyncRemote
 import java.io.File
@@ -20,30 +21,58 @@ class GitSyncRemote(
 ) : SyncRemote {
 
     @Synchronized
-    override fun fetch(url: String): ByteArray? {
-        prepare(url)
+    override fun fetch(url: String, branch: String?): ByteArray? {
+        prepare(url, branch)
         return File(dir, SNAPSHOT).takeIf { it.isFile }?.readBytes()
     }
 
     @Synchronized
-    override fun push(url: String, sealed: ByteArray, message: String) {
+    override fun branches(url: String): RemoteBranches {
+        connect(url)
+        return listRemote()
+    }
+
+    @Synchronized
+    override fun push(url: String, branch: String?, sealed: ByteArray, message: String) {
         var attempt = 0
         while (true) {
-            val branch = prepare(url)
+            val target = prepare(url, branch)
             File(dir, SNAPSHOT).writeBytes(sealed)
             File(dir, "README.md").writeText(README)
             check(run("add", SNAPSHOT, "README.md"), "prepare the commit")
             val identity = if (run("config", "user.email").out.isBlank()) listOf("-c", "user.name=Aerie", "-c", "user.email=aerie@localhost") else emptyList()
             check(run(*(identity + listOf("commit", "--quiet", "-m", message)).toTypedArray()), "commit the snapshot")
-            val pushed = run("push", "--quiet", "origin", "HEAD:refs/heads/$branch")
+            val pushed = run("push", "--quiet", "origin", "HEAD:refs/heads/$target")
             if (pushed.ok) return
             // Another computer pushed in the meantime: start again from its commit (the newest state wins).
             if (++attempt >= 2 || !pushed.err.contains("rejected")) throw failure("push to the repository", pushed)
         }
     }
 
-    /** Brings the local copy to the repository's newest commit; returns the branch to push to. */
-    private fun prepare(url: String): String {
+    /**
+     * Brings the local copy to the newest commit of [wanted] (null: the repository's default branch); returns the branch
+     * to push to. A branch the repository does not have yet starts empty, and the first push creates it.
+     */
+    private fun prepare(url: String, wanted: String?): String {
+        connect(url)
+        val remote = listRemote()
+        val branch = wanted ?: remote.default
+        if (branch == null || branch !in remote.names) {
+            val name = branch ?: DEFAULT_BRANCH
+            // Nothing there yet: an unborn branch with an empty index, so the first commit holds only Aerie's files.
+            run("update-ref", "-d", "refs/heads/$name")
+            check(run("symbolic-ref", "HEAD", "refs/heads/$name"), "start the branch $name")
+            run("read-tree", "--empty")
+            File(dir, SNAPSHOT).delete()
+            return name
+        }
+        check(run("fetch", "--quiet", "--depth", "1", "origin", branch), "fetch from the repository")
+        check(run("checkout", "--quiet", "-f", "-B", branch, "FETCH_HEAD"), "read the repository")
+        return branch
+    }
+
+    /** Makes the local copy point at [url] (a fresh one when it pointed somewhere else). */
+    private fun connect(url: String) {
         val remoteUrl = if (File(dir, ".git").isDirectory) run("config", "--get", "remote.origin.url").out.trim() else null
         if (remoteUrl != url) {
             dir.deleteRecursively()
@@ -51,20 +80,17 @@ class GitSyncRemote(
             check(run("init", "--quiet"), "set up the local copy")
             check(run("remote", "add", "origin", url), "set up the local copy")
         }
+    }
+
+    private fun listRemote(): RemoteBranches {
         val head = run("ls-remote", "--symref", "origin", "HEAD")
         if (!head.ok) throw failure("reach the repository", head)
+        val heads = run("ls-remote", "--heads", "origin").out.lines()
+            .mapNotNull { Regex("refs/heads/(\\S+)$").find(it.trim())?.groupValues?.get(1) }.sorted()
         // HEAD may point to a branch that does not exist (a new repository whose first push went to another one).
-        val heads = run("ls-remote", "--heads", "origin").out.lines().mapNotNull { Regex("refs/heads/(\\S+)$").find(it.trim())?.groupValues?.get(1) }
-        val branch = Regex("ref: refs/heads/(\\S+)\\s+HEAD").find(head.out)?.groupValues?.get(1)?.takeIf { it in heads }
+        val default = Regex("ref: refs/heads/(\\S+)\\s+HEAD").find(head.out)?.groupValues?.get(1)?.takeIf { it in heads }
             ?: listOf(DEFAULT_BRANCH, "master").firstOrNull { it in heads } ?: heads.firstOrNull()
-        if (branch == null) {
-            // An empty repository: the first push creates its main branch.
-            if (!run("rev-parse", "--verify", "--quiet", "HEAD").ok) run("symbolic-ref", "HEAD", "refs/heads/$DEFAULT_BRANCH")
-            return run("branch", "--show-current").out.trim().ifEmpty { DEFAULT_BRANCH }
-        }
-        check(run("fetch", "--quiet", "--depth", "1", "origin", branch), "fetch from the repository")
-        check(run("checkout", "--quiet", "-f", "-B", branch, "FETCH_HEAD"), "read the repository")
-        return branch
+        return RemoteBranches(heads, default)
     }
 
     private class Result(val code: Int, val out: String, val err: String) {

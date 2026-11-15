@@ -1,6 +1,7 @@
 package app.aerie.automation.application
 
 import app.aerie.shared.kernel.Clock
+import app.aerie.sync.application.ListSyncBranches
 import app.aerie.sync.application.PushState
 import app.aerie.sync.application.SyncException
 import app.aerie.sync.application.SyncStore
@@ -15,12 +16,14 @@ class SyncAutomation(
     private val store: SyncStore,
     private val update: UpdateSyncSettings,
     private val push: PushState,
+    private val listBranches: ListSyncBranches,
     private val clock: Clock,
 ) {
     fun status(): Map<String, Any?> {
         val s = store.settings.value
         return mapOf(
             "repository" to s.repoUrl,
+            "branch" to (s.branch ?: "(the repository's default branch)"),
             "connected" to s.connected,
             "parts" to SyncPart.entries.associate { it.name.lowercase() to (it in s.parts) },
             "lastPushSecondsAgo" to s.lastPushMillis?.let { (clock.nowMillis() - it) / 1000 },
@@ -32,6 +35,22 @@ class SyncAutomation(
     fun setRepository(url: String?): Map<String, Any?> {
         update.setRepo(url)
         return status()
+    }
+
+    /** Blank: the repository's default branch. */
+    fun setBranch(name: String?): Map<String, Any?> = try {
+        update.setBranch(name)
+        status()
+    } catch (e: SyncException) {
+        throw AutomationException(e.message ?: "Not a valid branch name.")
+    }
+
+    fun branches(): Map<String, Any?> = try {
+        val url = store.settings.value.repoUrl ?: throw AutomationException("No sync repository yet: set one with set_sync.")
+        val found = listBranches(url)
+        mapOf("branches" to found.names, "default" to found.default, "current" to store.settings.value.branch)
+    } catch (e: SyncException) {
+        throw AutomationException(e.message ?: "Could not list the branches.")
     }
 
     fun setParts(parts: Map<String, Boolean>): Map<String, Any?> {

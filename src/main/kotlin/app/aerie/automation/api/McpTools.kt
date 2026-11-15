@@ -108,17 +108,25 @@ class McpTools(private val automation: AerieAutomation, private val sync: SyncAu
 
         Tool(
             "set_sync",
-            "Choose the sync repository and/or which parts are synced; values not given stay as they are. A new repository " +
-                "needs the user to connect again with a password in Settings › Sync.",
+            "Choose the sync repository, its branch and/or which parts are synced; values not given stay as they are. A new " +
+                "repository needs the user to connect again with a password in Settings › Sync (and resets the branch).",
             listOf(
                 Param("repository", "string", "Git URL of the user's own (private) repository, e.g. git@github.com:me/aerie-state.git; empty to clear"),
+                Param("branch", "string", "Branch to push to and restore from (created on the first push if missing); empty for the repository's default branch"),
                 Param("parts", "object", "Part name to \"true\"/\"false\": ${SyncPart.entries.joinToString { it.name.lowercase() }}"),
             ),
         ) { a ->
             a.stringOrNull("repository")?.let { sync.setRepository(it) }
+            a.stringOrNull("branch")?.let { sync.setBranch(it) }
             a.stringMapOrNull("parts")?.let { parts -> sync.setParts(parts.mapValues { it.value.toBoolean() }) }
             sync.status()
         },
+
+        Tool(
+            "list_sync_branches",
+            "The branches of the sync repository (asks the repository through git), its default branch and the one Aerie pushes to.",
+            emptyList(),
+        ) { sync.branches() },
 
         Tool(
             "push_sync",

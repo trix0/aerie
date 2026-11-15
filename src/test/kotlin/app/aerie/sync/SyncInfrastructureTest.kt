@@ -110,8 +110,8 @@ class SyncInfrastructureTest {
             File(b, "settings.json").writeText("""{"theme": "Light"}""")
             val storeB = SyncStore(JsonSyncSettingsRepository(b))
             val restore = RestoreState(storeB, AppDataStateFiles(b), ZipSnapshotCodec(), cipher, GitSyncRemote(File(b, "sync/repo"), git))
-            assertFailsWith<WrongPassword> { restore(url, "nope".toCharArray()) }
-            val manifest = restore(url, "pw".toCharArray())
+            assertFailsWith<WrongPassword> { restore(url, null, "nope".toCharArray()) }
+            val manifest = restore(url, null, "pw".toCharArray())
             assertEquals(SyncPart.entries.toSet() - SyncPart.Settings, manifest.parts)
             assertTrue(storeB.settings.value.connected)
             assertTrue(AppDataStateFiles(b).applyStaged())
@@ -137,6 +137,51 @@ class SyncInfrastructureTest {
             val connectD = ConnectSync(storeD, GitSyncRemote(File(root, "d/sync/repo"), git), cipher)
             assertFailsWith<WrongPassword> { connectD("pw".toCharArray()) }
             assertTrue(connectD("new pw".toCharArray()))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun `pushes go to the chosen branch, created on the first push, and restore reads from it`() {
+        val git = GitCliWorktrees.findGit()
+        val root = Files.createTempDirectory("aerie-sync-branch").toFile()
+        try {
+            val bare = File(root, "remote.git")
+            ProcessBuilder(git, "init", "--bare", "--quiet", bare.path).start().waitFor()
+            val url = bare.absolutePath
+            val a = File(root, "a").apply { mkdirs() }
+            File(a, "settings.json").writeText("""{"theme": "Dark"}""")
+            val storeA = SyncStore(JsonSyncSettingsRepository(a))
+            val remoteA = GitSyncRemote(File(a, "sync/repo"), git)
+            val push = PushState(storeA, AppDataStateFiles(a), ZipSnapshotCodec(), cipher, remoteA, Clock { 1000L }) {}
+
+            // First on the default branch, then on another one: the default keeps its own snapshot.
+            UpdateSyncSettings(storeA).setRepo(url)
+            ConnectSync(storeA, remoteA, cipher)("pw".toCharArray())
+            push()
+            val onMain = remoteA.fetch(url, null)!!
+            UpdateSyncSettings(storeA).setBranch("aerie/laptop")
+            assertEquals("aerie/laptop", SyncStore(JsonSyncSettingsRepository(a)).settings.value.branch)
+            assertEquals(null, remoteA.fetch(url, "aerie/laptop")) // not pushed there yet
+            File(a, "settings.json").writeText("""{"theme": "Light"}""")
+            push()
+            val branches = remoteA.branches(url)
+            assertEquals(listOf("aerie/laptop", "main"), branches.names)
+            assertEquals("main", branches.default)
+            assertContentEquals(onMain, remoteA.fetch(url, "main"))
+            assertTrue(remoteA.fetch(url, "aerie/laptop") != null)
+            push() // a second push on the branch goes on top of the first
+
+            // Another computer restores from that branch and keeps pushing there.
+            val b = File(root, "b").apply { mkdirs() }
+            val storeB = SyncStore(JsonSyncSettingsRepository(b))
+            val restore = RestoreState(storeB, AppDataStateFiles(b), ZipSnapshotCodec(), cipher, GitSyncRemote(File(b, "sync/repo"), git))
+            assertFailsWith<SyncException> { restore(url, "nowhere", "pw".toCharArray()) }
+            restore(url, "aerie/laptop", "pw".toCharArray())
+            assertEquals("aerie/laptop", storeB.settings.value.branch)
+            assertTrue(AppDataStateFiles(b).applyStaged())
+            assertEquals("""{"theme": "Light"}""", File(b, "settings.json").readText())
+            assertFailsWith<SyncException> { UpdateSyncSettings(storeB).setBranch("no spaces") }
         } finally {
             root.deleteRecursively()
         }

@@ -2,6 +2,8 @@ package app.aerie.sync
 
 import app.aerie.shared.json.MiniJson
 import app.aerie.sync.domain.HomeRewrite
+import app.aerie.sync.domain.SyncBranch
+import app.aerie.sync.domain.SyncKey
 import app.aerie.sync.domain.SyncManifest
 import app.aerie.sync.domain.SyncPart
 import app.aerie.sync.domain.SyncSettings
@@ -9,6 +11,7 @@ import app.aerie.sync.domain.SyncSnapshot
 import app.aerie.sync.domain.SyncedFiles
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -71,5 +74,18 @@ class SyncDomainTest {
         assertFalse(s.withRepo("b").connected)
         assertTrue(s.withRepo(" a ").connected)
         assertEquals(SyncPart.entries.toSet() - SyncPart.Scrollback, s.withPart(SyncPart.Scrollback, false).parts)
+    }
+
+    @Test fun `a branch is kept with its repository and checked for git's rules`() {
+        val s = SyncSettings(repoUrl = "a", key = SyncKey(byteArrayOf(1), 1, byteArrayOf(2)), lastPushMillis = 5)
+        val onBranch = s.withBranch(" aerie/state ")
+        assertEquals("aerie/state", onBranch.branch)
+        assertTrue(onBranch.connected) // same repository: the key stays
+        assertNull(onBranch.lastPushMillis)
+        assertNull(onBranch.withBranch("  ").branch)
+        assertNull(onBranch.withRepo("b").branch) // another repository starts on its default branch
+        listOf("main", "aerie/state", "v1.2", "my_branch-2").forEach { assertTrue(SyncBranch.isValid(it), it) }
+        listOf("-x", "a..b", "a b", "a/", "/a", ".a", "a.lock", "a//b", "a/.b", "a~1", "a:b", "x.").forEach { assertFalse(SyncBranch.isValid(it), it) }
+        assertFailsWith<IllegalArgumentException> { s.withBranch("bad name") }
     }
 }

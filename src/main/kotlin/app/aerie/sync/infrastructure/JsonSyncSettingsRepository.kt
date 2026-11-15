@@ -21,6 +21,7 @@ class JsonSyncSettingsRepository(dir: File = AppData.dir) : SyncSettingsReposito
         }
         return SyncSettings(
             repoUrl = m["repo"] as? String,
+            branch = m["branch"] as? String,
             parts = (m["parts"] as? List<*>)?.mapNotNull { name -> SyncPart.entries.firstOrNull { it.name == name } }?.toSet()
                 ?: SyncPart.entries.toSet(),
             key = key,
@@ -33,6 +34,7 @@ class JsonSyncSettingsRepository(dir: File = AppData.dir) : SyncSettingsReposito
         val text = MiniJson.write(
             mapOf(
                 "repo" to settings.repoUrl,
+                "branch" to settings.branch,
                 "parts" to SyncPart.entries.filter { it in settings.parts }.map { it.name },
                 "key" to settings.key?.let { mapOf("salt" to encode(it.salt), "iterations" to it.iterations, "secret" to encode(it.secret)) },
                 "lastPush" to settings.lastPushMillis,

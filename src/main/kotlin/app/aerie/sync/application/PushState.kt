@@ -45,7 +45,7 @@ class PushState(
             running.value = true
         }
         try {
-            val existing = remote.fetch(url)
+            val existing = remote.fetch(url, settings.branch)
             if (existing != null) {
                 try {
                     cipher.open(key, existing)
@@ -61,8 +61,11 @@ class PushState(
             val manifest = SyncManifest(SyncManifest.FORMAT, now, files.machine(), files.home(), settings.parts)
             val snapshot = SyncSnapshot(manifest, files.readAll())
             val sealed = cipher.seal(newKey ?: key, codec.encode(snapshot))
-            remote.push(url, sealed, if (newKey != null) "Aerie state from ${manifest.machine} (new password)" else "Aerie state from ${manifest.machine}")
-            store.change { if (it.repoUrl == url) it.copy(lastPushMillis = now, key = newKey ?: it.key) else it }
+            remote.push(url, settings.branch, sealed, if (newKey != null) "Aerie state from ${manifest.machine} (new password)" else "Aerie state from ${manifest.machine}")
+            store.change {
+                if (it.repoUrl != url) it
+                else it.copy(lastPushMillis = if (it.branch == settings.branch) now else it.lastPushMillis, key = newKey ?: it.key)
+            }
             return Pushed(snapshot.files.size, sealed.size)
         } finally {
             running.value = false

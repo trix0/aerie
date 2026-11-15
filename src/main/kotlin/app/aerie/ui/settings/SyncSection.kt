@@ -1,11 +1,15 @@
 package app.aerie.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -23,7 +27,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.aerie.app.AerieServices
+import app.aerie.sync.application.RemoteBranches
 import app.aerie.sync.application.SyncException
+import app.aerie.sync.domain.SyncBranch
 import app.aerie.sync.domain.SyncPart
 import app.aerie.ui.common.AerieColors
 import app.aerie.ui.common.primaryModifierLabel
@@ -50,6 +56,10 @@ fun SyncSection(services: AerieServices, onPush: () -> Unit, onQuit: () -> Unit)
     var changing by remember { mutableStateOf(false) }
     var repeat by remember { mutableStateOf("") }
     var restored by remember { mutableStateOf(services.restorePending) }
+    var branch by remember { mutableStateOf(settings.branch.orEmpty()) }
+    var remoteBranches by remember { mutableStateOf<RemoteBranches?>(null) }
+    var branchMenu by remember { mutableStateOf(false) }
+    var loadingBranches by remember { mutableStateOf(false) }
     val sameRepo = repo.trim() == settings.repoUrl.orEmpty()
     val connected = settings.connected && sameRepo
 
@@ -76,6 +86,58 @@ fun SyncSection(services: AerieServices, onPush: () -> Unit, onQuit: () -> Unit)
         repo, { repo = it }, Modifier.fillMaxWidth(), singleLine = true,
         label = { Text("Repository") }, placeholder = { Text("git@github.com:you/aerie-state.git") },
     )
+    val branchValid = branch.isBlank() || SyncBranch.isValid(branch.trim())
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            branch,
+            { value ->
+                branch = value
+                // While connected the branch applies at once; otherwise with Connect or Restore.
+                if (connected && (value.isBlank() || SyncBranch.isValid(value.trim()))) services.updateSync.setBranch(value)
+            },
+            Modifier.weight(1f), singleLine = true,
+            label = { Text("Branch") }, placeholder = { Text("The repository's default branch") },
+            isError = !branchValid,
+            supportingText = if (branchValid) null else ({ Text("Use letters, digits, '.', '_', '-' and '/'.") }),
+        )
+        Box {
+            OutlinedButton(
+                onClick = {
+                    val url = repo.trim()
+                    loadingBranches = true
+                    scope.launch {
+                        try {
+                            remoteBranches = withContext(Dispatchers.IO) { services.listSyncBranches(url) }
+                            branchMenu = true
+                        } catch (e: SyncException) {
+                            outcome = (e.message ?: "Could not list the branches.") to true
+                        } finally {
+                            loadingBranches = false
+                        }
+                    }
+                },
+                enabled = repo.isNotBlank() && !loadingBranches && busy == null,
+            ) { Text(if (loadingBranches) "Loading…" else "Branches ▾") }
+            DropdownMenu(branchMenu, { branchMenu = false }, Modifier.heightIn(max = 320.dp)) {
+                val found = remoteBranches
+                fun pick(name: String) {
+                    branchMenu = false
+                    branch = name
+                    if (connected) services.updateSync.setBranch(name)
+                }
+                DropdownMenuItem(
+                    text = { Text((if (branch.isBlank()) "✓  " else "     ") + "Default" + (found?.default?.let { " ($it)" } ?: "")) },
+                    onClick = { pick("") },
+                )
+                found?.names?.forEach { name ->
+                    DropdownMenuItem(text = { Text((if (branch.trim() == name) "✓  " else "     ") + name) }, onClick = { pick(name) })
+                }
+                if (found != null && found.names.isEmpty()) {
+                    DropdownMenuItem(text = { Text("     No branches yet: type a name to create one", color = AerieColors.textMuted) }, onClick = {}, enabled = false)
+                }
+            }
+        }
+    }
 
     Text("Sync", color = AerieColors.text, fontSize = 13.sp)
     Column {
@@ -144,13 +206,15 @@ fun SyncSection(services: AerieServices, onPush: () -> Unit, onQuit: () -> Unit)
                     val chars = password.toCharArray()
                     password = ""
                     val url = repo.trim()
+                    val onBranch = branch
                     run("Connecting…") {
                         services.updateSync.setRepo(url)
+                        services.updateSync.setBranch(onBranch)
                         if (services.connectSync(chars)) "Connected. The repository already held a snapshot; the next push replaces it."
                         else "Connected. Push with ${primaryModifierLabel}S."
                     }
                 },
-                enabled = busy == null && repo.isNotBlank() && password.isNotEmpty(),
+                enabled = busy == null && repo.isNotBlank() && password.isNotEmpty() && branchValid,
             ) { Text("Connect") }
             OutlinedButton(onClick = { restoring = !restoring }, enabled = busy == null) { Text("Restore from it…") }
         }
@@ -167,15 +231,16 @@ fun SyncSection(services: AerieServices, onPush: () -> Unit, onQuit: () -> Unit)
                 val chars = password.toCharArray()
                 password = ""
                 val url = repo.trim()
+                val fromBranch = branch
                 run("Restoring…") {
-                    val manifest = services.restoreState(url, chars)
+                    val manifest = services.restoreState(url, fromBranch, chars)
                     restored = true
                     restoring = false
                     val at = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(manifest.createdAtMillis))
                     "Restored the state pushed from ${manifest.machine} on $at. Quit Aerie and open it again to finish."
                 }
             },
-            enabled = busy == null && repo.isNotBlank() && password.isNotEmpty(),
+            enabled = busy == null && repo.isNotBlank() && password.isNotEmpty() && branchValid,
         ) { Text("Restore with this password") }
     }
 

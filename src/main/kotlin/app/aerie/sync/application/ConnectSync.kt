@@ -8,8 +8,9 @@ class ConnectSync(private val store: SyncStore, private val remote: SyncRemote, 
     /** @return whether the repository already held a snapshot. */
     operator fun invoke(password: CharArray): Boolean {
         if (password.isEmpty()) throw SyncException("Choose a password.")
-        val url = store.settings.value.repoUrl ?: throw SyncException("Choose a repository first.")
-        val existing = remote.fetch(url)
+        val settings = store.settings.value
+        val url = settings.repoUrl ?: throw SyncException("Choose a repository first.")
+        val existing = remote.fetch(url, settings.branch)
         val key = if (existing != null) cipher.keyFor(password, existing).also { cipher.open(it, existing) } else cipher.newKey(password)
         password.fill(' ')
         store.change { if (it.repoUrl == url) it.copy(key = key) else it }

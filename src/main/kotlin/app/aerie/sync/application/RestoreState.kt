@@ -1,5 +1,6 @@
 package app.aerie.sync.application
 
+import app.aerie.sync.domain.SyncBranch
 import app.aerie.sync.domain.SyncManifest
 
 /**
@@ -14,9 +15,16 @@ class RestoreState(
     private val cipher: SyncCipher,
     private val remote: SyncRemote,
 ) {
-    operator fun invoke(url: String, password: CharArray): SyncManifest {
+    /** [branch]: the one the snapshot was pushed to (blank: the repository's default branch); later pushes go there too. */
+    operator fun invoke(url: String, branch: String?, password: CharArray): SyncManifest {
         val repo = url.trim().ifEmpty { throw SyncException("Enter the repository's address.") }
-        val sealed = remote.fetch(repo) ?: throw SyncException("Nothing was pushed to this repository yet.")
+        val onBranch = try {
+            SyncBranch.clean(branch)
+        } catch (e: IllegalArgumentException) {
+            throw SyncException(e.message ?: "Not a valid branch name.")
+        }
+        val sealed = remote.fetch(repo, onBranch)
+            ?: throw SyncException(if (onBranch == null) "Nothing was pushed to this repository yet." else "Nothing was pushed to the branch $onBranch yet.")
         val key = cipher.keyFor(password, sealed)
         password.fill(' ')
         val snapshot = try {
@@ -28,7 +36,7 @@ class RestoreState(
         }
         if (snapshot.manifest.format > SyncManifest.FORMAT) throw SyncException("The snapshot comes from a newer Aerie: update Aerie first.")
         files.stage(snapshot.manifest.parts, snapshot.restoredFor(files.home()))
-        store.change { it.withRepo(repo).copy(key = key, parts = snapshot.manifest.parts) }
+        store.change { it.withRepo(repo).copy(branch = onBranch, key = key, parts = snapshot.manifest.parts) }
         return snapshot.manifest
     }
 }

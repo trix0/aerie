@@ -38,11 +38,20 @@ interface SnapshotCodec {
 
 /** Port: the git repository the sealed snapshot is pushed to and fetched from. */
 interface SyncRemote {
-    /** The sealed snapshot in the repository at [url], or null when nothing was pushed there yet. */
-    fun fetch(url: String): ByteArray?
+    /**
+     * The sealed snapshot on [branch] of the repository at [url] (null branch: its default branch), or null when nothing
+     * was pushed there yet (also when the branch does not exist).
+     */
+    fun fetch(url: String, branch: String?): ByteArray?
 
-    fun push(url: String, sealed: ByteArray, message: String)
+    /** Commits [sealed] on [branch] (null: the default branch) and pushes it; a missing branch is created. */
+    fun push(url: String, branch: String?, sealed: ByteArray, message: String)
+
+    /** The branches the repository at [url] has, and which one is its default (null when it has none yet). */
+    fun branches(url: String): RemoteBranches
 }
+
+data class RemoteBranches(val names: List<String>, val default: String?)
 
 /** Port: Aerie's saved files in the app-data folder, and restores waiting for the next start. */
 interface StateFiles {
