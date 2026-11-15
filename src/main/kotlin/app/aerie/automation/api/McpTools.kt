@@ -65,7 +65,7 @@ class Args(
 }
 
 /** The MCP tools: a thin mapping from tool calls to [AerieAutomation]. */
-class McpTools(private val automation: AerieAutomation, private val sync: SyncAutomation) {
+class McpTools(private val automation: AerieAutomation, private val sync: SyncAutomation, private val summaries: app.aerie.automation.application.SummaryAutomation) {
 
     private val statusNames = SessionStatus.entries.map { it.name }
 
@@ -646,6 +646,55 @@ class McpTools(private val automation: AerieAutomation, private val sync: SyncAu
             "Read what a workspace's terminal currently shows (its visible screen, bottom lines) plus its status.",
             listOf(terminal, Param("lines", "integer", "How many bottom lines to return (default 40)"), project),
         ) { a -> automation.readTerminal(a.string("workspace"), a.project, a.number("lines")?.toInt() ?: 40) },
+
+        Tool(
+            "get_workspace_summary",
+            "What a workspace's agent was asked, did and still has open, without reading its whole conversation: the summary written by " +
+                "the user's Claude Code (points citing entry ids; may be missing or behind, see upToDate) and an outline made from the " +
+                "conversation (per prompt: files changed, commands run or failed, questions, last answer, each with its entry id). Then " +
+                "read_conversation with around=<entry> for the details. Works for Claude workspaces and the master terminal.",
+            listOf(terminal, Param("sections", "integer", "How many of the latest outline sections (one per prompt) to return (default 10)"), project),
+        ) { a -> summaries.summary(a.string("workspace"), a.project, a.number("sections")?.toInt() ?: 10) },
+
+        Tool(
+            "summarize_workspace",
+            "Make or update a workspace's summary with the user's own Claude Code (in the background; it counts toward the user's Claude " +
+                "usage, so only when the outline is not enough). keep=true keeps it up to date after each of the agent's turns.",
+            listOf(terminal, Param("keep", "boolean", "Keep it up to date after each turn (default: unchanged)"), project),
+        ) { a -> summaries.summarize(a.string("workspace"), a.project, a.bool("keep")) },
+
+        Tool(
+            "read_conversation",
+            "Read a workspace's agent conversation as entries (prompts, answers, tool calls with their output, questions): the latest ones, " +
+                "or those around an entry id from get_workspace_summary or search_conversations.",
+            listOf(
+                terminal,
+                Param("around", "string", "Entry id to read around (default: the end of the conversation)"),
+                Param("before", "integer", "Entries before it (default 10)"),
+                Param("after", "integer", "Entries after it (default 10)"),
+                project,
+            ),
+        ) { a -> summaries.read(a.string("workspace"), a.project, a.stringOrNull("around"), a.number("before")?.toInt() ?: 10, a.number("after")?.toInt() ?: 10) },
+
+        Tool(
+            "search_conversations",
+            "Search the agents' conversations (prompts, answers, file names, commands and their output) of every workspace in the project, " +
+                "or of one workspace, or of all projects: which agent touched a file, ran a command, hit an error. All words must appear in an " +
+                "entry, \"quoted phrases\" as written. Returns matches with workspace and entry id.",
+            listOf(
+                Param("query", "string", "Words and \"phrases\" to find (may be empty when filters are given)"),
+                Param("filters", "array", "Only these kinds: prompts, agent, edits, commands, errors", itemType = "string"),
+                Param("workspace", "string", "Only this workspace (id or title)"),
+                Param("all_projects", "boolean", "Search every project's workspaces (default false)"),
+                Param("limit", "integer", "Most matches to return (default 50)"),
+                project,
+            ),
+        ) { a ->
+            summaries.search(
+                a.stringOrNull("query").orEmpty(), a.strings("filters"), a.stringOrNull("workspace"), a.project,
+                a.bool("all_projects") == true, a.number("limit")?.toInt() ?: 50,
+            )
+        },
 
         Tool(
             "wait_for_terminal",

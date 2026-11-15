@@ -1058,6 +1058,19 @@ class AerieAutomation(
     private class TerminalTarget(val id: TerminalId, val title: String, val restartTool: String, val view: () -> Map<String, Any?>)
 
     /**
+     * The terminal [ref] names ("master", a master's id, or a workspace's id or title) and its title, whether it runs
+     * or not (its conversation may still be read).
+     */
+    fun terminalNamed(ref: String, projectRef: String?): Pair<TerminalId, String> {
+        val r = ref.trim()
+        val master = MasterTerminal.projectOf(TerminalId(r))?.let { projects.projects.value.find(it) }
+            ?: if (r.equals(MASTER, ignoreCase = true)) resolveProject(projectRef) else null
+        if (master != null) return MasterTerminal.idOf(master.id) to "Master (${master.name})"
+        val (_, _, workspace) = resolveWorkspace(r, projectRef)
+        return workspace.id to workspace.title
+    }
+
+    /**
      * The terminal [ref] names: "master" (the master terminal of [projectRef], else the active project), a master
      * terminal's id, or a workspace by id or title.
      */

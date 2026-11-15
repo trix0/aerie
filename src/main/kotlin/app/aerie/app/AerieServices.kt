@@ -345,7 +345,13 @@ class AerieServices(private val justRestored: Boolean = false) {
         conversationsFound = conversationSync::found,
     )
 
-    val apiServer: McpHttpServer = McpHttpServer(McpTools(automation, syncAutomation), apiSettings)
+    private val summaryAutomation = app.aerie.automation.application.SummaryAutomation(
+        projects, conversations, summaries, clock,
+        terminalNamed = { ref, project -> automation.terminalNamed(ref, project) },
+        projectOf = { automation.resolveProject(it) },
+    )
+
+    val apiServer: McpHttpServer = McpHttpServer(McpTools(automation, syncAutomation, summaryAutomation), apiSettings)
 
     /** Checks this computer again (Settings › Sync, MCP): commands, missing repositories, Git Bash. Blocks: git runs. */
     fun checkThisComputer() {

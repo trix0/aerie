@@ -42,6 +42,9 @@ object MasterTerminal {
             "answer is clear; otherwise ask the user. Keep the checklists on the notes up to date (get_canvas shows them) " +
             "and link items to their workspaces. When a workspace is finished, have its agent commit and push or merge " +
             "its branch, then close_workspace. Never pass discard_work without asking the user. " +
+            "To catch up on what a workspace's agent did, use get_workspace_summary (summary and outline with entry ids) and " +
+            "read_conversation around an entry, rather than reading its whole screen; search_conversations finds which agent " +
+            "touched a file or hit an error. " +
             "list_leftovers finds old aerie branches and worktree folders that no workspace uses; remove them only after " +
             "telling the user. Keep your answers short."
 
