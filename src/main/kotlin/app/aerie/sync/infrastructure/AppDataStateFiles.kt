@@ -50,7 +50,7 @@ class AppDataStateFiles(private val dir: File = AppData.dir) : StateFiles {
 
     override fun hasStaged(): Boolean = File(staged, "parts.txt").isFile
 
-    override fun home(): HomeRewrite.Home = HomeRewrite.Home(System.getProperty("user.home"), File.separatorChar)
+    override fun home(): HomeRewrite.Home = HomeRewrite.Home(System.getProperty("user.home"), File.separatorChar, dir.absolutePath)
 
     override fun machine(): String =
         System.getenv("COMPUTERNAME")

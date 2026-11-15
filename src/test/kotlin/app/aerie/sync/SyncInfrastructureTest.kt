@@ -194,7 +194,7 @@ class SyncInfrastructureTest {
             restore(url, "aerie/laptop", "pw".toCharArray(), snapshot)
             assertEquals("aerie/laptop", storeB.settings.value.branch)
             assertTrue(AppDataStateFiles(b).applyStaged())
-            assertEquals("""{"theme": "Light"}""", File(b, "settings.json").readText())
+            assertEquals(mapOf("theme" to "Light"), app.aerie.shared.json.MiniJson.parse(File(b, "settings.json").readText()))
             assertFailsWith<SyncException> { UpdateSyncSettings(storeB).setBranch("no spaces") }
         } finally {
             root.deleteRecursively()

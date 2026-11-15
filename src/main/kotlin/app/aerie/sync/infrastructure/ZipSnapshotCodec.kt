@@ -55,6 +55,7 @@ class ZipSnapshotCodec : SnapshotCodec {
         "machine" to m.machine,
         "home" to m.home.path,
         "separator" to m.home.separator.toString(),
+        "appData" to m.home.appData,
         "parts" to m.parts.map { it.name },
     )
 
@@ -62,7 +63,7 @@ class ZipSnapshotCodec : SnapshotCodec {
         format = (m["format"] as Number).toInt(),
         createdAtMillis = (m["createdAt"] as Number).toLong(),
         machine = m["machine"] as? String ?: "",
-        home = HomeRewrite.Home(m["home"] as String, (m["separator"] as? String)?.firstOrNull() ?: '/'),
+        home = HomeRewrite.Home(m["home"] as String, (m["separator"] as? String)?.firstOrNull() ?: '/', m["appData"] as? String),
         parts = (m["parts"] as? List<*>).orEmpty().mapNotNull { name -> SyncPart.entries.firstOrNull { it.name == name } }.toSet(),
     )
 

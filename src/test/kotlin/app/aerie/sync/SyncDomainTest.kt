@@ -39,6 +39,22 @@ class SyncDomainTest {
         assertEquals("X=/Users/ana/bin", r.rewrite("X=C:\\Users\\ana\\bin"))
     }
 
+    @Test fun `Aerie's own folder moves to Aerie's folder on the other system, spaces included`() {
+        val macToWin = HomeRewrite(HomeRewrite.Home("/Users/ana", '/'), HomeRewrite.Home("C:\\Users\\ana", '\\', "C:\\Users\\ana\\AppData\\Roaming\\Aerie"))
+        assertEquals(
+            "claude --mcp-config 'C:\\Users\\ana\\AppData\\Roaming\\Aerie\\projects\\p_1\\mcp.json'; x",
+            macToWin.rewrite("claude --mcp-config '/Users/ana/Library/Application Support/Aerie/projects/p_1/mcp.json'; x"),
+        )
+        assertEquals("C:\\Users\\ana\\AppData\\Roaming\\Aerie\\actions\\a.ps1", macToWin.rewrite("/Users/ana/Library/Application Support/Aerie/actions/a.ps1"))
+        // Other folders under the home still move with the home.
+        assertEquals("cd 'C:\\Users\\ana\\Projects\\x' && ls", macToWin.rewrite("cd '/Users/ana/Projects/x' && ls"))
+        assertEquals("/Users/ana/Library/Application Support/Aerie/t.txt",
+            HomeRewrite(HomeRewrite.Home("C:\\Users\\ana", '\\', "C:\\Users\\ana\\AppData\\Roaming\\Aerie"), HomeRewrite.Home("/Users/ana", '/'))
+                .rewrite("C:\\Users\\ana\\AppData\\Roaming\\Aerie\\t.txt"))
+        // A computer that sets its own app-data folder (in the manifest) is honoured.
+        assertEquals("/data/aerie/x", HomeRewrite(HomeRewrite.Home("C:\\Users\\a", '\\', "D:\\Aerie"), HomeRewrite.Home("/home/a", '/', "/data/aerie")).rewrite("D:\\Aerie\\x"))
+    }
+
     @Test fun `only Aerie's state files are synced, by part`() {
         assertEquals(SyncPart.Projects, SyncedFiles.partOf("projects/index.json"))
         assertEquals(SyncPart.Projects, SyncedFiles.partOf("projects/p_1/canvas.json"))
