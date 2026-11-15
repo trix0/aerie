@@ -83,8 +83,8 @@ fun SyncSection(services: AerieServices, onPush: () -> Unit, onQuit: () -> Unit)
             "and restore it on another computer with the same password. Git uses your usual login for it.",
     )
     OutlinedTextField(
-        repo, { repo = it }, Modifier.fillMaxWidth(), singleLine = true,
-        label = { Text("Repository") }, placeholder = { Text("git@github.com:you/aerie-state.git") },
+        repo, { repo = it; outcome = null }, Modifier.fillMaxWidth(), singleLine = true,
+        label = { Text("Repository") }, placeholder = { Text("https://github.com/you/aerie-state.git") },
     )
     val branchValid = branch.isBlank() || SyncBranch.isValid(branch.trim())
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -92,6 +92,7 @@ fun SyncSection(services: AerieServices, onPush: () -> Unit, onQuit: () -> Unit)
             branch,
             { value ->
                 branch = value
+                outcome = null // an old error must not look like it belongs to the new branch
                 // While connected the branch applies at once; otherwise with Connect or Restore.
                 if (connected && (value.isBlank() || SyncBranch.isValid(value.trim()))) services.updateSync.setBranch(value)
             },
