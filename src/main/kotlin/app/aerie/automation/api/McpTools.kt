@@ -134,6 +134,24 @@ class McpTools(private val automation: AerieAutomation, private val sync: SyncAu
         ) { a -> sync.check(a.stringOrNull("repository"), a.stringOrNull("branch")) },
 
         Tool(
+            "check_this_computer",
+            "What Aerie did at start to make the synced state work on this computer, and what still needs the user: terminal " +
+                "commands made for this computer's shell, missing repositories cloned (and their workspaces made again), projects " +
+                "whose repository address is unknown (fix with clone_project), bash scripts on Windows without Git Bash.",
+            listOf(Param("again", "boolean", "Run the check again first (default false)")),
+        ) { a -> sync.thisComputer(a.bool("again") ?: a.stringOrNull("again")?.toBoolean() ?: false) },
+
+        Tool(
+            "clone_project",
+            "Clone a project's repository that is not on this computer into the project's folder, from the given address " +
+                "(remembered for other computers), then make its missing workspaces again. Takes a while for big repositories.",
+            listOf(
+                Param(Args.PROJECT, "string", "Project id or name", required = true),
+                Param("repository", "string", "Git URL to clone from, e.g. https://github.com/me/app.git", required = true),
+            ),
+        ) { a -> sync.cloneProject(a.string(Args.PROJECT), a.string("repository")) },
+
+        Tool(
             "list_sync_branches",
             "The branches of the sync repository (asks the repository through git), its default branch and the one Aerie pushes to.",
             emptyList(),

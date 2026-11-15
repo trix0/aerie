@@ -314,9 +314,19 @@ class AerieServices(private val justRestored: Boolean = false) {
     val changeSyncPassword = ChangeSyncPassword(syncStore, syncCipher, pushState)
     val listSyncBranches = ListSyncBranches(syncRemote)
     val openSyncRepository = OpenSyncRepository(syncRemote)
-    private val syncAutomation = SyncAutomation(syncStore, updateSync, pushState, listSyncBranches, openSyncRepository, clock)
+    private val syncAutomation = SyncAutomation(
+        syncStore, updateSync, pushState, listSyncBranches, openSyncRepository, clock,
+        thisComputer = setUpThisComputer, checkThisComputer = ::checkThisComputer, projectOf = { automation.resolveProject(it) },
+    )
 
     val apiServer: McpHttpServer = McpHttpServer(McpTools(automation, syncAutomation), apiSettings)
+
+    /** Checks this computer again (Settings › Sync, MCP): commands, missing repositories, Git Bash. Blocks: git runs. */
+    fun checkThisComputer() {
+        rememberProjectRemotes()
+        setUpThisComputer.adaptCommands()
+        setUpThisComputer.run(afterRestore = false)
+    }
 
     /** Whether a restore waits for the next start. */
     val restorePending: Boolean get() = stateFiles.hasStaged()

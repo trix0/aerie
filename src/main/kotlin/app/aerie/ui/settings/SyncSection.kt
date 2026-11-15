@@ -299,6 +299,8 @@ fun SyncSection(services: AerieServices, onPush: () -> Unit, onQuit: () -> Unit)
             Button(onClick = onQuit) { Text("Quit Aerie now") }
         }
     }
+
+    ThisComputerSection(services)
 }
 
 @Composable

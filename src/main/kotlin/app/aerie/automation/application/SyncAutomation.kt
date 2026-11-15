@@ -2,6 +2,7 @@ package app.aerie.automation.application
 
 import app.aerie.shared.kernel.Clock
 import app.aerie.sync.application.ListSyncBranches
+import app.aerie.workspaces.application.SetUpThisComputer
 import app.aerie.sync.application.OpenSyncRepository
 import app.aerie.sync.application.PushState
 import app.aerie.sync.application.SyncException
@@ -20,7 +21,41 @@ class SyncAutomation(
     private val listBranches: ListSyncBranches,
     private val open: OpenSyncRepository,
     private val clock: Clock,
+    private val thisComputer: SetUpThisComputer? = null,
+    /** Checks this computer again (blocks while git runs). */
+    private val checkThisComputer: () -> Unit = {},
+    /** The project named or with id [ref]; null when there is none. */
+    private val projectOf: (String) -> app.aerie.projects.domain.Project? = { null },
 ) {
+    /** What the check of this computer found and did (see [SetUpThisComputer]); runs it again first when [again]. */
+    fun thisComputer(again: Boolean): Map<String, Any?> {
+        val setUp = thisComputer ?: throw AutomationException("Not available.")
+        if (again) checkThisComputer()
+        return mapOf("findings" to setUp.findings.value.map(::findingMap), "ok" to setUp.findings.value.none { it.needsUser })
+    }
+
+    /** Clones project [ref]'s missing repository from [url] and makes its workspaces again. Blocks while git runs. */
+    fun cloneProject(ref: String, url: String): Map<String, Any?> {
+        val setUp = thisComputer ?: throw AutomationException("Not available.")
+        val project = projectOf(ref) ?: throw AutomationException("No project '$ref'.")
+        if (project.repoPath == null) throw AutomationException("${project.name} is not a git project.")
+        setUp.clone(project.id, url)
+        return thisComputer(again = false)
+    }
+
+    private val SetUpThisComputer.Finding.needsUser: Boolean
+        get() = this is SetUpThisComputer.Finding.NeedsAddress || this is SetUpThisComputer.Finding.CloneFailed || this is SetUpThisComputer.Finding.NeedsGitBash
+
+    private fun findingMap(f: SetUpThisComputer.Finding): Map<String, Any?> = when (f) {
+        is SetUpThisComputer.Finding.NeedsAddress -> mapOf("kind" to "needs_address", "project" to f.name, "path" to f.path, "suggestion" to f.suggestion,
+            "fix" to "clone_project with the repository's address")
+        is SetUpThisComputer.Finding.Cloning -> mapOf("kind" to "cloning", "project" to f.name, "url" to f.url, "path" to f.path)
+        is SetUpThisComputer.Finding.CloneFailed -> mapOf("kind" to "clone_failed", "project" to f.name, "url" to f.url, "reason" to f.reason)
+        is SetUpThisComputer.Finding.Cloned -> mapOf("kind" to "cloned", "project" to f.name, "path" to f.path, "workspacesRecreating" to f.recreating)
+        is SetUpThisComputer.Finding.NeedsGitBash -> mapOf("kind" to "needs_git_bash", "project" to f.name, "fix" to "Install Git for Windows, then check again")
+        is SetUpThisComputer.Finding.CommandsAdapted -> mapOf("kind" to "commands_adapted", "count" to f.count)
+    }
+
     fun status(): Map<String, Any?> {
         val s = store.settings.value
         return mapOf(
