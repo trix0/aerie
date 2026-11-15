@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -71,18 +72,19 @@ fun ContextMenu(at: Offset, entries: List<MenuEntry>, onDismiss: () -> Unit) {
         Column(
             Modifier
                 .offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }
-                .width(236.dp)
+                .width(240.dp)
+                .shadow(16.dp, RoundedCornerShape(8.dp), ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(RoundedCornerShape(8.dp))
-                .background(AerieColors.boardHeader)
-                .border(1.dp, AerieColors.boardBorder, RoundedCornerShape(8.dp))
+                .background(AerieColors.surface)
+                .border(1.dp, AerieColors.divider, RoundedCornerShape(8.dp))
                 .swallowPointer()
-                .padding(vertical = 4.dp),
+                .padding(4.dp),
         ) {
             entries.forEach { entry ->
                 when (entry) {
                     is MenuEntry.Item -> MenuRow(entry) { if (!entry.keepOpen) dismiss(); entry.onClick() }
                     is MenuEntry.Colors -> ColorRow(entry) { tint -> if (!entry.keepOpen) dismiss(); entry.onPick(tint) }
-                    MenuEntry.Divider -> Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(AerieColors.boardBorder))
+                    MenuEntry.Divider -> Box(Modifier.fillMaxWidth().padding(vertical = 4.dp, horizontal = 4.dp).height(1.dp).background(AerieColors.divider))
                 }
             }
         }
@@ -99,17 +101,18 @@ private fun MenuRow(item: MenuEntry.Item, onClick: () -> Unit) {
             .fillMaxWidth()
             .onPointerEvent(PointerEventType.Enter) { hovered = true }
             .onPointerEvent(PointerEventType.Exit) { hovered = false }
-            .background(if (hovered) AerieColors.accent.copy(alpha = 0.18f) else Color.Transparent)
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (hovered) (if (item.danger) AerieColors.error.copy(alpha = 0.14f) else AerieColors.hover) else Color.Transparent)
             .onPrimaryClick(onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 7.dp),
         style = TextStyle(color = if (item.danger) AerieColors.error else AerieColors.text, fontSize = 13.sp),
     )
 }
 
 @Composable
 private fun ColorRow(entry: MenuEntry.Colors, onPick: (Tint?) -> Unit) {
-    Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-        BasicText(entry.label, style = TextStyle(color = AerieColors.textMuted, fontSize = 11.sp))
+    Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+        BasicText(entry.label, style = app.aerie.ui.common.AerieType.caption.copy(color = AerieColors.textMuted))
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Swatch(null, entry.selected == null) { onPick(null) }
             Tint.entries.forEach { tint -> Swatch(tint, entry.selected == tint) { onPick(tint) } }

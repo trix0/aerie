@@ -1,46 +1,34 @@
 package app.aerie.ui.help
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import app.aerie.ui.common.DialogFrame
-import app.aerie.ui.common.AerieColors
+import app.aerie.ui.common.*
 
 /** Every shortcut and mouse gesture, by where it works. Esc, Enter or a click outside closes it. */
 @Composable
 fun ShortcutsDialog(onClose: () -> Unit) {
-    DialogFrame("Keyboard shortcuts", onClose, onClose, width = 640.dp) {
-        Column(
-            Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            for (group in shortcutGroups()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    BasicText(group.title, style = TextStyle(color = AerieColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold))
-                    group.note?.let { BasicText(it, style = TextStyle(color = AerieColors.textMuted, fontSize = 12.sp)) }
-                    for (shortcut in group.shortcuts) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            BasicText(
-                                shortcut.keys,
-                                Modifier.width(230.dp).padding(end = 12.dp),
-                                style = TextStyle(color = AerieColors.text, fontSize = 12.sp, fontWeight = FontWeight.Medium),
-                            )
-                            BasicText(shortcut.does, Modifier.weight(1f), style = TextStyle(color = AerieColors.textMuted, fontSize = 12.sp))
+    DialogFrame(
+        "Keyboard shortcuts", onClose, onClose, width = 700.dp, scrollable = true,
+        subtitle = "And mouse gestures, by where they work.",
+        footer = { PrimaryButton("Done", onClose) },
+    ) {
+        for (group in shortcutGroups()) {
+            Group(title = group.title, description = group.note) {
+                group.shortcuts.forEachIndexed { i, shortcut ->
+                    if (i > 0) HorizontalLine()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.width(240.dp).padding(end = Space.m)) {
+                            if (isGesture(shortcut.keys)) Text(shortcut.keys, style = AerieType.label, color = AerieColors.textMuted) else KeyCap(shortcut.keys)
                         }
+                        Text(shortcut.does, Modifier.weight(1f), style = AerieType.body, color = AerieColors.text)
                     }
                 }
             }
@@ -48,3 +36,5 @@ fun ShortcutsDialog(onClose: () -> Unit) {
     }
 }
 
+/** "Drag a title bar", "Ctrl+ scroll": a mouse gesture, shown as words rather than a key cap. */
+private fun isGesture(keys: String): Boolean = keys.split(' ', '+', ',').any { word -> word.length > 3 && word.all { it.isLowerCase() } }

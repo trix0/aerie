@@ -1,24 +1,13 @@
 package app.aerie.ui.settings
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -29,10 +18,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.aerie.app.AerieServices
 import app.aerie.sync.application.ConversationSync
 import app.aerie.sync.application.OpenSyncRepository
@@ -41,8 +27,7 @@ import app.aerie.sync.application.SyncException
 import app.aerie.sync.domain.SyncBranch
 import app.aerie.sync.domain.SyncPart
 import app.aerie.sync.domain.SyncSettings
-import app.aerie.ui.common.AerieColors
-import app.aerie.ui.common.primaryModifierLabel
+import app.aerie.ui.common.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -97,75 +82,80 @@ fun SyncSection(services: AerieServices, onPush: () -> Unit, onQuit: () -> Unit)
         if (connected) services.updateSync.setBranch(name) else opened = null
     }
 
-    Muted(
-        "Push an encrypted copy of Aerie's state to your own private git repository with ${primaryModifierLabel}S, " +
-            "and restore it on another computer with the same password. Git uses your usual login for it.",
-    )
+    HelpText("Push with ${primaryModifierLabel}S; restore on another computer with the same password. Git uses your usual login.")
 
     // Step 1: where.
-    OutlinedTextField(
-        repo,
-        { repo = it; opened = null; listed = null; outcome = null },
-        Modifier.fillMaxWidth(), singleLine = true, enabled = busy == null,
-        label = { Text("Repository") }, placeholder = { Text("https://github.com/you/aerie-state.git") },
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            branch,
-            { value ->
-                branch = value
-                outcome = null
-                // While connected the branch applies at once; before, it is used by the next Connect.
-                if (connected) {
-                    if (value.isBlank() || SyncBranch.isValid(value.trim())) services.updateSync.setBranch(value)
-                } else {
-                    opened = null
-                }
-            },
-            Modifier.weight(1f), singleLine = true, enabled = busy == null,
-            label = { Text("Branch") }, placeholder = { Text("The repository's default branch") },
-            isError = !branchValid,
-            supportingText = if (branchValid) null else ({ Text("Use letters, digits, '.', '_', '-' and '/'.") }),
+    Group(title = "Repository", description = "A private git repository of your own, e.g. an empty one on GitHub.") {
+        Field(
+            repo, { repo = it; opened = null; listed = null; outcome = null }, "Address",
+            placeholder = "https://github.com/you/aerie-state.git", enabled = busy == null, mono = true,
         )
-        Box {
-            OutlinedButton(
-                onClick = {
-                    val known = opened?.branches
-                    if (known != null) {
-                        listed = known
-                        branchMenu = true
-                        return@OutlinedButton
-                    }
-                    val url = repo.trim()
-                    loadingBranches = true
-                    scope.launch {
-                        try {
-                            listed = withContext(Dispatchers.IO) { services.listSyncBranches(url) }
-                            branchMenu = true
-                        } catch (e: SyncException) {
-                            outcome = (e.message ?: "Could not list the branches.") to true
-                        } finally {
-                            loadingBranches = false
-                        }
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.Bottom) {
+            Field(
+                branch,
+                { value ->
+                    branch = value
+                    outcome = null
+                    // While connected the branch applies at once; before, it is used by the next Connect.
+                    if (connected) {
+                        if (value.isBlank() || SyncBranch.isValid(value.trim())) services.updateSync.setBranch(value)
+                    } else {
+                        opened = null
                     }
                 },
-                enabled = repo.isNotBlank() && !loadingBranches && busy == null,
-            ) { Text(if (loadingBranches) "Loading…" else "Branches ▾") }
-            DropdownMenu(branchMenu, { branchMenu = false }, Modifier.heightIn(max = 320.dp)) {
-                val found = listed
-                DropdownMenuItem(
-                    text = { Text((if (branch.isBlank()) "✓  " else "     ") + "Default" + (found?.default?.let { " ($it)" } ?: "")) },
-                    onClick = { branchMenu = false; pickBranch("") },
+                "Branch", Modifier.weight(1f),
+                placeholder = "The repository's default branch", enabled = busy == null,
+                error = if (branchValid) null else "Use letters, digits, '.', '_', '-' and '/'.",
+            )
+            Box(Modifier.padding(bottom = if (branchValid) 2.dp else 23.dp)) {
+                SecondaryButton(
+                    if (loadingBranches) "Loading…" else "Branches ▾",
+                    {
+                        val known = opened?.branches
+                        if (known != null) {
+                            listed = known
+                            branchMenu = true
+                        } else {
+                            val url = repo.trim()
+                            loadingBranches = true
+                            scope.launch {
+                                try {
+                                    listed = withContext(Dispatchers.IO) { services.listSyncBranches(url) }
+                                    branchMenu = true
+                                } catch (e: SyncException) {
+                                    outcome = (e.message ?: "Could not list the branches.") to true
+                                } finally {
+                                    loadingBranches = false
+                                }
+                            }
+                        }
+                    },
+                    enabled = repo.isNotBlank() && !loadingBranches && busy == null,
                 )
-                found?.names?.forEach { name ->
-                    DropdownMenuItem(
-                        text = { Text((if (branch.trim() == name) "✓  " else "     ") + name) },
-                        onClick = { branchMenu = false; pickBranch(name) },
-                    )
+                DropdownMenu(branchMenu, { branchMenu = false }, Modifier.heightIn(max = 320.dp)) {
+                    val found = listed
+                    MenuChoice("Default" + (found?.default?.let { " ($it)" } ?: ""), branch.isBlank()) { branchMenu = false; pickBranch("") }
+                    found?.names?.forEach { name -> MenuChoice(name, branch.trim() == name) { branchMenu = false; pickBranch(name) } }
+                    if (found != null && found.names.isEmpty()) MenuChoice("No branches yet: type a name to create one", false, enabled = false) {}
                 }
-                if (found != null && found.names.isEmpty()) {
-                    DropdownMenuItem(text = { Text("     No branches yet: type a name to create one", color = AerieColors.textMuted) }, onClick = {}, enabled = false)
-                }
+            }
+        }
+        if (!connected && opened == null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) {
+                PrimaryButton(
+                    "Connect",
+                    {
+                        val url = repo.trim()
+                        val onBranch = branch
+                        run("Connecting to the repository and downloading its snapshot…") {
+                            val found = services.openSyncRepository(url, onBranch)
+                            opened = found
+                            null
+                        }
+                    },
+                    enabled = busy == null && repo.isNotBlank() && branchValid,
+                )
+                HelpText("Aerie checks that git can reach it and downloads what it holds. The password comes next.", Modifier.weight(1f))
             }
         }
     }
@@ -190,116 +180,97 @@ fun SyncSection(services: AerieServices, onPush: () -> Unit, onQuit: () -> Unit)
             onDisconnect = { services.updateSync.disconnect(); opened = null; outcome = null },
         )
 
-        step == null -> {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(
-                    onClick = {
-                        val url = repo.trim()
-                        val onBranch = branch
-                        run("Connecting to the repository and downloading its snapshot…") {
-                            val found = services.openSyncRepository(url, onBranch)
-                            opened = found
-                            null
-                        }
-                    },
-                    enabled = busy == null && repo.isNotBlank() && branchValid,
-                ) { Text("Connect") }
-                Muted("Aerie checks that git can reach it and downloads the snapshot it holds. The password comes next.")
+        step != null -> {
+            val branchText = when {
+                step.branch == null -> "The repository is empty: the first push creates its first branch."
+                step.branch in step.branches.names -> "Branch ${step.branch}" + if (step.chosenBranch == null) " (its default)." else "."
+                else -> "Branch ${step.branch} does not exist yet: the first push creates it."
             }
-        }
-
-        else -> Step(done = true) {
-            Text("✓ Connected to ${shortUrl(step.url)}", color = AerieColors.working, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Muted(
-                when {
-                    step.branch == null -> "The repository is empty: the first push creates its first branch."
-                    step.branch in step.branches.names -> "Branch ${step.branch}" + if (step.chosenBranch == null) " (its default)" else ""
-                    else -> "Branch ${step.branch} does not exist yet: the first push creates it."
-                },
-            )
+            Notice(NoticeKind.Success, "Reached ${shortUrl(step.url)}. $branchText")
             val snapshot = step.snapshot
             if (snapshot != null) {
-                Text(
-                    "↓ Snapshot downloaded: " + listOfNotNull(
+                Group(
+                    title = "Restore what is there?",
+                    description = "Snapshot " + listOfNotNull(
                         snapshot.machine?.let { "pushed from $it" },
                         snapshot.pushedAtMillis?.let { "on " + formatDate(it) },
                         formatSize(snapshot.sealed.size),
-                    ).joinToString(" · "),
-                    color = AerieColors.text, fontSize = 13.sp,
-                )
-                Muted("It is encrypted: enter the password it was pushed with to restore it on this computer.")
-                PasswordField(password, "Password") { password = it }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Button(
-                        onClick = {
+                    ).joinToString(" · ") + ". Enter the password it was pushed with.",
+                ) {
+                    Field(password, { password = it }, "Password", password = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
+                        PrimaryButton(
+                            "Restore it here",
+                            {
+                                val chars = password.toCharArray()
+                                password = ""
+                                run("Restoring…") {
+                                    val manifest = services.restoreState(step.url, step.chosenBranch, chars, snapshot)
+                                    restored = true
+                                    opened = null
+                                    "Restored the state pushed from ${manifest.machine} on ${formatDate(manifest.createdAtMillis)}. " +
+                                        "Quit Aerie and open it again to finish."
+                                }
+                            },
+                            enabled = busy == null && password.isNotEmpty(),
+                        )
+                        SecondaryButton(
+                            "Keep this computer's state",
+                            {
+                                val chars = password.toCharArray()
+                                password = ""
+                                run("Checking the password…") {
+                                    services.updateSync.setRepo(step.url)
+                                    services.updateSync.setBranch(step.chosenBranch)
+                                    services.connectSync(chars)
+                                    "Connected, keeping this computer's state. The next push (${primaryModifierLabel}S) replaces the snapshot."
+                                }
+                            },
+                            enabled = busy == null && password.isNotEmpty(),
+                        )
+                    }
+                    HelpText(
+                        "Restoring replaces the parts held in the snapshot (projects, canvases, scrollback… whatever was ticked " +
+                            "where it was pushed). Paths under the other computer's home folder move to this one's. Aerie applies " +
+                            "it when it starts next.",
+                    )
+                }
+            } else {
+                Group(
+                    title = "Start syncing this computer",
+                    description = "Nothing was pushed here yet. Choose a password: without it nobody can read the snapshot, you included, and it cannot be recovered.",
+                ) {
+                    Field(password, { password = it }, "New password", password = true)
+                    Field(
+                        repeat, { repeat = it }, "New password again", password = true,
+                        error = if (repeat.isNotEmpty() && repeat != password) "The two passwords differ." else null,
+                    )
+                    PrimaryButton(
+                        "Start syncing",
+                        {
                             val chars = password.toCharArray()
                             password = ""
-                            run("Restoring…") {
-                                val manifest = services.restoreState(step.url, step.chosenBranch, chars, snapshot)
-                                restored = true
-                                opened = null
-                                "Restored the state pushed from ${manifest.machine} on ${formatDate(manifest.createdAtMillis)}. " +
-                                    "Quit Aerie and open it again to finish."
-                            }
-                        },
-                        enabled = busy == null && password.isNotEmpty(),
-                    ) { Text("Restore it here") }
-                    OutlinedButton(
-                        onClick = {
-                            val chars = password.toCharArray()
-                            password = ""
-                            run("Checking the password…") {
+                            repeat = ""
+                            run("Connecting…") {
                                 services.updateSync.setRepo(step.url)
                                 services.updateSync.setBranch(step.chosenBranch)
                                 services.connectSync(chars)
-                                "Connected, keeping this computer's state. The next push (${primaryModifierLabel}S) replaces the snapshot."
+                                "Connected. Push with ${primaryModifierLabel}S."
                             }
                         },
-                        enabled = busy == null && password.isNotEmpty(),
-                    ) { Text("Keep this computer's state") }
+                        enabled = busy == null && password.isNotEmpty() && password == repeat,
+                    )
                 }
-                Muted(
-                    "Restoring replaces the parts held in the snapshot on this computer (projects, canvases, scrollback… " +
-                        "whatever was ticked where it was pushed). Paths under the other computer's home folder are moved to " +
-                        "this one's. Aerie applies it when it starts next.",
-                )
-            } else {
-                Text("Nothing was pushed here yet.", color = AerieColors.text, fontSize = 13.sp)
-                Muted(
-                    "Choose a password to start syncing this computer to it. Without the password nobody can read the " +
-                        "snapshot, you included: there is no way to recover it.",
-                )
                 Parts(settings, services)
-                PasswordField(password, "New password") { password = it }
-                PasswordField(repeat, "New password again", isError = repeat.isNotEmpty() && repeat != password) { repeat = it }
-                Button(
-                    onClick = {
-                        val chars = password.toCharArray()
-                        password = ""
-                        repeat = ""
-                        run("Connecting…") {
-                            services.updateSync.setRepo(step.url)
-                            services.updateSync.setBranch(step.chosenBranch)
-                            services.connectSync(chars)
-                            "Connected. Push with ${primaryModifierLabel}S."
-                        }
-                    },
-                    enabled = busy == null && password.isNotEmpty() && password == repeat,
-                ) { Text("Start syncing") }
             }
-            TextButton(onClick = { opened = null; password = ""; repeat = ""; outcome = null }, enabled = busy == null) {
-                Text("Use another repository")
-            }
+            QuietButton("Use another repository", { opened = null; password = ""; repeat = ""; outcome = null }, enabled = busy == null)
         }
     }
 
-    busy?.let { Muted(it) }
-    outcome?.let { (text, wrong) -> Text(text, color = if (wrong) AerieColors.error else AerieColors.text, fontSize = 12.sp) }
+    busy?.let { Notice(NoticeKind.Progress, it) }
+    outcome?.let { (text, wrong) -> Notice(if (wrong) NoticeKind.Error else NoticeKind.Success, text) }
     if (restored) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("A restore waits for the next start.", color = AerieColors.needsInput, fontSize = 12.sp, modifier = Modifier.weight(1f))
-            Button(onClick = onQuit) { Text("Quit Aerie now") }
-        }
+        Notice(NoticeKind.Warning, "A restore waits for the next start.", action = { PrimaryButton("Quit Aerie now", onQuit) })
     }
 
     ThisComputerSection(services)
@@ -321,46 +292,39 @@ private fun ConnectedView(
     onChangePassword: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
-    Parts(settings, services)
     val last = settings.lastPushMillis?.let { "last pushed ${formatDate(it)}" } ?: "not pushed yet"
-    Text(
-        "✓ Connected" + (settings.branch?.let { " · branch $it" } ?: "") + " · $last",
-        color = AerieColors.working, fontSize = 13.sp,
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Button(onClick = onPush, enabled = !pushing && settings.parts.isNotEmpty()) {
-            Text(if (pushing) "Pushing…" else "Push now  (${primaryModifierLabel}S)")
+    Group(title = "Status") {
+        Notice(NoticeKind.Success, "Connected" + (settings.branch?.let { " · branch $it" } ?: "") + " · $last")
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
+            PrimaryButton(if (pushing) "Pushing…" else "Push now  (${primaryModifierLabel}S)", onPush, enabled = !pushing && settings.parts.isNotEmpty())
+            SecondaryButton(if (changing) "Keep the password" else "Change password…", onChanging, enabled = busy == null)
+            Spacer(Modifier.weight(1f))
+            QuietButton("Disconnect", onDisconnect, color = AerieColors.error)
         }
-        OutlinedButton(onClick = onChanging, enabled = busy == null) { Text("Change password…") }
-        TextButton(onClick = onDisconnect) { Text("Disconnect") }
-    }
-    if (changing) {
-        PasswordField(password, "New password", onChange = onPassword)
-        PasswordField(repeat, "New password again", isError = repeat.isNotEmpty() && repeat != password, onChange = onRepeat)
-        Muted(
-            "The old password is not needed. Aerie pushes at once with the new one; other computers then need the new " +
-                "password to push or restore. Copies already in the repository's history keep the old one.",
-        )
-        Button(onClick = onChangePassword, enabled = busy == null && !pushing && password.isNotEmpty() && password == repeat) {
-            Text("Change and push")
+        if (changing) {
+            HorizontalLine()
+            Field(password, onPassword, "New password", password = true)
+            Field(
+                repeat, onRepeat, "New password again", password = true,
+                error = if (repeat.isNotEmpty() && repeat != password) "The two passwords differ." else null,
+            )
+            HelpText(
+                "The old password is not needed. Aerie pushes at once with the new one; other computers then need the new " +
+                    "password to push or restore. Copies already in the repository's history keep the old one.",
+            )
+            PrimaryButton("Change and push", onChangePassword, enabled = busy == null && !pushing && password.isNotEmpty() && password == repeat)
         }
     }
+    Parts(settings, services)
 }
 
 /** The ticked parts of Aerie's state that are pushed. */
 @Composable
 private fun Parts(settings: SyncSettings, services: AerieServices) {
-    Text("Sync", color = AerieColors.text, fontSize = 13.sp)
-    Column {
+    Group(title = "What to sync", description = "Only ticked parts are pushed; a restore replaces just those on the other computer.") {
         SyncPart.entries.forEach { part ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(part in settings.parts, { on -> services.updateSync.setPart(part, on) })
-                Column {
-                    Text(part.label, color = AerieColors.text, fontSize = 13.sp)
-                    Text(part.detail, color = AerieColors.textMuted, fontSize = 11.sp)
-                    if (part == SyncPart.Conversations) ConversationsFound(services)
-                }
-            }
+            CheckRow(part in settings.parts, { on -> services.updateSync.setPart(part, on) }, part.label, part.detail)
+            if (part == SyncPart.Conversations) Row(Modifier.padding(start = 32.dp)) { ConversationsFound(services) }
         }
     }
 }
@@ -380,35 +344,7 @@ private fun ConversationsFound(services: AerieServices) {
                 "(about a quarter of that once compressed). The first push sends them whole, later ones only what was added."
         }
     }
-    Text(text, color = AerieColors.textMuted, fontSize = 11.sp)
-}
-
-/** A framed step of the flow; [done] tints its edge green. */
-@Composable
-private fun Step(done: Boolean, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(AerieColors.workspace, shape)
-            .border(1.dp, if (done) AerieColors.working.copy(alpha = 0.5f) else AerieColors.workspaceBorder, shape)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        content = content,
-    )
-}
-
-@Composable
-private fun PasswordField(value: String, label: String, isError: Boolean = false, onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value, onChange, Modifier.fillMaxWidth(), singleLine = true,
-        label = { Text(label) }, visualTransformation = PasswordVisualTransformation(), isError = isError,
-    )
-}
-
-@Composable
-private fun Muted(text: String) {
-    Text(text, color = AerieColors.textMuted, fontSize = 12.sp)
+    HelpText(text, color = AerieColors.accent)
 }
 
 private fun formatDate(millis: Long): String = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(millis))

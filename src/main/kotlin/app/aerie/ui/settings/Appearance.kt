@@ -60,6 +60,5 @@ fun WithAppearance(services: AerieServices, content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalDensity provides Density(density.density * scale, density.fontScale),
         LocalTerminalFont provides TerminalFont(family, settings.terminalFontSize.sp),
-        content = content,
-    )
+    ) { app.aerie.ui.common.AerieTheme(content) }
 }

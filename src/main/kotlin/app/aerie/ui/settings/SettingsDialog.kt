@@ -1,19 +1,18 @@
 package app.aerie.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,18 +20,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.aerie.settings.domain.AppSettings
-import app.aerie.ui.common.DialogFrame
-import app.aerie.ui.common.Picker
-import app.aerie.ui.common.AerieColors
+import app.aerie.ui.common.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -52,54 +48,91 @@ fun SettingsDialog(
     // Reading the installed fonts takes a moment the first time.
     val fonts by produceState<List<String>?>(null) { value = withContext(Dispatchers.IO) { MonospaceFonts.installed() } }
 
-    DialogFrame("Settings", onClose, null, width = 520.dp, scrollable = true) {
-        Section("Appearance")
-        Picker("Theme", AppSettings.Theme.entries, settings.theme, "Pick a theme", { it.label }) { t -> onChange { it.copy(theme = t) } }
-        Picker("Terminal colours", AppSettings.TerminalColors.entries, settings.terminalColors, "Pick colours", { it.label }) { c ->
-            onChange { it.copy(terminalColors = c) }
-        }
-        Picker("Interface size", AppSettings.InterfaceSize.entries, settings.interfaceSize, "Pick a size", { it.label }) { s ->
-            onChange { it.copy(interfaceSize = s) }
-        }
+    val pages = buildList {
+        add(SettingsPage.Appearance)
+        add(SettingsPage.Terminal)
+        add(SettingsPage.Sync)
+        if (claudeCommand != null) add(SettingsPage.ClaudeCode)
+        add(SettingsPage.Help)
+    }
+    var page by remember { mutableStateOf(0) }
 
-        Section("Terminal font")
-        val choices = listOf(DEFAULT_FONT) + (fonts ?: emptyList())
-        Picker("Font", choices, settings.terminalFont ?: DEFAULT_FONT, if (fonts == null) "Reading fonts…" else "Pick a font", { it }) { f ->
-            onChange { it.copy(terminalFont = f.takeUnless { name -> name == DEFAULT_FONT }) }
-        }
-        val sizes = (AppSettings.MIN_FONT_SIZE..AppSettings.MAX_FONT_SIZE).toList()
-        Picker("Size", sizes, settings.terminalFontSize, "Pick a size", { "$it pt" }) { s -> onChange { it.copy(terminalFontSize = s) } }
-        FontSample()
-        Text(
-            "Open terminals use this size; the master panel one point less. Previews on the canvas scale to fit.",
-            color = AerieColors.textMuted, fontSize = 12.sp,
-        )
-
-        Section("Sync")
-        sync()
-
-        if (claudeCommand != null) {
-            Section("Claude Code outside Aerie")
-            ConnectClaude(claudeCommand)
-        }
-
-        Section("Help")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(settings.showGetStarted, { show -> onChange { it.copy(showGetStarted = show) } })
-            Text("Show “Get started” on canvases without workspaces", color = AerieColors.text, fontSize = 13.sp)
-        }
-
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = { onChange { AppSettings() } }) { Text("Reset to defaults") }
+    DialogFrame(
+        "Settings", onClose, null, width = 880.dp, height = 640.dp, bodyPadding = PaddingValues(0.dp),
+        footer = {
+            QuietButton("Reset to defaults", { onChange { AppSettings() } })
             Spacer(Modifier.weight(1f))
-            Button(onClick = onClose) { Text("Done") }
+            PrimaryButton("Done", onClose)
+        },
+    ) {
+        NavLayout(pages.map { NavItem(it.label) }, page.coerceAtMost(pages.lastIndex), { page = it }) {
+            when (pages[page.coerceAtMost(pages.lastIndex)]) {
+                SettingsPage.Appearance -> AppearancePage(settings, onChange)
+                SettingsPage.Terminal -> TerminalPage(settings, fonts, onChange)
+                SettingsPage.Sync -> {
+                    SectionHeader("Sync", "An encrypted copy of Aerie's state in your own private git repository, for your other computers.")
+                    sync()
+                }
+                SettingsPage.ClaudeCode -> ConnectClaude(claudeCommand!!)
+                SettingsPage.Help -> {
+                    SectionHeader("Help")
+                    Group {
+                        CheckRow(
+                            settings.showGetStarted, { show -> onChange { it.copy(showGetStarted = show) } },
+                            "Show “Get started” on canvases without workspaces",
+                            "A short guide in the middle of an empty canvas.",
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private enum class SettingsPage(val label: String) { Appearance("Appearance"), Terminal("Terminal"), Sync("Sync"), ClaudeCode("Claude Code"), Help("Help") }
+
+@Composable
+private fun AppearancePage(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit) {
+    SectionHeader("Appearance", "Changes apply at once.")
+    Group {
+        SettingRow("Theme", "The colours of Aerie's interface.") {
+            Picker(null, AppSettings.Theme.entries, settings.theme, "Pick a theme", { it.label }, Modifier.width(240.dp)) { t -> onChange { it.copy(theme = t) } }
+        }
+        HorizontalLine()
+        SettingRow("Terminal colours", "Light or dark terminals, apart from the interface.") {
+            Picker(null, AppSettings.TerminalColors.entries, settings.terminalColors, "Pick colours", { it.label }, Modifier.width(240.dp)) { c ->
+                onChange { it.copy(terminalColors = c) }
+            }
+        }
+        HorizontalLine()
+        SettingRow("Interface size", "Scales everything but the terminals' text.") {
+            Picker(null, AppSettings.InterfaceSize.entries, settings.interfaceSize, "Pick a size", { it.label }, Modifier.width(240.dp)) { s ->
+                onChange { it.copy(interfaceSize = s) }
+            }
         }
     }
 }
 
 @Composable
-private fun Section(title: String) {
-    Text(title, color = AerieColors.text, fontSize = 14.sp)
+private fun TerminalPage(settings: AppSettings, fonts: List<String>?, onChange: ((AppSettings) -> AppSettings) -> Unit) {
+    SectionHeader("Terminal", "The font open terminals are drawn with.")
+    Group {
+        val choices = listOf(DEFAULT_FONT) + (fonts ?: emptyList())
+        SettingRow("Font", if (fonts == null) "Reading the installed fonts…" else "Monospace fonts installed on this computer.") {
+            Picker(null, choices, settings.terminalFont ?: DEFAULT_FONT, "Pick a font", { it }, Modifier.width(240.dp)) { f ->
+                onChange { it.copy(terminalFont = f.takeUnless { name -> name == DEFAULT_FONT }) }
+            }
+        }
+        HorizontalLine()
+        val sizes = (AppSettings.MIN_FONT_SIZE..AppSettings.MAX_FONT_SIZE).toList()
+        SettingRow("Size", "Open terminals use this size, the master panel one point less. Previews on the canvas scale to fit.") {
+            Picker(null, sizes, settings.terminalFontSize, "Pick a size", { "$it pt" }, Modifier.width(240.dp)) { s -> onChange { it.copy(terminalFontSize = s) } }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+        Text("Preview", style = AerieType.label, color = AerieColors.text)
+        FontSample()
+    }
 }
 
 /**
@@ -115,17 +148,16 @@ private fun ConnectClaude(command: String) {
             copied = false
         }
     }
-    Text(
-        "Agents in Aerie's terminals and the master terminal can already drive Aerie: nothing to do for them. " +
-            "To let a Claude Code you start elsewhere (another terminal, your IDE) see and drive Aerie too, " +
-            "run this command once in a terminal.",
-        color = AerieColors.textMuted, fontSize = 12.sp,
-    )
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        OutlinedButton(onClick = {
-            app.aerie.ui.terminal.copyToClipboard(command)
-            copied = true
-        }) { Text(if (copied) "Copied! Paste it in a terminal" else "Copy the command") }
+    SectionHeader("Claude Code outside Aerie", "Let a Claude Code started elsewhere see and drive Aerie.")
+    Notice(NoticeKind.Info, "Agents in Aerie's terminals and the master terminal can already drive Aerie: nothing to do for them.")
+    Group(title = "Another terminal or your IDE", description = "Run this command once in a terminal; Claude Code then has Aerie's tools there too.") {
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) {
+            PrimaryButton(if (copied) "✓ Copied" else "Copy the command", {
+                app.aerie.ui.terminal.copyToClipboard(command)
+                copied = true
+            })
+            if (copied) HelpText("Paste it in a terminal and press Enter.")
+        }
     }
 }
 
@@ -133,7 +165,10 @@ private fun ConnectClaude(command: String) {
 @Composable
 private fun FontSample() {
     val font = LocalTerminalFont.current
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(AerieColors.terminalBackground).padding(10.dp)) {
+    Box(
+        Modifier.fillMaxWidth().clip(Radius.card).background(AerieColors.terminalBackground)
+            .border(1.dp, AerieColors.divider, Radius.card).padding(horizontal = Space.l, vertical = Space.m),
+    ) {
         BasicText(
             "~/shop \$ git status   0O 1lI {}[] => != ✓",
             style = TextStyle(color = AerieColors.terminalForeground, fontFamily = font.family, fontSize = font.size),

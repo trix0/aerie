@@ -9,9 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -249,9 +246,7 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
     }
     // The project's link rules (e.g. Jira keys) for every terminal of this window.
     androidx.compose.runtime.CompositionLocalProvider(app.aerie.ui.terminal.LocalLinkRules provides shown.linkRules, app.aerie.ui.terminal.LocalTerminalActions provides terminalActions, app.aerie.ui.canvas.LocalWorkspaceProgress provides workspaceProgress) {
-    MaterialTheme(
-        colorScheme = if (AerieColors.palette.dark) darkColorScheme(primary = AerieColors.accent) else lightColorScheme(primary = AerieColors.accent),
-    ) {
+    app.aerie.ui.common.AerieTheme {
         Box(
             Modifier.fillMaxSize().onPreviewKeyEvent { e ->
                 val primary = if (isMac) e.isMetaPressed else e.isCtrlPressed

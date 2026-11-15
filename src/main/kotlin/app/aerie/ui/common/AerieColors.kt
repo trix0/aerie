@@ -25,6 +25,20 @@ data class UiPalette(
     val noteHeader: Color,
     val noteBorder: Color,
     val noteMuted: Color,
+    /** Dialogs and menus: one step above the canvas. */
+    val surface: Color,
+    /** Cards and groups inside a dialog: one more step. */
+    val surfaceRaised: Color,
+    /** Fields and lists: a step below their surroundings, so they read as places to type or pick. */
+    val surfaceSunken: Color,
+    /** Hairlines between parts of a surface. */
+    val divider: Color,
+    /** Borders of fields and controls. */
+    val control: Color,
+    /** A row under the pointer. */
+    val hover: Color,
+    /** Third level of text: hints inside fields, disabled labels. */
+    val textFaint: Color,
 ) {
     companion object {
         val Dark = UiPalette(
@@ -43,6 +57,13 @@ data class UiPalette(
             noteHeader = Color(0xFF2D2A1F),
             noteBorder = Color(0xFF4A4430),
             noteMuted = Color(0xFFA39A7E),
+            surface = Color(0xFF181B22),
+            surfaceRaised = Color(0xFF1F232C),
+            surfaceSunken = Color(0xFF13161C),
+            divider = Color(0xFF282D37),
+            control = Color(0xFF363C49),
+            hover = Color(0x14FFFFFF),
+            textFaint = Color(0xFF5F6776),
         )
 
         val Light = UiPalette(
@@ -61,6 +82,13 @@ data class UiPalette(
             noteHeader = Color(0xFFFCF0C2),
             noteBorder = Color(0xFFE3CF85),
             noteMuted = Color(0xFF85733A),
+            surface = Color(0xFFFFFFFF),
+            surfaceRaised = Color(0xFFF7F8FA),
+            surfaceSunken = Color(0xFFFFFFFF),
+            divider = Color(0xFFE4E7EC),
+            control = Color(0xFFCBD1DA),
+            hover = Color(0x0D000000),
+            textFaint = Color(0xFF9AA2AE),
         )
     }
 }
@@ -87,6 +115,13 @@ object AerieColors {
     val noteHeader get() = palette.noteHeader
     val noteBorder get() = palette.noteBorder
     val noteMuted get() = palette.noteMuted
+    val surface get() = palette.surface
+    val surfaceRaised get() = palette.surfaceRaised
+    val surfaceSunken get() = palette.surfaceSunken
+    val divider get() = palette.divider
+    val control get() = palette.control
+    val hover get() = palette.hover
+    val textFaint get() = palette.textFaint
     val terminalBackground get() = Color(terminal.background)
     val terminalForeground get() = Color(terminal.foreground)
 

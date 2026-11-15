@@ -2,26 +2,18 @@ package app.aerie.ui.canvas
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.aerie.canvas.domain.Board
-import app.aerie.ui.common.DialogFrame
-import app.aerie.ui.common.AerieColors
+import app.aerie.ui.common.*
 import app.aerie.workspaces.application.DeleteBoard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -38,39 +30,36 @@ fun DeleteBoardDialog(board: Board, loadWorkAtRisk: () -> List<DeleteBoard.Risk>
         value = if (gitCount == 0) emptyList() else withContext(Dispatchers.IO) { loadWorkAtRisk() }
     }
 
-    DialogFrame("Delete board “${board.title}”?", onCancel, width = 560.dp) {
+    DialogFrame(
+        "Delete board “${board.title}”?", onCancel, width = 580.dp,
+        footer = {
+            QuietButton("Cancel", onCancel)
+            DangerButton("Delete board", onDelete, enabled = risks != null)
+        },
+    ) {
         val parts = buildList {
             if (gitCount > 0) add("$gitCount workspace(s) are closed and their worktree folders and branches deleted")
             if (plainCount > 0) add("$plainCount terminal(s) stop")
         }
-        Text(parts.joinToString("; ").replaceFirstChar { it.uppercase() } + ".", color = AerieColors.textMuted, fontSize = 13.sp)
+        BodyText(parts.joinToString("; ").replaceFirstChar { it.uppercase() } + ".")
         val loaded = risks
         when {
-            loaded == null -> Text("Checking for unsaved work…", color = AerieColors.textMuted, fontSize = 12.sp)
+            loaded == null -> Notice(NoticeKind.Progress, "Checking for unsaved work…")
             loaded.all { it.work?.isEmpty == true } -> {
-                if (gitCount > 0) Text("✓ Nothing unsaved: every commit is on another branch or pushed.", color = AerieColors.text, fontSize = 13.sp)
+                if (gitCount > 0) Notice(NoticeKind.Success, "Nothing unsaved: every commit is on another branch or pushed.")
             }
-            else -> Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            else -> Column(Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 loaded.filter { it.work?.isEmpty != true }.forEach { risk ->
-                    Text("${risk.workspace.title}  ⎇ ${risk.workspace.code?.branch}", color = AerieColors.text, fontSize = 13.sp)
+                    val heading = "${risk.workspace.title}  ⎇ ${risk.workspace.code?.branch}"
                     val work = risk.work
                     if (work == null) {
-                        Text("Could not check for unsaved work: ${risk.error}", color = AerieColors.error, fontSize = 12.sp)
+                        Notice(NoticeKind.Error, "$heading: could not check for unsaved work: ${risk.error}")
                     } else {
-                        WorkAtRiskList(work, showHint = false)
+                        WorkAtRiskList(work, showHint = false, title = "$heading would lose")
                     }
                 }
-                Text(KEEP_WORK_HINT, color = AerieColors.textMuted, fontSize = 12.sp)
+                HelpText(KEEP_WORK_HINT)
             }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onCancel) { Text("Cancel") }
-            Spacer(Modifier.width(8.dp))
-            Button(
-                onClick = onDelete,
-                enabled = risks != null,
-                colors = ButtonDefaults.buttonColors(containerColor = AerieColors.error),
-            ) { Text("Delete board") }
         }
     }
 }
