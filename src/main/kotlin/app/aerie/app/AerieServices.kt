@@ -301,6 +301,10 @@ class AerieServices(private val justRestored: Boolean = false) {
         setLinkRules, setTerminalActions, runTerminalAction, reportProgress,
         importActionFile = importActionFile,
     )
+    // Summaries: the agents' conversations as transcripts and outlines (the Claude conversation of a workspace or master).
+    val conversations = app.aerie.summaries.application.ConversationTranscripts(app.aerie.summaries.infrastructure.ClaudeTranscriptFiles()) { id ->
+        MasterTerminal.projectOf(id)?.let { MasterTerminal.conversationOf(it) } ?: Conversations.idFor(id.value)
+    }
     // Sync (an encrypted snapshot of the chosen parts, pushed to the user's own git repository)
     private val stateFiles = AppDataStateFiles()
     private val syncRemote = GitSyncRemote()

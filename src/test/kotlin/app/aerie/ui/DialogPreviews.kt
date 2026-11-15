@@ -90,11 +90,50 @@ class DialogPreviews {
                     }
                 }
             }
+            shot("summary-$theme") {
+                app.aerie.ui.summaries.SummarySplit("t_1", { sampleConversation }, androidx.compose.ui.Modifier.padding(20.dp))
+            }
             shot("project-$theme") {
                 ProjectSettingsDialog(project, presets, true, { ListBranches.Result.Branches(listOf("main"), "main") },
                     { _, _, _, _, _, _, _, _ -> null }, {}, {}, {})
             }
         }
+    }
+
+    /** A made-up Claude conversation in Claude Code's file format. */
+    private val sampleConversation by lazy {
+        fun user(uuid: String, content: String) = """{"type":"user","uuid":"$uuid","message":{"role":"user","content":$content}}"""
+        fun assistant(uuid: String, content: String) = """{"type":"assistant","uuid":"$uuid","message":{"role":"assistant","content":$content}}"""
+        fun tool(id: String, name: String, input: String) = """[{"type":"tool_use","id":"$id","name":"$name","input":$input}]"""
+        fun text(t: String) = """[{"type":"text","text":"$t"}]"""
+        fun result(id: String, t: String, error: Boolean = false) = """[{"type":"tool_result","tool_use_id":"$id","content":"$t","is_error":$error}]"""
+        val lines = listOf(
+            user("u1", "\"Fix the rounding bug in checkout totals\""),
+            assistant("a1", text("I'll look at how totals are computed.")),
+            assistant("a2", tool("r1", "Read", """{"file_path":"/shop/src/CartTotals.kt"}""")),
+            user("u2", result("r1", "class CartTotals …")),
+            assistant("a3", text("Totals are rounded per line instead of once at the end. Fixing that.")),
+            assistant("a4", tool("e1", "Edit", """{"file_path":"/shop/src/CartTotals.kt"}""")),
+            user("u3", result("e1", "ok")),
+            assistant("a5", tool("e2", "Write", """{"file_path":"/shop/src/CartTotalsTest.kt"}""")),
+            user("u4", result("e2", "ok")),
+            assistant("a6", tool("b1", "Bash", """{"command":"./gradlew test"}""")),
+            user("u5", result("b1", "CartTotalsTest > rounds once FAILED\\n2 tests completed, 1 failed", error = true)),
+            assistant("a7", tool("e3", "Edit", """{"file_path":"/shop/src/CartTotals.kt"}""")),
+            user("u6", result("e3", "ok")),
+            assistant("a8", tool("b2", "Bash", """{"command":"./gradlew test"}""")),
+            user("u7", result("b2", "BUILD SUCCESSFUL")),
+            assistant("a9", text("Fixed: totals now round once at the end. Should I also change how tax is rounded?")),
+            user("u8", "\"yes, tax too\""),
+            assistant("a10", tool("q1", "AskUserQuestion", """{"questions":[{"question":"Round tax per line or on the total?"}]}""")),
+            user("u9", result("q1", "On the total")),
+            assistant("a11", tool("e4", "Edit", """{"file_path":"/shop/src/Tax.kt"}""")),
+            user("u10", result("e4", "ok")),
+            assistant("a12", tool("b3", "Bash", """{"command":"git commit -am \"Round tax on the total\""}""")),
+            user("u11", result("b3", "[aerie/fix 1a2b3c] Round tax on the total")),
+            assistant("a13", text("Done: tax is rounded on the total and committed.")),
+        )
+        app.aerie.summaries.domain.Transcript() + lines.flatMap { app.aerie.summaries.domain.ClaudeTranscriptFormat.parseLine(it) }
     }
 
     private fun shot(name: String, content: @Composable () -> Unit) {

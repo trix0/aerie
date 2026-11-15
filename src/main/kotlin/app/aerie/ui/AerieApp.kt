@@ -110,6 +110,8 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
     var managingPresets by remember { mutableStateOf(false) }
     var showingSettings by remember { mutableStateOf(false) }
     var showingShortcuts by remember { mutableStateOf(false) }
+    // Workspaces whose summary shows instead of their terminal when opened.
+    val summaryOpen = remember { androidx.compose.runtime.mutableStateMapOf<TerminalId, Boolean>() }
     val appSettings by services.settings.settings.collectAsState()
     var closing by remember { mutableStateOf<TerminalId?>(null) }
     var deletingBoard by remember { mutableStateOf<BoardId?>(null) }
@@ -574,6 +576,9 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                             projects.find(w.project)?.let { p -> "${p.name} › ${title ?: "terminal"}" }
                         },
                     onNextWaiting = openNextWaiting,
+                    summaryOpen = summaryOpen[workspace.id] == true,
+                    onToggleSummary = { summaryOpen[workspace.id] = summaryOpen[workspace.id] != true },
+                    summary = { modifier -> app.aerie.ui.summaries.SummarySplit(workspace.id, { services.conversations.refresh(workspace.id) }, modifier) },
                 )
             }
         }

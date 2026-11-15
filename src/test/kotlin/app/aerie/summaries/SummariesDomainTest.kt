@@ -1,10 +1,12 @@
 package app.aerie.summaries
 
 import app.aerie.summaries.domain.ClaudeTranscriptFormat
+import app.aerie.summaries.domain.EntryFilter
 import app.aerie.summaries.domain.EntryKind
 import app.aerie.summaries.domain.Outlines
 import app.aerie.summaries.domain.PointKind
 import app.aerie.summaries.domain.Transcript
+import app.aerie.summaries.domain.TranscriptQuery
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -57,6 +59,25 @@ class SummariesDomainTest {
         assertEquals("ok", edit.outcome?.text) // the result joined its call
         assertEquals(false, edit.outcome?.failed)
         assertEquals("a1#1", t.entries[1].id) // the block's place in its line
+    }
+
+    @Test fun `search matches all words in an entry's text, target or output, quoted phrases as written, narrowed by kind`() {
+        val t = transcript(
+            user("u1", "\"Fix the Checkout totals\""),
+            assistant("a1", tool("b1", "Bash", """{"command":"gradlew test --tests Checkout"}""")),
+            user("u2", result("b1", "2 tests FAILED", error = true)),
+            assistant("a2", tool("e1", "Edit", """{"file_path":"/src/Checkout.kt"}""")),
+        )
+        fun hits(text: String, vararg filters: EntryFilter) =
+            TranscriptQuery.parse(text, filters.toSet()).let { q -> t.entries.filter(q::matches).map { it.id } }
+        assertEquals(listOf("u1#0", "a1#0", "a2#0"), hits("checkout"))
+        assertEquals(listOf("a1#0"), hits("checkout failed")) // both words, the second in the output
+        assertEquals(listOf("u1#0"), hits("\"checkout totals\""))
+        assertEquals(emptyList(), hits("\"totals checkout\""))
+        assertEquals(listOf("a1#0"), hits("checkout", EntryFilter.Commands))
+        assertEquals(listOf("a1#0"), hits("", EntryFilter.Errors))
+        assertEquals(listOf("a1#0", "a2#0"), hits("", EntryFilter.Commands, EntryFilter.Edits))
+        assertEquals(emptyList(), hits("   "))
     }
 
     @Test fun `a result arriving in a later read still joins its call`() {

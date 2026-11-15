@@ -2,6 +2,7 @@ package app.aerie.ui.terminal
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -63,11 +72,18 @@ fun FocusedTerminal(
     waitingOthers: List<String> = emptyList(),
     /** Opens the next terminal that waits for the user. */
     onNextWaiting: () -> Unit = {},
+    /** Whether the summary (conversation and outline) shows instead of the terminal. */
+    summaryOpen: Boolean = false,
+    onToggleSummary: () -> Unit = {},
+    /** The summary view, drawn in the terminal's place while [summaryOpen]. */
+    summary: @Composable (Modifier) -> Unit = {},
 ) {
     val view by rememberView(handle)
     val selection = remember(workspace.id) { TerminalSelection() }
-    CaptureTerminalKeys(workspace.id, onSend, onPaste) { e ->
+    // While the summary shows, keys go to it (its search), not to the program.
+    if (!summaryOpen) CaptureTerminalKeys(workspace.id, onSend, onPaste) { e ->
         when {
+            isSummaryKey(e) -> { onToggleSummary(); true }
             isCopy(e, selection.range != null) -> { selection.copy(handle); true }
             pageScroll(e, view) != null -> { onScroll(pageScroll(e, view)!!); true }
             isPrimary(e, KeyEvent.VK_ENTER) -> { onClose(); true }
@@ -91,10 +107,23 @@ fun FocusedTerminal(
             app.aerie.ui.canvas.ProgressLabel(workspace.id, maxWidth = 280.dp, fontSize = 12)
             app.aerie.ui.terminal.TerminalActionBar(workspace.id, compact = false)
             BasicText("${primaryModifierLabel}Enter to go back", style = TextStyle(color = AerieColors.textMuted, fontSize = 12.sp), maxLines = 1)
+            PillButton(if (summaryOpen) "Terminal" else "Summary", onToggleSummary)
             PillButton("Open in new window", onPopOut)
             PillButton("Back to board", onClose)
         }
-        CompositionLocalProvider(LocalTerminalTint provides workspace.terminalTint) {
+        if (summaryOpen) {
+            Box(
+                Modifier.weight(1f).fillMaxWidth().onPreviewKeyEvent { e ->
+                    val primary = if (app.aerie.ui.common.isMac) e.isMetaPressed else e.isCtrlPressed
+                    when {
+                        e.type != KeyEventType.KeyDown -> false
+                        primary && e.isShiftPressed && e.key == Key.Y -> { onToggleSummary(); true }
+                        primary && e.key == Key.Enter -> { onClose(); true }
+                        else -> false
+                    }
+                },
+            ) { summary(Modifier.fillMaxSize()) }
+        } else CompositionLocalProvider(LocalTerminalTint provides workspace.terminalTint) {
             BoxWithConstraints(
                 Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(terminalBackground).padding(10.dp),
             ) {
@@ -133,3 +162,6 @@ private fun WaitingStrip(names: List<String>, onNext: () -> Unit) {
     }
 }
 
+
+/** Ctrl+Shift+Y (⌘⇧Y on macOS): the summary of the open terminal, or back to the terminal. */
+private fun isSummaryKey(e: KeyEvent): Boolean = isPrimary(e, KeyEvent.VK_Y) && e.isShiftDown
