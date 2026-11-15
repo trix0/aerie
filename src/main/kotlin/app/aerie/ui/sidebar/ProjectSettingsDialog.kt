@@ -289,7 +289,7 @@ private fun TerminalActionsEditor(
 ) {
     fun set(i: Int, action: TerminalAction) = onChange(actions.toMutableList().also { it[i] = action })
     var fileProblem by remember { mutableStateOf<String?>(null) }
-    SectionHeader("Terminal buttons", "Buttons on every terminal of this project.")
+    SectionHeader("Terminal buttons", "Tool buttons on every terminal of this project: its picture (or first letter) shows, the name appears on hover.")
     HelpText(
         "Buttons on every terminal of this project. Type writes the text into the terminal (e.g. a prompt for the agent); " +
             "Run runs a command in the workspace's folder, in the background (e.g. studio64 {folder}); Script runs a script " +
@@ -344,12 +344,7 @@ private fun TerminalActionsEditor(
         }
     }
     fileProblem?.let { Notice(NoticeKind.Error, it) }
-    Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-        QuietButton("+ Add a button", { onChange(actions + TerminalAction("")) }, color = AerieColors.accent)
-        if (actions.none { it.name.equals(ANDROID_STUDIO.name, ignoreCase = true) }) {
-            QuietButton("+ Open in Android Studio", { onChange(actions + ANDROID_STUDIO) }, color = AerieColors.accent)
-        }
-    }
+    QuietButton("+ Add a button", { onChange(actions + TerminalAction("")) }, color = AerieColors.accent)
 }
 
 @Composable
@@ -456,9 +451,3 @@ private fun kindHint(kind: TerminalAction.Kind) = when (kind) {
 private val ICON_CELL = 36.dp
 private val KIND_CELL = 92.dp
 private val REMOVE_CELL = 32.dp
-
-/** A ready-made action: opens the workspace's folder in Android Studio (its launcher on the PATH, or the app on macOS). */
-private val ANDROID_STUDIO = TerminalAction(
-    "Open in Android Studio", "", TerminalAction.Kind.Run,
-    if (app.aerie.ui.common.isMac) "open -a \"Android Studio\" {folder}" else "studio64 {folder}",
-)

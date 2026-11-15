@@ -4,6 +4,14 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.TooltipArea
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -82,15 +90,18 @@ fun ActionIcon(action: TerminalAction, iconFile: (String) -> File?, size: Dp, co
 }
 
 /**
- * The project's action buttons for terminal [id]: pictures only when [compact] (the name shows on hover), else picture
- * and name. A command that is still running is dimmed and cannot be pressed again until it ends.
+ * The project's action buttons for terminal [id], as a tool bar: pictures only (or the name's first letter), the name
+ * and what the button does showing on hover. [compact]: smaller, for a terminal's preview on the canvas. A command
+ * that is still running is dimmed, marked with a dot, and cannot be pressed again until it ends.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TerminalActionBar(id: TerminalId, compact: Boolean, modifier: Modifier = Modifier) {
     val bar = LocalTerminalActions.current
     if (bar.actions.isEmpty()) return
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    val buttonSize = if (compact) 20.dp else 26.dp
+    val iconSize = if (compact) 14.dp else 18.dp
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
         for (action in bar.actions) {
             val running = bar.isRunning(id, action)
             val what = when (action.kind) {
@@ -98,34 +109,36 @@ fun TerminalActionBar(id: TerminalId, compact: Boolean, modifier: Modifier = Mod
                 TerminalAction.Kind.Run -> "Runs: ${action.text.trim()}"
                 TerminalAction.Kind.Script -> "Runs the script ${action.scriptName} in the terminal" + action.text.trim().let { if (it.isEmpty()) "" else " ($it)" }
             }
+            val hover = remember { MutableInteractionSource() }
+            val hovered by hover.collectIsHoveredAsState()
             TooltipArea(
                 tooltip = {
-                    BasicText(
-                        if (running) "${action.name} is running…" else "${action.name}\n$what",
-                        Modifier.clip(RoundedCornerShape(6.dp)).background(AerieColors.boardHeader).padding(8.dp),
-                        style = TextStyle(color = AerieColors.text, fontSize = 12.sp),
-                    )
+                    Column(
+                        Modifier.widthIn(max = 320.dp).shadow(8.dp, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp))
+                            .background(AerieColors.surface).border(1.dp, AerieColors.divider, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        BasicText(action.name.ifBlank { "Button" }, style = TextStyle(color = AerieColors.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
+                        BasicText(if (running) "Running…" else what, style = TextStyle(color = AerieColors.textMuted, fontSize = 11.sp), maxLines = 3)
+                    }
                 },
-                delayMillis = 300,
+                delayMillis = 250,
             ) {
-                Row(
+                Box(
                     Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(AerieColors.accent.copy(alpha = if (running) 0.08f else 0.16f))
+                        .size(buttonSize)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(if (hovered && !running) AerieColors.hover else Color.Transparent)
+                        .hoverable(hover)
                         .pointerHoverIcon(PointerIcon.Hand)
                         .onPrimaryClick { if (!running) bar.press(id, action) }
-                        .alpha(if (running) 0.6f else 1f)
-                        .padding(horizontal = if (compact) 4.dp else 8.dp, vertical = if (compact) 1.dp else 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        .alpha(if (running) 0.5f else 1f),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    ActionIcon(action, bar.iconFile, if (compact) 13.dp else 16.dp)
-                    if (!compact) {
-                        BasicText(
-                            if (running) "${action.name}…" else action.name,
-                            style = TextStyle(color = AerieColors.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                            maxLines = 1,
-                        )
+                    ActionIcon(action, bar.iconFile, iconSize)
+                    if (running) {
+                        Box(Modifier.align(Alignment.BottomEnd).padding(2.dp).size(5.dp).clip(RoundedCornerShape(50)).background(AerieColors.working))
                     }
                 }
             }

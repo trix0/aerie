@@ -7,6 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
 
 import app.aerie.agents.domain.PresetLibrary
 import app.aerie.canvas.domain.*
@@ -73,6 +75,21 @@ class DialogPreviews {
             shot("close-$theme") { CloseWorkspaceDialog(workspace, { risk }, null, {}, {}) }
             shot("delete-board-$theme") { DeleteBoardDialog(board, { listOf(DeleteBoard.Risk(workspace, risk)) }, {}, {}) }
             shot("shortcuts-$theme") { ShortcutsDialog {} }
+            shot("buttons-$theme") {
+                val actions = listOf(
+                    TerminalAction("Run tests", "", TerminalAction.Kind.Type, "Run the tests and fix what fails"),
+                    TerminalAction("Open in Studio", "", TerminalAction.Kind.Run, "studio64 {folder}"),
+                    TerminalAction("Deploy", "", TerminalAction.Kind.Run, "./deploy.sh"),
+                )
+                androidx.compose.runtime.CompositionLocalProvider(
+                    app.aerie.ui.terminal.LocalTerminalActions provides app.aerie.ui.terminal.TerminalActions(actions, setOf(app.aerie.workspaces.application.RunTerminalAction.Running(TerminalId("t_1"), "Deploy"))) { _, _ -> },
+                ) {
+                    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(40.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(24.dp)) {
+                        app.aerie.ui.terminal.TerminalActionBar(TerminalId("t_1"), compact = false)
+                        app.aerie.ui.terminal.TerminalActionBar(TerminalId("t_1"), compact = true)
+                    }
+                }
+            }
             shot("project-$theme") {
                 ProjectSettingsDialog(project, presets, true, { ListBranches.Result.Branches(listOf("main"), "main") },
                     { _, _, _, _, _, _, _, _ -> null }, {}, {}, {})
