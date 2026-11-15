@@ -286,6 +286,8 @@ internal class PtyTerminal(
         }
     }
 
+    override fun processId(): Long? = if (::process.isInitialized) runCatching { process.pid() }.getOrNull() else null
+
     override fun stop() {
         try {
             if (::process.isInitialized && process.isAlive) process.destroy()

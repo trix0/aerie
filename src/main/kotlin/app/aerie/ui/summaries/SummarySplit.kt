@@ -82,6 +82,9 @@ fun SummarySplit(
     /** An entry to scroll to and highlight once it is loaded (e.g. a search hit), then [onFocused]. */
     focusEntry: String? = null,
     onFocused: () -> Unit = {},
+    /** Why there is no conversation, as a heading and an explanation (the caller knows what runs in the terminal). */
+    noConversation: Pair<String, String> = "No conversation yet" to
+        "The summary reads the conversation Claude Code saves for this workspace. It appears once Claude has started here.",
 ) {
     val currentLoad by rememberUpdatedState(load)
     var transcript by remember { mutableStateOf<Transcript?>(null) }
@@ -102,11 +105,8 @@ fun SummarySplit(
             !loaded -> Centered { Notice(NoticeKind.Progress, "Reading the conversation…") }
             current == null || current.isEmpty -> Centered {
                 Column(Modifier.width(420.dp), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                    SectionHeader("No conversation yet")
-                    HelpText(
-                        "The summary reads the conversation Claude Code saves for this workspace. It appears once Claude has " +
-                            "started here; plain shells and other agents do not have one yet.",
-                    )
+                    SectionHeader(noConversation.first)
+                    HelpText(noConversation.second)
                 }
             }
             else -> Split(current, claude, focusEntry, onFocused)

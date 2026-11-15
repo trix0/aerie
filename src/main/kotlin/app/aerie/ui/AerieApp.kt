@@ -1,5 +1,6 @@
 package app.aerie.ui
 
+import app.aerie.agents.domain.claudeStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.FocusRequester
@@ -613,7 +614,7 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                     summaryOpen = summaryOpen[workspace.id] == true,
                     onToggleSummary = { summaryOpen[workspace.id] = summaryOpen[workspace.id] != true },
                     summary = { modifier ->
-                        WorkspaceSummary(services, workspace.id, appSettings.claudeSummaries, modifier, summaryFocus[workspace.id]) { summaryFocus.remove(workspace.id) }
+                        WorkspaceSummary(services, workspace, appSettings.claudeSummaries, modifier, summaryFocus[workspace.id]) { summaryFocus.remove(workspace.id) }
                     },
                 )
             }
@@ -654,12 +655,13 @@ private fun nearestBoard(canvas: Canvas, rect: WorldRect): Board? {
 @Composable
 private fun WorkspaceSummary(
     services: AerieServices,
-    id: TerminalId,
+    workspace: app.aerie.canvas.domain.Workspace,
     enabled: Boolean,
     modifier: Modifier,
     focusEntry: String? = null,
     onFocused: () -> Unit = {},
 ) {
+    val id = workspace.id
     val all by services.summaries.all.collectAsState()
     val key = remember(id) { services.summaries.idOf(id) }
     androidx.compose.runtime.DisposableEffect(id) {
@@ -669,10 +671,27 @@ private fun WorkspaceSummary(
     val state = all[key] ?: remember(id) { services.summaries.stateOf(id) }
     app.aerie.ui.summaries.SummarySplit(
         id, { services.conversations.refresh(id) }, modifier, focusEntry = focusEntry, onFocused = onFocused,
+        noConversation = noConversationNote(services, workspace),
         claude = app.aerie.ui.summaries.ClaudeSummary(
             state, enabled,
             onUpdate = { services.summaries.update(id) },
             onKeep = { services.summaries.setKeep(id, it) },
         ),
     )
+}
+
+/** Why [workspace] has no conversation to show: Claude has not run here yet, or it runs something else. */
+private fun noConversationNote(services: AerieServices, workspace: app.aerie.canvas.domain.Workspace): Pair<String, String> {
+    val preset = workspace.config.recipe?.preset?.let { services.presets.library.value.find(it) }
+    val claude = workspace.config.resumesConversation || preset?.claudeStyle == true
+    return if (claude) {
+        "No conversation on this computer" to
+            "Claude has not run in this workspace on this computer yet" +
+            (if (!workspace.canRun) ", and its code is not here (Settings › Sync › This computer)" else "") +
+            ". A conversation from another computer arrives with Settings › Sync › Claude conversations, once that computer has pushed it."
+    } else {
+        "Nothing to summarize yet" to
+            "This workspace runs ${preset?.name ?: "a plain shell"}. Start Claude Code in it (type claude) and its conversation " +
+            "shows here; plain shells and other agents get a limited summary later."
+    }
 }

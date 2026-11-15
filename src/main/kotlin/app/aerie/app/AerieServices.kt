@@ -303,9 +303,13 @@ class AerieServices(private val justRestored: Boolean = false) {
         importActionFile = importActionFile,
     )
     // Summaries: the agents' conversations as transcripts and outlines (the Claude conversation of a workspace or master).
-    private val conversationOfTerminal: (TerminalId) -> String? = { id ->
-        MasterTerminal.projectOf(id)?.let { MasterTerminal.conversationOf(it) } ?: Conversations.idFor(id.value)
-    }
+    // The conversation a terminal holds: the one its running Claude writes (also typed into a shell, or after /clear),
+    // else the last one seen, else the one Aerie gave it.
+    private val conversationOfTerminal: (TerminalId) -> String? = app.aerie.summaries.application.ConversationResolver(
+        sessions::processOf,
+        app.aerie.summaries.infrastructure.ClaudeSessionFiles(),
+        app.aerie.summaries.infrastructure.JsonConversationLinks(),
+    ) { id -> MasterTerminal.projectOf(id)?.let { MasterTerminal.conversationOf(it) } ?: Conversations.idFor(id.value) }
     val conversations = app.aerie.summaries.application.ConversationTranscripts(app.aerie.summaries.infrastructure.ClaudeTranscriptFiles(), conversationOfTerminal)
     /** Summaries written by the user's own Claude Code (`claude -p`), kept in `summaries/` in the app-data folder. */
     /** Search over many terminals' conversations (Search conversations, MCP search_conversations). */

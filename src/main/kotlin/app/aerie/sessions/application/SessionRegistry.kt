@@ -48,6 +48,9 @@ class SessionRegistry(
     }
 
     operator fun get(id: TerminalId): SessionHandle? = sessions[id]
+
+    /** The id of the process terminal [id] runs (its shell), while it runs. */
+    fun processOf(id: TerminalId): Long? = sessions[id]?.terminal?.processId()
     fun all(): Collection<SessionHandle> = sessions.values
 
     /** Every screen is drawn again at the next refresh, e.g. after the colour scheme changed. */

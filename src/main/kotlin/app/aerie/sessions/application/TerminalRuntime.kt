@@ -33,6 +33,9 @@ interface RunningTerminal {
 
     /** A mouse action for the program, when it asked for the mouse ([ScreenSnapshot.mouseReporting]); ignored otherwise. */
     fun mouse(input: MouseInput) = Unit
+
+    /** The id of the process the terminal runs (its shell), or null when not known or not started. */
+    fun processId(): Long? = null
     fun stop()
 }
 
