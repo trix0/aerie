@@ -7,6 +7,7 @@ import app.aerie.canvas.domain.BoardRule
 import app.aerie.canvas.domain.CanvasBackground
 import app.aerie.canvas.domain.Collect
 import app.aerie.canvas.domain.Canvas
+import app.aerie.canvas.domain.CommandRecipe
 import app.aerie.canvas.domain.ChecklistItem
 import app.aerie.canvas.domain.CodeOwner
 import app.aerie.canvas.domain.Note
@@ -20,6 +21,7 @@ import app.aerie.canvas.domain.Viewport
 import app.aerie.shared.kernel.BoardId
 import app.aerie.shared.kernel.NoteId
 import app.aerie.shared.kernel.NoteItemId
+import app.aerie.shared.kernel.PresetId
 import app.aerie.shared.kernel.TerminalId
 import app.aerie.shared.kernel.WorldPoint
 import app.aerie.shared.kernel.WorldRect
@@ -75,6 +77,7 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                         "env" to c.config.environment,
                         "firstCommand" to c.config.firstCommand,
                         "resumesConversation" to c.config.resumesConversation,
+                        "recipe" to c.config.recipe?.let { r -> mapOf("preset" to r.preset?.value, "command" to r.command, "shell" to r.shell) },
                         "tint" to c.tint?.name,
                         "terminalTint" to c.terminalTint?.name,
                         "collapsed" to c.collapsed,
@@ -141,6 +144,9 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                                 environment = (c["env"] as? Map<*, *>)?.entries?.associate { (k, v) -> k.toString() to v.toString() } ?: emptyMap(),
                                 firstCommand = c["firstCommand"] as? String,
                                 resumesConversation = c["resumesConversation"] as? Boolean ?: false,
+                                recipe = (c["recipe"] as? Map<*, *>)?.let { r ->
+                                    CommandRecipe((r["preset"] as? String)?.let(::PresetId), r["command"] as? String, r["shell"] as? String ?: "posix")
+                                },
                             ),
                             tint = Tint.entries.firstOrNull { it.name == c["tint"] },
                             terminalTint = Tint.entries.firstOrNull { it.name == c["terminalTint"] },

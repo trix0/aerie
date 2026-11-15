@@ -1,5 +1,7 @@
 package app.aerie.workspaces.infrastructure
 
+import app.aerie.agents.domain.ShellBridge
+import app.aerie.agents.domain.ShellSyntax
 import app.aerie.workspaces.application.WorkspaceScript
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -13,10 +15,19 @@ class ShellWorkspaceScript(
     private val shell: Array<String>,
     private val environment: (Map<String, String>) -> Map<String, String> = { it },
     private val timeoutMinutes: Long = 20,
+    /** Git Bash, for bash scripts on Windows; null where there is none. */
+    private val bash: String? = null,
 ) : WorkspaceScript {
-    override fun run(command: String, workingDirectory: String): WorkspaceScript.Outcome {
+    override fun run(command: String, workingDirectory: String, language: ShellSyntax?): WorkspaceScript.Outcome {
         val powerShell = shell.first().lowercase().let { "powershell" in it || "pwsh" in it }
-        val args = shell.toList() + (if (powerShell) listOf("-NonInteractive", "-Command") else listOf("-c")) + command
+        val own = if (powerShell) ShellSyntax.PowerShell else ShellSyntax.Posix
+        // A script written for the other shell (bash on Windows: Git Bash) runs with that one.
+        val args = if (language == null || language == own) {
+            shell.toList() + (if (powerShell) listOf("-NonInteractive", "-Command") else listOf("-c")) + command
+        } else {
+            ShellBridge.programFor(command, language, bash)
+                ?: return WorkspaceScript.Outcome(127, "This script is written for bash: install Git for Windows (it brings Git Bash), then try again.")
+        }
         val process = try {
             ProcessBuilder(args)
                 .directory(File(workingDirectory))
@@ -27,10 +38,11 @@ class ShellWorkspaceScript(
                     val cleaned = environment(HashMap(env))
                     env.clear()
                     env.putAll(cleaned)
+                    env["CHERE_INVOKING"] = "1" // Git Bash's login profile stays in the working folder
                 }
                 .start()
         } catch (e: java.io.IOException) {
-            return WorkspaceScript.Outcome(127, "Could not start ${shell.first()}: ${e.message}")
+            return WorkspaceScript.Outcome(127, "Could not start ${args.first()}: ${e.message}")
         }
         val output = StringBuilder()
         val reader = Thread { process.inputStream.bufferedReader().forEachLine { synchronized(output) { output.appendLine(it) } } }

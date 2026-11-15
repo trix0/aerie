@@ -80,8 +80,9 @@ class WorktreeSetup(
     private fun createWithScript(code: WorkspaceCode, folder: File): String? {
         val settings = scriptOf(code.repoPath)?.takeIf { it.canCreate }
             ?: throw GitException("The folder ${folder.path} is gone and the project has no create command to make it again.")
-        val line = settings.createLine(code.slug!!, code.repoPath, syntax)
-        val outcome = script.run(line, code.repoPath)
+        val language = settings.language
+        val line = settings.createLine(code.slug!!, code.repoPath, language)
+        val outcome = script.run(line, code.repoPath, language)
         if (!outcome.ok) throw GitException(outcome.failure(line))
         val checkout = git.checkout(folder.path)?.takeIf { File(it.root).canonicalPath == folder.canonicalPath }
             ?: throw GitException(

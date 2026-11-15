@@ -1,9 +1,14 @@
 package app.aerie.workspaces.application
 
+import app.aerie.agents.domain.ShellSyntax
+
 /** Port: runs a project's own workspace script (create or remove a workspace) in the user's shell, and waits. */
 interface WorkspaceScript {
-    /** Runs [command] in [workingDirectory]. Never throws: a program that cannot start is a failed [Outcome]. */
-    fun run(command: String, workingDirectory: String): Outcome
+    /**
+     * Runs [command] in [workingDirectory], with the shell it is written in ([language]; null: the user's own shell).
+     * Never throws: a program that cannot start is a failed [Outcome].
+     */
+    fun run(command: String, workingDirectory: String, language: ShellSyntax? = null): Outcome
 
     data class Outcome(val exitCode: Int, val output: String) {
         val ok: Boolean get() = exitCode == 0
@@ -25,7 +30,7 @@ interface WorkspaceScript {
 
         /** For projects without a script, and tests that do not need one. */
         val None = object : WorkspaceScript {
-            override fun run(command: String, workingDirectory: String) = Outcome(127, "No script runner.")
+            override fun run(command: String, workingDirectory: String, language: ShellSyntax?) = Outcome(127, "No script runner.")
         }
     }
 }

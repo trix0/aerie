@@ -3,6 +3,7 @@ package app.aerie.canvas.domain
 import app.aerie.shared.kernel.BoardId
 import app.aerie.shared.kernel.NoteId
 import app.aerie.shared.kernel.NoteItemId
+import app.aerie.shared.kernel.PresetId
 import app.aerie.shared.kernel.TerminalId
 import app.aerie.shared.kernel.WorldPoint
 import app.aerie.shared.kernel.WorldRect
@@ -20,9 +21,18 @@ data class TerminalConfig(
     val firstCommand: String? = null,
     /** The agent continues its own conversation on restarts (Claude Code `--resume`) and shows it again itself. */
     val resumesConversation: Boolean = false,
+    /** What [command] was made from, so each computer can make it again for its own shell; null: typed by hand. */
+    val recipe: CommandRecipe? = null,
 ) {
     fun commandFor(firstStart: Boolean): String = if (firstStart) firstCommand ?: command else command
 }
+
+/**
+ * How a terminal's command lines were made: the agent [preset], the program that replaced the preset's own ([command],
+ * null: the preset's), and the [shell] the lines were written for ("posix" or "powershell"). The rest (the Claude
+ * conversation, the project's MCP config and launch command) comes from the workspace and its project.
+ */
+data class CommandRecipe(val preset: PresetId?, val command: String? = null, val shell: String)
 
 /**
  * One task: exactly one terminal, optionally in its own git worktree ([code]). [position] is relative to its
@@ -354,6 +364,13 @@ data class Canvas(
         if (workspace.setup != WorkspaceSetup.Preparing) return CanvasChange.none(this)
         return updateWorkspace(id) { it.copy(setup = WorkspaceSetup.Failed(reason.trim().ifEmpty { "Unknown error" })) }
     }
+
+    /**
+     * The terminal's commands, made again (e.g. for this computer's shell after a sync from another system). A running
+     * terminal keeps going; the new commands are used from its next start. It starts anew (no first command).
+     */
+    fun setTerminalCommands(id: TerminalId, command: String, recipe: CommandRecipe?): CanvasChange =
+        updateWorkspace(id) { it.copy(config = it.config.copy(command = command, firstCommand = null, recipe = recipe)) }
 
     /** The worktree folder of a ready workspace has disappeared. Plain workspaces are never missing. */
     fun markWorkspaceMissing(id: TerminalId): CanvasChange {

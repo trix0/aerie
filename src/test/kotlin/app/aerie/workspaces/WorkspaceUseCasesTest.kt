@@ -430,7 +430,7 @@ class WorkspaceUseCasesTest {
     /** Runs nothing: answers with [answer] and records what it was asked to run, and where. */
     private class FakeScript(val answer: (String) -> WorkspaceScript.Outcome) : WorkspaceScript {
         val ran = mutableListOf<Pair<String, String>>()
-        override fun run(command: String, workingDirectory: String): WorkspaceScript.Outcome {
+        override fun run(command: String, workingDirectory: String, language: app.aerie.agents.domain.ShellSyntax?): WorkspaceScript.Outcome {
             ran += command to workingDirectory
             return answer(command)
         }
@@ -467,7 +467,7 @@ class WorkspaceUseCasesTest {
         assertEquals(listOf("./session new refund-api --no-launch" to repoDir.path), script.ran)
         assertEquals(WorkspaceSetup.Ready, made.setup)
         assertEquals(WorkspaceCode(repoDir.path, "ws/refund-api", "", File(root, "sessions/refund-api/app").path, CodeOwner.External, slug = "refund-api"), made.code)
-        val launch = "'${repoDir.path}'/session launch refund-api -- "
+        val launch = "'${repoDir.path.replace('\\', '/')}'/session launch refund-api -- " // bash reads C:/… paths
         assertTrue(made.config.command.startsWith(launch) && " || $launch" in made.config.command, made.config.command)
         assertTrue(made.config.firstCommand!!.startsWith(launch) && made.config.firstCommand!!.endsWith(" 'fix it'"), made.config.firstCommand)
 

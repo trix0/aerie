@@ -42,6 +42,8 @@ class CreateWorkspace(
     private val shell: ShellSyntax,
     /** The project's MCP config file, named on the command line of presets that take MCP servers; null: none. */
     private val mcpConfigOf: (ProjectId) -> String? = { null },
+    /** Makes the terminal's command lines (see [TerminalCommands]); Git Bash for bash launch commands on Windows. */
+    private val commands: TerminalCommands = TerminalCommands(presets, shell, null, mcpConfigOf),
 ) {
     data class Input(
         val boardId: BoardId,
@@ -93,18 +95,16 @@ class CreateWorkspace(
         val id = TerminalId.new()
         val chosen = presets.library.value.resolve(input.preset ?: project.defaultPresetId)
         val preset = input.command?.let { chosen.copy(command = it.trim()) } ?: chosen
-        val mcpConfig = mcpConfigOf(project.id)
         // A Claude Code style agent keeps one conversation: restarts and relaunches of Aerie continue it.
-        val conversation = Conversations.idFor(id.value)
-        fun configWith(wrap: (String) -> String = { it }): TerminalConfig {
-            val command = preset.baseCommandLine(shell, mcpConfig, conversation, wrap)
-            val firstCommand = preset.commandLine(input.task, shell, mcpConfig, conversation, wrap)
+        fun configWith(slug: String? = null): TerminalConfig {
+            val lines = commands.lines(project, id, chosen.id, input.command, input.task, slug, project.repoPath)
             return TerminalConfig(
-                command = command,
+                command = lines.command,
                 workingDirectory = input.workingDirectory.trim(),
                 environment = preset.environment + input.environment,
-                firstCommand = firstCommand.takeIf { it != command },
-                resumesConversation = preset.claudeStyle,
+                firstCommand = lines.firstCommand,
+                resumesConversation = lines.resumesConversation,
+                recipe = lines.recipe,
             )
         }
         val existing = input.existingFolder?.trim()?.takeIf { it.isNotEmpty() }
@@ -117,7 +117,7 @@ class CreateWorkspace(
             val title = input.title.trim().ifEmpty { titleFrom(input.task) ?: preset.name }
             val code = scriptCodeFor(repo, script, input.name?.takeIf { it.isNotBlank() } ?: title)
                 ?: return Result.Failed("“${script.folder}” is not a folder Aerie can use: check the project's settings.")
-            val config = configWith { script.launchLine(it, code.slug!!, repo, shell) }
+            val config = configWith(code.slug)
             store.change { it.addWorkspace(input.boardId, id, title, config, code = code) }
             setup.prepareInBackground(store, id) // runs the create command, then the terminal starts
             return Result.Created(id)

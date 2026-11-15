@@ -1,5 +1,6 @@
 package app.aerie.projects.domain
 
+import app.aerie.agents.domain.ScriptLanguage
 import app.aerie.agents.domain.ShellQuoting
 import app.aerie.agents.domain.ShellSyntax
 
@@ -45,8 +46,13 @@ data class ExternalWorkspaces(
     fun launchLine(command: String, slug: String, repo: String, syntax: ShellSyntax): String =
         if (launch.isBlank() || command.isBlank()) command else fill(launch, slug, repo, syntax).replace(COMMAND, command)
 
+    // Bash (Git Bash on Windows too) reads C:/Users/… reliably; backslashes would be escapes in some places.
     private fun fill(template: String, slug: String, repo: String, syntax: ShellSyntax) =
-        template.trim().replace(SLUG, slug).replace(REPO, ShellQuoting.quote(repo, syntax))
+        template.trim().replace(SLUG, slug)
+            .replace(REPO, ShellQuoting.quote(if (syntax == ShellSyntax.Posix) repo.replace('\\', '/') else repo, syntax))
+
+    /** The shell [create], [launch] and [remove] are written for (read from them; bash unless they read like PowerShell). */
+    val language: ShellSyntax get() = ScriptLanguage.of(listOf(create, launch, remove).joinToString("\n"))
 
     companion object {
         const val SLUG = "{slug}"

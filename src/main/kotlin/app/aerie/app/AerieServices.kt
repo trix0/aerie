@@ -89,6 +89,8 @@ import app.aerie.sessions.infrastructure.ShellResolver
 import app.aerie.shared.events.EventBus
 import app.aerie.shared.kernel.Clock
 import app.aerie.workspaces.application.CheckWorkspacesOnLaunch
+import app.aerie.workspaces.application.SetUpThisComputer
+import app.aerie.workspaces.application.TerminalCommands
 import app.aerie.workspaces.application.CloseWorkspace
 import app.aerie.workspaces.application.CreateWorkspace
 import app.aerie.workspaces.application.FindExternalWorkspaces
@@ -123,7 +125,8 @@ import app.aerie.settings.infrastructure.systemIsDark
 /**
  * Composition root: the only place where adapters are wired to ports and features are connected.
  */
-class AerieServices {
+/** [justRestored]: a restore from the sync repository was applied at this start (this computer is set up for it). */
+class AerieServices(private val justRestored: Boolean = false) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val events = EventBus()
     private val clock = Clock.System
@@ -215,7 +218,10 @@ class AerieServices {
 
     // Workspaces (worktree + branch per workspace in git projects)
     private val shellSyntax = if (ShellResolver.isWindows) ShellSyntax.PowerShell else ShellSyntax.Posix
-    private val workspaceScript = ShellWorkspaceScript(ShellResolver.shellCommand(), InheritedEnvironment::clean)
+    /** Git Bash on Windows, for project scripts and launch commands written in bash (e.g. on a Mac). */
+    private val gitBash = ShellResolver.gitBash(GitCliWorktrees.findGit())
+    private val workspaceScript = ShellWorkspaceScript(ShellResolver.shellCommand(), InheritedEnvironment::clean, bash = gitBash)
+    private val terminalCommands = TerminalCommands(presets, shellSyntax, gitBash, mcpConfigFiles::pathOf)
     private fun projectOfRepo(repo: String) = projects.projects.value.projects.firstOrNull { it.repoPath == repo }
     private val worktreeSetup = WorktreeSetup(
         git, scope,
@@ -227,10 +233,16 @@ class AerieServices {
     val createWorkspace = CreateWorkspace(
         projects, presets, git, worktreeSetup, shellSyntax,
         mcpConfigOf = mcpConfigFiles::pathOf,
+        commands = terminalCommands,
     )
     val closeWorkspace = CloseWorkspace(projects, git, stopSession, deletions, workspaceScript, shellSyntax)
     val deleteBoard = DeleteBoard(projects, closeWorkspace)
     val retryWorkspaceSetup = RetryWorkspaceSetup(projects, worktreeSetup)
+    /** Makes the shared state work on this computer at each start: commands for its shell, missing repositories cloned. */
+    val setUpThisComputer = SetUpThisComputer(
+        projects, git, terminalCommands, retryWorkspaceSetup, shellSyntax, gitBash,
+        knownRemotes = { listOfNotNull(syncStore.settings.value.repoUrl) + projects.projects.value.projects.mapNotNull { it.remoteUrl } },
+    )
     val listBranches = ListBranches(projects, git)
     val listLeftovers = ListLeftovers(projects, git)
     val removeLeftover = RemoveLeftover(listLeftovers, git, deletions)
@@ -326,9 +338,13 @@ class AerieServices {
         canvasWindows.attach(scope)
         rememberWindows.restore()
         notifyUser.attach(scope, monitor.statuses)
+        setUpThisComputer.adaptCommands() // before any terminal starts
         checkWorkspaces(startTerminals = ::restoreSessions)
         saveTranscripts.attach(scope)
-        scope.launch(Dispatchers.IO) { rememberProjectRemotes() }
+        scope.launch(Dispatchers.IO) {
+            rememberProjectRemotes()
+            setUpThisComputer.run(afterRestore = justRestored)
+        }
         // A new colour scheme shows at once, not only when a terminal prints something.
         scope.launch { settings.settings.collect { sessions.redrawAll() } }
     }

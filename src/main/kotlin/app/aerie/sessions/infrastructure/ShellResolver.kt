@@ -17,6 +17,21 @@ object ShellResolver {
 
     fun homeDirectory(): String = System.getProperty("user.home")
 
+    /**
+     * Git Bash's `bash.exe` on Windows (next to git, or where Git for Windows installs), for scripts written in bash;
+     * null elsewhere or when Git for Windows is not installed. Never WSL's `bash.exe` in System32.
+     */
+    fun gitBash(git: String): String? {
+        if (!isWindows) return null
+        val nearGit = File(git).absoluteFile.parentFile?.parentFile?.let { File(it, "bin\\bash.exe") }
+        return listOfNotNull(
+            nearGit,
+            File("C:\\Program Files\\Git\\bin\\bash.exe"),
+            File("C:\\Program Files (x86)\\Git\\bin\\bash.exe"),
+            System.getenv("LOCALAPPDATA")?.let { File(it, "Programs\\Git\\bin\\bash.exe") },
+        ).firstOrNull { it.isFile }?.path
+    }
+
     fun resolveDirectory(path: String): String {
         val expanded = when {
             path.isBlank() -> homeDirectory()

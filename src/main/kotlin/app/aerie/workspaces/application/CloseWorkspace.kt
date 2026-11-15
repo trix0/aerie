@@ -68,7 +68,7 @@ class CloseWorkspace(
     fun removeCommand(id: TerminalId): String? {
         val (project, workspace) = projects.findWorkspace(id) ?: return null
         val code = workspace.code ?: return null
-        return code.slug?.let { project.externalWorkspaces?.removeLine(it, code.repoPath, syntax) }
+        return code.slug?.let { slug -> project.externalWorkspaces?.let { it.removeLine(slug, code.repoPath, it.language) } }
     }
 
     private val deletingNow = MutableStateFlow(emptySet<TerminalId>())
@@ -93,7 +93,7 @@ class CloseWorkspace(
             val line = removeCommand(id) ?: return Result.Failed("“${workspace.title}” was not made by the project's script, or the project has no remove command.")
             if (workspace.setup == WorkspaceSetup.Preparing) return Result.Failed("The script is still making it. Try again once it is done.")
             stopSession(id) // its process must let go of the folders first
-            val outcome = script.run(line, workspace.code!!.repoPath)
+            val outcome = script.run(line, workspace.code!!.repoPath, project.externalWorkspaces?.language)
             if (!outcome.ok) return Result.Failed(outcome.failure(line))
             // Scripts may refuse (e.g. unshipped work) and still exit 0: only a folder that is really gone counts.
             if (File(workspace.code.worktreePath).exists()) return Result.Failed(outcome.stillThere(line, workspace.code.worktreePath))

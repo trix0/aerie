@@ -35,10 +35,10 @@ fun main() {
     // A second Aerie would overwrite the first one's saves: ask the running one to come forward instead.
     val instance = SingleInstance.acquire(AppData.dir) ?: exitProcess(0)
     // State restored from a sync repository waits for this moment: before anything is loaded.
-    runCatching { AerieServices.applyPendingRestore() }.onFailure { System.err.println("Aerie: could not apply the restore: ${it.message}") }
+    val restored = runCatching { AerieServices.applyPendingRestore() }.onFailure { System.err.println("Aerie: could not apply the restore: ${it.message}") }.getOrDefault(false)
     var wakeUps by mutableIntStateOf(0)
     instance.listenForWakeUps { wakeUps++ }
-    val services = AerieServices()
+    val services = AerieServices(justRestored = restored)
     val windows = AerieWindows(services.terminalWindows, services.openTerminalWindow, services.closeTerminalWindow)
     val syncPusher = SyncPusher(services)
     // Focus moves between Aerie's windows as "lost" in one, then "gained" in the other: any of them having it counts.
