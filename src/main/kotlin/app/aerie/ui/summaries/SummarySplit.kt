@@ -85,6 +85,8 @@ fun SummarySplit(
     /** Why there is no conversation, as a heading and an explanation (the caller knows what runs in the terminal). */
     noConversation: Pair<String, String> = "No conversation yet" to
         "The summary reads the conversation Claude Code saves for this workspace. It appears once Claude has started here.",
+    /** A search to start with (previews). */
+    initialQuery: String = "",
 ) {
     val currentLoad by rememberUpdatedState(load)
     var transcript by remember { mutableStateOf<Transcript?>(null) }
@@ -109,7 +111,7 @@ fun SummarySplit(
                     HelpText(noConversation.second)
                 }
             }
-            else -> Split(current, claude, focusEntry, onFocused)
+            else -> Split(current, claude, focusEntry, onFocused, initialQuery)
         }
     }
 }
@@ -120,13 +122,13 @@ private fun Centered(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Split(transcript: Transcript, claude: ClaudeSummary?, focusEntry: String?, onFocused: () -> Unit) {
+private fun Split(transcript: Transcript, claude: ClaudeSummary?, focusEntry: String?, onFocused: () -> Unit, initialQuery: String) {
     val entries = remember(transcript) { transcript.entries.filter { !it.subAgent } }
     val outline = remember(transcript) { Outlines.of(transcript) }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf<String?>(null) }
-    var queryText by remember { mutableStateOf("") }
+    var queryText by remember { mutableStateOf(initialQuery) }
     var filters by remember { mutableStateOf(emptySet<EntryFilter>()) }
     val query = remember(queryText, filters) { TranscriptQuery.parse(queryText, filters) }
     val matches = remember(entries, query) { entries.indices.filter { query.matches(entries[it]) } }
@@ -183,7 +185,7 @@ private fun Split(transcript: Transcript, claude: ClaudeSummary?, focusEntry: St
                                 entry.id in matchIds -> Highlight.Match
                                 else -> Highlight.None
                             }
-                            EntryRow(entry, highlight)
+                            EntryRow(entry, highlight, if (entry.id in matchIds) query.words else emptyList())
                         }
                     }
                 }
@@ -278,7 +280,7 @@ private fun FilterChip(label: String, on: Boolean, onClick: () -> Unit) {
 private enum class Highlight { None, Match, Current, Selected }
 
 @Composable
-private fun EntryRow(entry: TranscriptEntry, highlight: Highlight) {
+private fun EntryRow(entry: TranscriptEntry, highlight: Highlight, words: List<String>) {
     val background = when (highlight) {
         Highlight.Selected -> AerieColors.accent.copy(alpha = 0.18f)
         Highlight.Current -> AerieColors.needsInput.copy(alpha = 0.26f)
@@ -294,28 +296,30 @@ private fun EntryRow(entry: TranscriptEntry, highlight: Highlight) {
             verticalArrangement = Arrangement.spacedBy(Space.xxs),
         ) {
             Text("YOU", style = AerieType.caption, color = AerieColors.accent)
-            Text(entry.text, style = AerieType.body, color = AerieColors.text)
+            Text(marked(entry.text, words), style = AerieType.body, color = AerieColors.text)
         }
         EntryKind.Answer, EntryKind.Question -> Column(
             Modifier.fillMaxWidth().clip(shape).background(background).padding(horizontal = Space.m, vertical = Space.s),
             verticalArrangement = Arrangement.spacedBy(Space.xxs),
         ) {
             if (entry.kind == EntryKind.Question) Text("ASKS YOU", style = AerieType.caption, color = AerieColors.needsInput)
-            Text(entry.text, style = AerieType.body, color = AerieColors.text)
-            entry.outcome?.takeIf { entry.kind == EntryKind.Question }?.let { Text("→ " + it.text, style = AerieType.help, color = AerieColors.textMuted) }
+            Text(marked(entry.text, words), style = AerieType.body, color = AerieColors.text)
+            entry.outcome?.takeIf { entry.kind == EntryKind.Question }?.let { Text(marked("→ " + it.text, words), style = AerieType.help, color = AerieColors.textMuted) }
         }
         EntryKind.Interrupted -> Text(
             "■ " + entry.text,
             Modifier.fillMaxWidth().clip(shape).background(background).padding(horizontal = Space.m, vertical = Space.xs),
             style = AerieType.help.copy(fontStyle = FontStyle.Italic), color = AerieColors.textMuted,
         )
-        EntryKind.ToolCall -> ToolRow(entry, background)
+        EntryKind.ToolCall -> ToolRow(entry, background, words)
     }
 }
 
 @Composable
-private fun ToolRow(entry: TranscriptEntry, background: Color) {
-    var open by remember(entry.id) { mutableStateOf(false) }
+private fun ToolRow(entry: TranscriptEntry, background: Color, words: List<String>) {
+    // A match only in the output or the full command: open, so the found word shows.
+    val shownLine = if (entry.runs) entry.text.removePrefix("$ ") else entry.text
+    var open by remember(entry.id, words) { mutableStateOf(words.isNotEmpty() && words.none { shownLine.contains(it, ignoreCase = true) }) }
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
     val failed = entry.outcome?.failed == true
@@ -331,7 +335,7 @@ private fun ToolRow(entry: TranscriptEntry, background: Color) {
             horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
             Text(toolSymbol(entry), Modifier.width(16.dp), style = AerieType.mono, color = if (failed) AerieColors.error else AerieColors.textMuted)
-            Text(if (entry.runs) entry.text.removePrefix("$ ") else entry.text, Modifier.weight(1f), style = AerieType.mono, color = AerieColors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(marked(shownLine, words), Modifier.weight(1f), style = AerieType.mono, color = AerieColors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             when {
                 entry.outcome == null -> Text("running…", style = AerieType.caption, color = AerieColors.textFaint)
                 failed -> Text("✕ failed", style = AerieType.caption, color = AerieColors.error)
@@ -346,7 +350,7 @@ private fun ToolRow(entry: TranscriptEntry, background: Color) {
                     Modifier.fillMaxWidth().heightIn(max = 320.dp).clip(Radius.control).background(AerieColors.surfaceSunken)
                         .padding(Space.s),
                 ) {
-                    Text(output.ifEmpty { "(no output)" }, style = AerieType.mono, color = if (failed) AerieColors.error else AerieColors.text)
+                    Text(marked(output.ifEmpty { "(no output)" }, words), style = AerieType.mono, color = if (failed) AerieColors.error else AerieColors.text)
                 }
             }
         }
@@ -432,5 +436,30 @@ private fun PointRow(point: OutlinePoint, selected: String?, matching: Set<Strin
         )
         // A point whose entry matches the search.
         if (point.anchor in matching) Box(Modifier.padding(top = 5.dp).size(7.dp).clip(CircleShape).background(AerieColors.needsInput))
+    }
+}
+
+/** [text] with every place one of [words] appears (ignoring case) marked: amber background, bold. */
+@Composable
+private fun marked(text: String, words: List<String>): androidx.compose.ui.text.AnnotatedString {
+    val mark = androidx.compose.ui.text.SpanStyle(
+        background = AerieColors.needsInput.copy(alpha = 0.45f),
+        color = AerieColors.text,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+    )
+    return remember(text, words, mark) {
+        androidx.compose.ui.text.buildAnnotatedString {
+            append(text)
+            for (word in words) {
+                if (word.isEmpty()) continue
+                var from = 0
+                while (true) {
+                    val at = text.indexOf(word, from, ignoreCase = true)
+                    if (at < 0) break
+                    addStyle(mark, at, at + word.length)
+                    from = at + word.length
+                }
+            }
+        }
     }
 }

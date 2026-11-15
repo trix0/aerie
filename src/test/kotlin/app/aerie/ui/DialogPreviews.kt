@@ -104,6 +104,9 @@ class DialogPreviews {
                     claude = app.aerie.ui.summaries.ClaudeSummary(app.aerie.summaries.application.SummaryState(summary), true, {}, {}),
                 )
             }
+            shot("summary-search-$theme") {
+                app.aerie.ui.summaries.SummarySplit("t_1", { sampleConversation }, androidx.compose.ui.Modifier.padding(20.dp), initialQuery = "rounded")
+            }
             shot("search-$theme") {
                 val target = app.aerie.summaries.application.SearchConversations.Target(TerminalId("t_1"), "Fix checkout bug", "shop")
                 app.aerie.ui.summaries.ConversationSearchDialog(
