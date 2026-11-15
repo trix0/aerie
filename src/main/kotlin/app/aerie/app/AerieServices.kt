@@ -59,6 +59,7 @@ import app.aerie.master.domain.MasterTerminal
 import app.aerie.master.infrastructure.FileMasterBriefs
 import app.aerie.projects.application.AddMcpServer
 import app.aerie.projects.application.AddProject
+import app.aerie.projects.application.RememberProjectRemotes
 import app.aerie.projects.application.McpConfigSync
 import app.aerie.projects.application.RemoveMcpServer
 import app.aerie.projects.application.AerieServer
@@ -149,6 +150,7 @@ class AerieServices {
     // Projects (each has its own canvas; canvas use cases act on the active one)
     val projects = ProjectStore(JsonProjectRepository(), events, scope)
     val addProject = AddProject(projects, git)
+    private val rememberProjectRemotes = RememberProjectRemotes(projects, git)
     val switchProject = SwitchProject(projects)
     val updateProjectSettings = UpdateProjectSettings(projects)
     val removeProject = RemoveProject(projects)
@@ -292,6 +294,7 @@ class AerieServices {
     val updateSync = UpdateSyncSettings(syncStore)
     val connectSync = ConnectSync(syncStore, syncRemote, syncCipher)
     val pushState = PushState(syncStore, stateFiles, snapshotCodec, syncCipher, syncRemote, clock) {
+        rememberProjectRemotes() // the snapshot tells other computers where to clone each project from
         projects.flush()
         saveTranscripts()
     }
@@ -325,6 +328,7 @@ class AerieServices {
         notifyUser.attach(scope, monitor.statuses)
         checkWorkspaces(startTerminals = ::restoreSessions)
         saveTranscripts.attach(scope)
+        scope.launch(Dispatchers.IO) { rememberProjectRemotes() }
         // A new colour scheme shows at once, not only when a terminal prints something.
         scope.launch { settings.settings.collect { sessions.redrawAll() } }
     }

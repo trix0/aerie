@@ -65,7 +65,8 @@ class WorktreeSetup(
         if (!code.ownedByAerie) {
             throw GitException("The folder ${folder.path} is gone. It was made outside Aerie, so Aerie does not recreate it: set it up again the way it was made, then retry.")
         }
-        if (code.branch in git.localBranches(code.repoPath)) {
+        // The branch may be on the remote only (a fresh clone on another computer): the worktree continues it.
+        if (code.branch in git.localBranches(code.repoPath) || git.onOrigin(code.repoPath, code.branch)) {
             git.checkoutWorktree(code.repoPath, code.worktreePath, code.branch)
         } else {
             git.addWorktree(code.repoPath, code.worktreePath, code.branch, code.baseBranch)

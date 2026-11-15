@@ -39,4 +39,13 @@ interface GitWorktrees {
 
     /** Deletes the local branch, merged or not. Fine if it does not exist. */
     fun deleteBranch(repo: String, branch: String)
+
+    /** Where the repository at [repo] was cloned from (its `origin`), or null when it has none. */
+    fun originUrl(repo: String): String? = null
+
+    /** Whether `origin` has [branch] (as fetched last), so a worktree can continue it. */
+    fun onOrigin(repo: String, branch: String): Boolean = false
+
+    /** Clones [url] into the new folder [path] (its parent folders are made). Can take minutes. */
+    fun clone(url: String, path: String): Unit = throw GitException("Cloning is not available.")
 }

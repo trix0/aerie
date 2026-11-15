@@ -197,4 +197,27 @@ class GitCliWorktreesTest {
         assertNull(git.checkout(repo.path)!!.branch)
         assertNull(git.checkout(root.path))
     }
+
+    @Test fun `a clone on another computer knows its origin and continues a branch that is only on the remote`() {
+        if (!gitInstalled) return
+        newRepo()
+        sh(repo, "branch", "aerie/fix")
+        File(repo, "fix.txt").writeText("on the branch\n")
+        sh(repo, "checkout", "-q", "aerie/fix")
+        commitAll(repo, "Fix")
+        sh(repo, "checkout", "-q", "trunk")
+        assertNull(git.originUrl(repo.path))
+
+        val clone = File(root, "home/Projects/shop")
+        git.clone(repo.path, clone.path)
+        assertEquals(repo.path, git.originUrl(clone.path))
+        assertFalse("aerie/fix" in git.localBranches(clone.path))
+        assertTrue(git.onOrigin(clone.path, "aerie/fix"))
+        assertFalse(git.onOrigin(clone.path, "nope"))
+        val again = File(root, "home/Projects/shop.aerie-worktrees/fix").path
+        git.checkoutWorktree(clone.path, again, "aerie/fix")
+        assertEquals("on the branch\n", File(again, "fix.txt").readText().replace("\r\n", "\n"))
+        assertEquals("aerie/fix", git.checkout(again)!!.branch)
+        assertFailsWith<GitException> { git.clone(repo.path, clone.path) } // not over an existing folder
+    }
 }

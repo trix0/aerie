@@ -29,6 +29,8 @@ data class Project(
     val linkRules: List<LinkRule> = emptyList(),
     /** Buttons on every terminal of this project (type a text or run a command), in the order shown. */
     val terminalActions: List<TerminalAction> = emptyList(),
+    /** Where [repoPath] is cloned from (git's `origin`), so another computer can clone it again; null: not known. */
+    val remoteUrl: String? = null,
 ) {
     fun mcpServer(name: String): McpServer? = mcpServers.firstOrNull { it.name.equals(name, ignoreCase = true) }
 }
@@ -103,6 +105,9 @@ data class ProjectList(val projects: List<Project>, val activeId: ProjectId) {
     fun setExternalWorkspaces(id: ProjectId, settings: ExternalWorkspaces?): ProjectList = map(id) { it.copy(externalWorkspaces = settings) }
 
     fun setLinkRules(id: ProjectId, rules: List<LinkRule>): ProjectList = map(id) { it.copy(linkRules = rules) }
+
+    /** Notes where project [id]'s repository is cloned from; blank: not known. */
+    fun setRemoteUrl(id: ProjectId, url: String?): ProjectList = map(id) { it.copy(remoteUrl = url?.trim()?.ifEmpty { null }) }
 
     fun setTerminalActions(id: ProjectId, actions: List<TerminalAction>): ProjectList = map(id) { it.copy(terminalActions = actions) }
 

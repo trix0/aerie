@@ -53,9 +53,27 @@ class GitCliWorktrees(
     }
 
     override fun checkoutWorktree(repo: String, worktreePath: String, branch: String) {
-        if (!hasCommit(repo, "refs/heads/$branch")) throw GitException("Branch '$branch' does not exist in ${File(repo).name}.")
         prune(repo)
-        check(run(repo, "worktree", "add", worktreePath, branch))
+        when {
+            hasCommit(repo, "refs/heads/$branch") -> check(run(repo, "worktree", "add", worktreePath, branch))
+            // Only on the remote (e.g. a fresh clone on another computer): continue it as a local branch.
+            hasCommit(repo, "refs/remotes/origin/$branch") ->
+                check(run(repo, "worktree", "add", "--track", "-b", branch, worktreePath, "origin/$branch"))
+            else -> throw GitException("Branch '$branch' does not exist in ${File(repo).name}.")
+        }
+    }
+
+    override fun originUrl(repo: String): String? =
+        run(repo, "remote", "get-url", "origin").takeIf { it.ok }?.out?.trim()?.ifEmpty { null }
+
+    override fun onOrigin(repo: String, branch: String): Boolean = hasCommit(repo, "refs/remotes/origin/$branch")
+
+    override fun clone(url: String, path: String) {
+        val target = File(path)
+        if (target.exists() && target.list()?.isNotEmpty() == true) throw GitException("${target.path} already exists and is not empty.")
+        val parent = target.absoluteFile.parentFile ?: throw GitException("${target.path} is not a full path.")
+        if (!parent.isDirectory && !parent.mkdirs()) throw GitException("Could not make the folder ${parent.path}.")
+        check(run(parent.path, "clone", "--quiet", url, target.absolutePath, timeout = CLONE_TIMEOUT_SECONDS))
     }
 
     override fun workAtRisk(repo: String, worktreePath: String, branch: String): WorkAtRisk {
@@ -117,7 +135,7 @@ class GitCliWorktrees(
         return result.out
     }
 
-    private fun run(dir: String, vararg args: String): Result {
+    private fun run(dir: String, vararg args: String, timeout: Long = timeoutSeconds): Result {
         val process = try {
             ProcessBuilder(listOf(git, "-C", dir, "-c", "core.quotepath=false") + args)
                 .redirectInput(ProcessBuilder.Redirect.from(File(if (isWindows) "NUL" else "/dev/null")))
@@ -133,9 +151,9 @@ class GitCliWorktrees(
         val err = StringBuilder()
         val errReader = thread(isDaemon = true) { err.append(process.errorStream.bufferedReader().readText()) }
         val out = process.inputStream.bufferedReader().readText()
-        if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
+        if (!process.waitFor(timeout, TimeUnit.SECONDS)) {
             process.destroyForcibly()
-            throw GitException("git ${args.firstOrNull().orEmpty()} took longer than $timeoutSeconds s and was stopped.")
+            throw GitException("git ${args.firstOrNull().orEmpty()} took longer than $timeout s and was stopped.")
         }
         errReader.join()
         return Result(process.exitValue(), out, err.toString())
@@ -147,6 +165,7 @@ class GitCliWorktrees(
         private val isWindows = System.getProperty("os.name").lowercase().contains("win")
         private const val REMOVE_ATTEMPTS = 4
         private const val REMOVE_RETRY_MILLIS = 400L
+        private const val CLONE_TIMEOUT_SECONDS = 30 * 60L
 
         /** Git on PATH, else the usual install places (apps started from Finder get a minimal PATH). */
         fun findGit(): String {
