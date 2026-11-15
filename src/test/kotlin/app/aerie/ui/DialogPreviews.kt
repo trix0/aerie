@@ -104,6 +104,18 @@ class DialogPreviews {
                     claude = app.aerie.ui.summaries.ClaudeSummary(app.aerie.summaries.application.SummaryState(summary), true, {}, {}),
                 )
             }
+            shot("search-$theme") {
+                val target = app.aerie.summaries.application.SearchConversations.Target(TerminalId("t_1"), "Fix checkout bug", "shop")
+                app.aerie.ui.summaries.ConversationSearchDialog(
+                    "shop",
+                    search = { q, _ ->
+                        val hits = sampleConversation.entries.filter(q::matches).map { app.aerie.summaries.application.SearchConversations.Hit(target, it) }
+                        app.aerie.summaries.application.SearchConversations.Found(hits, hits.size)
+                    },
+                    onOpen = {}, onClose = {},
+                    initialText = "gradlew",
+                )
+            }
             shot("project-$theme") {
                 ProjectSettingsDialog(project, presets, true, { ListBranches.Result.Branches(listOf("main"), "main") },
                     { _, _, _, _, _, _, _, _ -> null }, {}, {}, {})

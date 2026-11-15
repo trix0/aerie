@@ -74,7 +74,15 @@ import kotlinx.coroutines.withContext
  * (null: the terminal has no conversation).
  */
 @Composable
-fun SummarySplit(terminal: Any, load: () -> Transcript?, modifier: Modifier = Modifier, claude: ClaudeSummary? = null) {
+fun SummarySplit(
+    terminal: Any,
+    load: () -> Transcript?,
+    modifier: Modifier = Modifier,
+    claude: ClaudeSummary? = null,
+    /** An entry to scroll to and highlight once it is loaded (e.g. a search hit), then [onFocused]. */
+    focusEntry: String? = null,
+    onFocused: () -> Unit = {},
+) {
     val currentLoad by rememberUpdatedState(load)
     var transcript by remember { mutableStateOf<Transcript?>(null) }
     var loaded by remember { mutableStateOf(false) }
@@ -101,7 +109,7 @@ fun SummarySplit(terminal: Any, load: () -> Transcript?, modifier: Modifier = Mo
                     )
                 }
             }
-            else -> Split(current, claude)
+            else -> Split(current, claude, focusEntry, onFocused)
         }
     }
 }
@@ -112,7 +120,7 @@ private fun Centered(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Split(transcript: Transcript, claude: ClaudeSummary?) {
+private fun Split(transcript: Transcript, claude: ClaudeSummary?, focusEntry: String?, onFocused: () -> Unit) {
     val entries = remember(transcript) { transcript.entries.filter { !it.subAgent } }
     val outline = remember(transcript) { Outlines.of(transcript) }
     val list = rememberLazyListState()
@@ -143,6 +151,14 @@ private fun Split(transcript: Transcript, claude: ClaudeSummary?) {
         val last = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
         if (shown == 0 || last >= shown - 2) list.scrollToItem((entries.size - 1).coerceAtLeast(0))
         shown = entries.size
+    }
+    // Opened at an entry (a search hit): go there once it is in the transcript.
+    LaunchedEffect(focusEntry, entries.size) {
+        val index = focusEntry?.let { id -> entries.indexOfFirst { it.id == id } } ?: -1
+        if (index >= 0) {
+            jumpTo(index)
+            onFocused()
+        }
     }
 
     Row(Modifier.fillMaxSize()) {

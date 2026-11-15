@@ -17,6 +17,7 @@ fun shortcutGroups(): List<ShortcutGroup> {
             "While no terminal has the keyboard.",
             listOfNotNull(
                 Shortcut("${p}J", "Open the next terminal that needs input, in this project or another"),
+                Shortcut("${p}Shift+F", "Search the agents' conversations (every workspace of the project, or all projects)"),
                 Shortcut("${p}Shift+M", "Show or hide the master terminal"),
                 Shortcut("${p}Shift+N", "Open this project in a new window"),
                 Shortcut("$p,", "Settings (theme, fonts, interface size, sync)"),

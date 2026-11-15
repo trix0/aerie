@@ -8,7 +8,6 @@ import app.aerie.summaries.application.ConversationTranscripts
 import app.aerie.summaries.application.WorkspaceSummaries
 import app.aerie.summaries.domain.EntryFilter
 import app.aerie.summaries.domain.Outlines
-import app.aerie.summaries.domain.Transcript
 import app.aerie.summaries.domain.TranscriptEntry
 import app.aerie.summaries.domain.TranscriptQuery
 
@@ -93,18 +92,11 @@ class SummaryAutomation(
                 }
             }
         }
-        val max = limit.coerceIn(1, 500)
-        val hits = ArrayList<Map<String, Any?>>()
-        var total = 0
-        for ((id, title) in targets) {
-            val transcript: Transcript = conversations.refresh(id) ?: continue
-            for (entry in transcript.entries) {
-                if (!q.matches(entry)) continue
-                total++
-                if (hits.size < max) hits += mapOf("workspace" to title, "terminal" to id.value) + entryView(entry, 300)
-            }
-        }
-        return mapOf("matches" to hits, "total" to total, "note" to "read_conversation with workspace and around=<entry> shows what happened around a match.")
+        val found = app.aerie.summaries.application.SearchConversations(conversations)(
+            targets.map { (id, title) -> app.aerie.summaries.application.SearchConversations.Target(id, title, "") }, q, limit.coerceIn(1, 500),
+        )
+        val hits = found.hits.map { hit -> mapOf("workspace" to hit.target.title, "terminal" to hit.target.terminal.value) + entryView(hit.entry, 300) }
+        return mapOf("matches" to hits, "total" to found.total, "note" to "read_conversation with workspace and around=<entry> shows what happened around a match.")
     }
 
     private fun entryView(e: TranscriptEntry): Map<String, Any?> = entryView(e, 2000)

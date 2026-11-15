@@ -308,6 +308,8 @@ class AerieServices(private val justRestored: Boolean = false) {
     }
     val conversations = app.aerie.summaries.application.ConversationTranscripts(app.aerie.summaries.infrastructure.ClaudeTranscriptFiles(), conversationOfTerminal)
     /** Summaries written by the user's own Claude Code (`claude -p`), kept in `summaries/` in the app-data folder. */
+    /** Search over many terminals' conversations (Search conversations, MCP search_conversations). */
+    val searchConversations = app.aerie.summaries.application.SearchConversations(conversations)
     val summaries = app.aerie.summaries.application.WorkspaceSummaries(
         conversations,
         app.aerie.summaries.infrastructure.ClaudeCliSummarizer(java.io.File(app.aerie.shared.files.AppData.dir, "summaries/work")),

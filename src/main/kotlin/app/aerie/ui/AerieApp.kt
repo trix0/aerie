@@ -112,6 +112,9 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
     var showingShortcuts by remember { mutableStateOf(false) }
     // Workspaces whose summary shows instead of their terminal when opened.
     val summaryOpen = remember { androidx.compose.runtime.mutableStateMapOf<TerminalId, Boolean>() }
+    // The entry a summary opens at (a search hit), until it got there.
+    val summaryFocus = remember { androidx.compose.runtime.mutableStateMapOf<TerminalId, String>() }
+    var searchingConversations by remember { mutableStateOf(false) }
     val appSettings by services.settings.settings.collectAsState()
     var closing by remember { mutableStateOf<TerminalId?>(null) }
     var deletingBoard by remember { mutableStateOf<BoardId?>(null) }
@@ -276,6 +279,7 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                     }
                     primary && e.isShiftPressed && e.key == Key.M -> { toggleMaster(); true }
                     primary && e.isShiftPressed && e.key == Key.N -> { services.openCanvasWindow(shownId); true }
+                    primary && e.isShiftPressed && e.key == Key.F -> { searchingConversations = true; true }
                     primary && e.key == Key.Comma -> { showingSettings = true; true }
                     primary && e.key == Key.S -> { syncPusher.push(); true }
                     e.key == Key.F1 || primary && e.key == Key.Slash -> { showingShortcuts = true; true }
@@ -399,6 +403,7 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                     MenuEntry.Item("Settings for “${shown.name}”…") { settingsFor = shownId } +
                     MenuEntry.Item("MCP servers for “${shown.name}”…") { mcpServersFor = shownId } +
                     MenuEntry.Item("Agent presets…") { managingPresets = true } +
+                    MenuEntry.Item("Search conversations…   ${primaryModifierLabel}Shift+F") { searchingConversations = true } +
                     MenuEntry.Item("Settings…   ${primaryModifierLabel},") { showingSettings = true } +
                     MenuEntry.Item("Keyboard shortcuts   F1") { showingShortcuts = true } +
                     MenuEntry.Divider + MenuEntry.Item(if (isMac) "Quit Aerie   ⌘Q" else "Quit Aerie", onClick = onQuit)
@@ -448,6 +453,35 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
             }
 
             if (showingShortcuts) ShortcutsDialog { showingShortcuts = false }
+
+            if (searchingConversations) {
+                app.aerie.ui.summaries.ConversationSearchDialog(
+                    projectName = projects.find(shownId)?.name ?: "This project",
+                    search = { query, allProjects ->
+                        val targets = services.projects.all().filter { allProjects || it.first.id == shownId }.flatMap { (project, store) ->
+                            store.canvas.value.allWorkspaces.map { app.aerie.summaries.application.SearchConversations.Target(it.id, it.title, project.name) }
+                        }
+                        services.searchConversations(targets, query)
+                    },
+                    onOpen = { hit ->
+                        searchingConversations = false
+                        val id = hit.target.terminal
+                        services.projects.findWorkspace(id)?.first?.id?.let { project ->
+                            if (focused != null && !windows.isPoppedOut(id)) services.focusSession.unfocus()
+                            if (project != shownId) {
+                                notice = null
+                                showBoard = null
+                                services.canvasWindows.focus(windowId)
+                                services.switchProject(project)
+                            }
+                            summaryOpen[id] = true
+                            summaryFocus[id] = hit.entry.id
+                            open(id)
+                        }
+                    },
+                    onClose = { searchingConversations = false },
+                )
+            }
 
             val syncMessage by syncPusher.message.collectAsState()
             syncMessage?.let { SyncToast(it) }
@@ -578,7 +612,9 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                     onNextWaiting = openNextWaiting,
                     summaryOpen = summaryOpen[workspace.id] == true,
                     onToggleSummary = { summaryOpen[workspace.id] = summaryOpen[workspace.id] != true },
-                    summary = { modifier -> WorkspaceSummary(services, workspace.id, appSettings.claudeSummaries, modifier) },
+                    summary = { modifier ->
+                        WorkspaceSummary(services, workspace.id, appSettings.claudeSummaries, modifier, summaryFocus[workspace.id]) { summaryFocus.remove(workspace.id) }
+                    },
                 )
             }
         }
@@ -616,7 +652,14 @@ private fun nearestBoard(canvas: Canvas, rect: WorldRect): Board? {
 
 /** The summary view of terminal [id]: its conversation, outline and Claude summary, kept up to date while shown. */
 @Composable
-private fun WorkspaceSummary(services: AerieServices, id: TerminalId, enabled: Boolean, modifier: Modifier) {
+private fun WorkspaceSummary(
+    services: AerieServices,
+    id: TerminalId,
+    enabled: Boolean,
+    modifier: Modifier,
+    focusEntry: String? = null,
+    onFocused: () -> Unit = {},
+) {
     val all by services.summaries.all.collectAsState()
     val key = remember(id) { services.summaries.idOf(id) }
     androidx.compose.runtime.DisposableEffect(id) {
@@ -625,7 +668,7 @@ private fun WorkspaceSummary(services: AerieServices, id: TerminalId, enabled: B
     }
     val state = all[key] ?: remember(id) { services.summaries.stateOf(id) }
     app.aerie.ui.summaries.SummarySplit(
-        id, { services.conversations.refresh(id) }, modifier,
+        id, { services.conversations.refresh(id) }, modifier, focusEntry = focusEntry, onFocused = onFocused,
         claude = app.aerie.ui.summaries.ClaudeSummary(
             state, enabled,
             onUpdate = { services.summaries.update(id) },
