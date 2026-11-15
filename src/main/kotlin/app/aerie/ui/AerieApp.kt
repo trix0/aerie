@@ -578,7 +578,7 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                     onNextWaiting = openNextWaiting,
                     summaryOpen = summaryOpen[workspace.id] == true,
                     onToggleSummary = { summaryOpen[workspace.id] = summaryOpen[workspace.id] != true },
-                    summary = { modifier -> app.aerie.ui.summaries.SummarySplit(workspace.id, { services.conversations.refresh(workspace.id) }, modifier) },
+                    summary = { modifier -> WorkspaceSummary(services, workspace.id, appSettings.claudeSummaries, modifier) },
                 )
             }
         }
@@ -612,4 +612,24 @@ private fun nearestBoard(canvas: Canvas, rect: WorldRect): Board? {
         return dx * dx + dy * dy
     }
     return canvas.boards.minByOrNull(::dist)
+}
+
+/** The summary view of terminal [id]: its conversation, outline and Claude summary, kept up to date while shown. */
+@Composable
+private fun WorkspaceSummary(services: AerieServices, id: TerminalId, enabled: Boolean, modifier: Modifier) {
+    val all by services.summaries.all.collectAsState()
+    val key = remember(id) { services.summaries.idOf(id) }
+    androidx.compose.runtime.DisposableEffect(id) {
+        services.summaries.shown(id, true)
+        onDispose { services.summaries.shown(id, false) }
+    }
+    val state = all[key] ?: remember(id) { services.summaries.stateOf(id) }
+    app.aerie.ui.summaries.SummarySplit(
+        id, { services.conversations.refresh(id) }, modifier,
+        claude = app.aerie.ui.summaries.ClaudeSummary(
+            state, enabled,
+            onUpdate = { services.summaries.update(id) },
+            onKeep = { services.summaries.setKeep(id, it) },
+        ),
+    )
 }

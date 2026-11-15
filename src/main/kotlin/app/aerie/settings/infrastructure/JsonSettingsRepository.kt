@@ -24,6 +24,8 @@ class JsonSettingsRepository(dir: File = AppData.dir) : SettingsRepository {
                 terminalFontSize = (m["terminalFontSize"] as? Number)?.toInt() ?: defaults.terminalFontSize,
                 interfaceSize = AppSettings.InterfaceSize.entries.firstOrNull { it.name == m["interfaceSize"] } ?: defaults.interfaceSize,
                 showGetStarted = m["showGetStarted"] as? Boolean ?: defaults.showGetStarted,
+                claudeSummaries = m["claudeSummaries"] as? Boolean ?: defaults.claudeSummaries,
+                summaryModel = (m["summaryModel"] as? String)?.takeIf { it.isNotBlank() },
             )
         } catch (e: Exception) {
             System.err.println("Aerie: could not read ${file.path}: ${e.message}. Using the default settings.")
@@ -43,6 +45,8 @@ class JsonSettingsRepository(dir: File = AppData.dir) : SettingsRepository {
                     "terminalFontSize" to settings.terminalFontSize,
                     "interfaceSize" to settings.interfaceSize.name,
                     "showGetStarted" to settings.showGetStarted,
+                    "claudeSummaries" to settings.claudeSummaries,
+                    "summaryModel" to settings.summaryModel,
                 ),
             ),
         )

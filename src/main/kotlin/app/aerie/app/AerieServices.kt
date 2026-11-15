@@ -92,6 +92,7 @@ import app.aerie.sessions.infrastructure.PtyTerminalRuntime
 import app.aerie.sessions.infrastructure.ShellResolver
 import app.aerie.shared.events.EventBus
 import app.aerie.shared.kernel.Clock
+import app.aerie.shared.kernel.TerminalId
 import app.aerie.workspaces.application.CheckWorkspacesOnLaunch
 import app.aerie.workspaces.application.SetUpThisComputer
 import app.aerie.workspaces.application.TerminalCommands
@@ -302,9 +303,19 @@ class AerieServices(private val justRestored: Boolean = false) {
         importActionFile = importActionFile,
     )
     // Summaries: the agents' conversations as transcripts and outlines (the Claude conversation of a workspace or master).
-    val conversations = app.aerie.summaries.application.ConversationTranscripts(app.aerie.summaries.infrastructure.ClaudeTranscriptFiles()) { id ->
+    private val conversationOfTerminal: (TerminalId) -> String? = { id ->
         MasterTerminal.projectOf(id)?.let { MasterTerminal.conversationOf(it) } ?: Conversations.idFor(id.value)
     }
+    val conversations = app.aerie.summaries.application.ConversationTranscripts(app.aerie.summaries.infrastructure.ClaudeTranscriptFiles(), conversationOfTerminal)
+    /** Summaries written by the user's own Claude Code (`claude -p`), kept in `summaries/` in the app-data folder. */
+    val summaries = app.aerie.summaries.application.WorkspaceSummaries(
+        conversations,
+        app.aerie.summaries.infrastructure.ClaudeCliSummarizer(java.io.File(app.aerie.shared.files.AppData.dir, "summaries/work")),
+        app.aerie.summaries.infrastructure.JsonSummaryRepository(),
+        conversationOfTerminal, scope, clock,
+        enabled = { settings.settings.value.claudeSummaries },
+        model = { settings.settings.value.summaryModel },
+    )
     // Sync (an encrypted snapshot of the chosen parts, pushed to the user's own git repository)
     private val stateFiles = AppDataStateFiles()
     private val syncRemote = GitSyncRemote()
@@ -360,6 +371,7 @@ class AerieServices(private val justRestored: Boolean = false) {
         mcpConfigSync.attach(scope)
         SessionsReactToCanvas(events, startSession, stopSession).attach(scope)
         MasterReactsToProjects(events, stopSession).attach(scope)
+        app.aerie.summaries.application.SummariesReactToStatus(events, summaries).attach(scope)
         monitor.attach(scope)
         reportProgress.attach(scope)
         AutoBoards(events, projects).attach(scope)

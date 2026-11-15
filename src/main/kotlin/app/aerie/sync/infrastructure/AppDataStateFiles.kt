@@ -17,8 +17,9 @@ class AppDataStateFiles(private val dir: File = AppData.dir) : StateFiles {
     private val staged = File(dir, "sync/restore")
 
     // Conversations waiting to be placed are not part of the snapshot: they are pushed as pieces, from Claude's folder.
+    // (Their summaries are, in the conversations part.)
     override fun readAll(): Map<String, ByteArray> =
-        syncedFiles().filter { (path, _) -> SyncedFiles.partOf(path) != SyncPart.Conversations }.associate { (path, file) -> path to file.readBytes() }
+        syncedFiles().filter { (path, _) -> !path.startsWith("conversations/") }.associate { (path, file) -> path to file.readBytes() }
 
     override fun stage(parts: Set<SyncPart>, files: Map<String, ByteArray>) {
         val temp = File(dir, "sync/restore.tmp")

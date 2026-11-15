@@ -30,6 +30,8 @@ object SyncedFiles {
         Regex("backgrounds/[^/]+") to SyncPart.Backgrounds,
         // Restored conversations wait here until Aerie puts them where Claude Code keeps them (see PlaceConversations).
         Regex("conversations/[^/]+\\.jsonl") to SyncPart.Conversations,
+        // Summaries of those conversations (see summaries/), synced with them: without them they point at nothing.
+        Regex("summaries/[^/]+\\.json") to SyncPart.Conversations,
     )
 
     /** The part [path] belongs to, or null when it is never synced. */

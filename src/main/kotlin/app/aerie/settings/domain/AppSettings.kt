@@ -11,6 +11,10 @@ data class AppSettings(
     val interfaceSize: InterfaceSize = InterfaceSize.Normal,
     /** The "Get started" card on canvases without workspaces; the user can hide it for good. */
     val showGetStarted: Boolean = true,
+    /** Summaries written by the user's own Claude Code (Summary view of a terminal); off: the outline only. */
+    val claudeSummaries: Boolean = true,
+    /** The model for those summaries (an alias such as "haiku" or "sonnet"); null: Claude Code's own default. */
+    val summaryModel: String? = null,
 ) {
     enum class Theme(val label: String) { System("Same as the system"), Dark("Dark"), Light("Light") }
 

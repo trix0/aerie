@@ -52,6 +52,7 @@ fun SettingsDialog(
         add(SettingsPage.Appearance)
         add(SettingsPage.Terminal)
         add(SettingsPage.Sync)
+        add(SettingsPage.Summaries)
         if (claudeCommand != null) add(SettingsPage.ClaudeCode)
         add(SettingsPage.Help)
     }
@@ -73,6 +74,7 @@ fun SettingsDialog(
                     SectionHeader("Sync", "An encrypted copy of Aerie's state in your own private git repository, for your other computers.")
                     sync()
                 }
+                SettingsPage.Summaries -> SummariesPage(settings, onChange)
                 SettingsPage.ClaudeCode -> ConnectClaude(claudeCommand!!)
                 SettingsPage.Help -> {
                     SectionHeader("Help")
@@ -89,7 +91,36 @@ fun SettingsDialog(
     }
 }
 
-private enum class SettingsPage(val label: String) { Appearance("Appearance"), Terminal("Terminal"), Sync("Sync"), ClaudeCode("Claude Code"), Help("Help") }
+private enum class SettingsPage(val label: String) {
+    Appearance("Appearance"), Terminal("Terminal"), Sync("Sync"), Summaries("Summaries"), ClaudeCode("Claude Code"), Help("Help"),
+}
+
+/** The models a summary can be written with: Claude Code's aliases ("" is Claude Code's own default). */
+private val SUMMARY_MODELS = listOf("" to "Claude Code's default", "haiku" to "Haiku: fastest, lightest on usage", "sonnet" to "Sonnet", "opus" to "Opus")
+
+@Composable
+private fun SummariesPage(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit) {
+    SectionHeader("Summaries", "The Summary view of a terminal (Shift+Y): its conversation, an outline, and a summary by Claude.")
+    Group {
+        CheckRow(
+            settings.claudeSummaries, { on -> onChange { it.copy(claudeSummaries = on) } },
+            "Summaries written by Claude",
+            "Made by your own Claude Code (no API key), so they count toward your Claude usage. Off: the outline only, made without AI.",
+        )
+        HorizontalLine()
+        SettingRow("Model", "A smaller model is faster and uses much less.") {
+            Picker(
+                null, SUMMARY_MODELS, SUMMARY_MODELS.firstOrNull { it.first == settings.summaryModel.orEmpty() } ?: SUMMARY_MODELS.first(),
+                "Pick a model", { it.second }, Modifier.width(240.dp),
+            ) { (alias, _) -> onChange { it.copy(summaryModel = alias.ifEmpty { null }) } }
+        }
+    }
+    Notice(
+        NoticeKind.Info,
+        "A summary updates when the agent pauses (finishes its turn or asks you), only for summaries that are open or set to " +
+            "201cKeep summarized201d, and only with what was added since. The first one is made when you click 201cSummarize with Claude201d.",
+    )
+}
 
 @Composable
 private fun AppearancePage(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit) {

@@ -91,7 +91,18 @@ class DialogPreviews {
                 }
             }
             shot("summary-$theme") {
-                app.aerie.ui.summaries.SummarySplit("t_1", { sampleConversation }, androidx.compose.ui.Modifier.padding(20.dp))
+                val summary = app.aerie.summaries.domain.Summary(
+                    listOf(
+                        app.aerie.summaries.domain.SummaryPoint("Asked to fix rounding in checkout totals: they were rounded per line, not once at the end.", listOf("u1#0", "a3#0")),
+                        app.aerie.summaries.domain.SummaryPoint("Fixed CartTotals.kt and added a test; the first test run failed, the second passed.", listOf("a4#0", "a6#0", "a8#0")),
+                        app.aerie.summaries.domain.SummaryPoint("Tax is now rounded on the total too, as you chose, and committed.", listOf("a10#0", "a12#0")),
+                    ),
+                    coveredUpTo = "a13#0", madeAtMillis = System.currentTimeMillis() - 4 * 60_000, keep = true,
+                )
+                app.aerie.ui.summaries.SummarySplit(
+                    "t_1", { sampleConversation }, androidx.compose.ui.Modifier.padding(20.dp),
+                    claude = app.aerie.ui.summaries.ClaudeSummary(app.aerie.summaries.application.SummaryState(summary), true, {}, {}),
+                )
             }
             shot("project-$theme") {
                 ProjectSettingsDialog(project, presets, true, { ListBranches.Result.Branches(listOf("main"), "main") },

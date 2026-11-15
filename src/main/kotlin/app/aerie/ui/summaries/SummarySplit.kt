@@ -74,7 +74,7 @@ import kotlinx.coroutines.withContext
  * (null: the terminal has no conversation).
  */
 @Composable
-fun SummarySplit(terminal: Any, load: () -> Transcript?, modifier: Modifier = Modifier) {
+fun SummarySplit(terminal: Any, load: () -> Transcript?, modifier: Modifier = Modifier, claude: ClaudeSummary? = null) {
     val currentLoad by rememberUpdatedState(load)
     var transcript by remember { mutableStateOf<Transcript?>(null) }
     var loaded by remember { mutableStateOf(false) }
@@ -101,7 +101,7 @@ fun SummarySplit(terminal: Any, load: () -> Transcript?, modifier: Modifier = Mo
                     )
                 }
             }
-            else -> Split(current)
+            else -> Split(current, claude)
         }
     }
 }
@@ -112,7 +112,7 @@ private fun Centered(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Split(transcript: Transcript) {
+private fun Split(transcript: Transcript, claude: ClaudeSummary?) {
     val entries = remember(transcript) { transcript.entries.filter { !it.subAgent } }
     val outline = remember(transcript) { Outlines.of(transcript) }
     val list = rememberLazyListState()
@@ -175,8 +175,16 @@ private fun Split(transcript: Transcript) {
             }
         }
         VerticalLine()
-        OutlinePanel(outline, selected, matchIds, Modifier.weight(0.4f).fillMaxHeight()) { point ->
-            jumpTo(entries.indexOfFirst { it.id == point.anchor })
+        Column(Modifier.weight(0.4f).fillMaxHeight()) {
+            if (claude != null) {
+                ClaudeSummaryPanel(claude, selected, Modifier.weight(0.45f).fillMaxWidth()) { point ->
+                    jumpTo(entries.indexOfFirst { it.id in point.entries })
+                }
+                HorizontalLine()
+            }
+            OutlinePanel(outline, selected, matchIds, Modifier.weight(if (claude != null) 0.55f else 1f).fillMaxWidth()) { point ->
+                jumpTo(entries.indexOfFirst { it.id == point.anchor })
+            }
         }
     }
 }
