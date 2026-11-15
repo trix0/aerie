@@ -62,9 +62,9 @@ class BoardActions(
     val onFront: () -> Unit,
     val onRename: (String) -> Unit,
     val onDelete: () -> Unit,
-    /** "+ <default agent>": New workspace with the project's default preset. */
+    /** The new-terminal tool's click: New workspace with the project's default preset. */
     val onAddWorkspace: () -> Unit,
-    /** "▾" next to it: the other presets and "Manage presets…". */
+    /** Its flyout (corner triangle, right-click, hold): the other presets and "Manage presets…". */
     val onAgentMenu: () -> Unit,
     val onToggleAutoArrange: () -> Unit,
     val onContextMenu: () -> Unit,
@@ -203,8 +203,7 @@ fun BoardView(
             board.rule?.let { Chip("⇅ Auto-sort: " + it.collect.short, AerieColors.accent) }
             val auto = board.layout == BoardLayout.Grid
             PillButton(if (auto) "Auto-arrange ✓" else "Auto-arrange", { current.onToggleAutoArrange() }, if (auto) AerieColors.accent else AerieColors.textMuted)
-            PillButton("+ $defaultAgent", { current.onAddWorkspace() })
-            PillButton("▾", { current.onAgentMenu() })
+            AddTerminalTool(defaultAgent, { current.onAddWorkspace() }, { current.onAgentMenu() })
             CloseButton(if (confirmDelete) "Delete board?" else null) {
                 // A board with workspaces asks in a dialog instead.
                 if (confirmDelete || board.workspaces.isNotEmpty()) current.onDelete() else confirmDelete = true
