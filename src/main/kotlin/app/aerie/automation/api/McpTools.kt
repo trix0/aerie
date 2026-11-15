@@ -123,6 +123,17 @@ class McpTools(private val automation: AerieAutomation, private val sync: SyncAu
         },
 
         Tool(
+            "check_sync_repository",
+            "Reach a sync repository (default: the chosen one) and download its snapshot: whether git can reach it, its " +
+                "branches, and the snapshot on the branch (which computer pushed it, how long ago, its size). Needs no password; " +
+                "restoring it does, and the user types that in Settings › Sync.",
+            listOf(
+                Param("repository", "string", "Git URL to check; default: the sync repository"),
+                Param("branch", "string", "Branch to look at; default: the chosen one, or the repository's default branch"),
+            ),
+        ) { a -> sync.check(a.stringOrNull("repository"), a.stringOrNull("branch")) },
+
+        Tool(
             "list_sync_branches",
             "The branches of the sync repository (asks the repository through git), its default branch and the one Aerie pushes to.",
             emptyList(),

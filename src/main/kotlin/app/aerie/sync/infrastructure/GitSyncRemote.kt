@@ -3,6 +3,7 @@ package app.aerie.sync.infrastructure
 import app.aerie.git.infrastructure.GitCliWorktrees
 import app.aerie.shared.files.AppData
 import app.aerie.sync.application.RemoteBranches
+import app.aerie.sync.application.RemoteSnapshot
 import app.aerie.sync.application.SyncException
 import app.aerie.sync.application.SyncRemote
 import java.io.File
@@ -21,9 +22,11 @@ class GitSyncRemote(
 ) : SyncRemote {
 
     @Synchronized
-    override fun fetch(url: String, branch: String?): ByteArray? {
+    override fun fetch(url: String, branch: String?): RemoteSnapshot? {
         prepare(url, branch)
-        return File(dir, SNAPSHOT).takeIf { it.isFile }?.readBytes()
+        val file = File(dir, SNAPSHOT).takeIf { it.isFile } ?: return null
+        val log = run("log", "-1", "--format=%ct%n%s", "--", SNAPSHOT).takeIf { it.ok }?.out?.lines()
+        return RemoteSnapshot(file.readBytes(), log?.getOrNull(0)?.trim()?.toLongOrNull()?.times(1000), log?.getOrNull(1)?.trim()?.ifEmpty { null })
     }
 
     @Synchronized

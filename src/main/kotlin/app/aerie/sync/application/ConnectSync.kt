@@ -10,7 +10,7 @@ class ConnectSync(private val store: SyncStore, private val remote: SyncRemote, 
         if (password.isEmpty()) throw SyncException("Choose a password.")
         val settings = store.settings.value
         val url = settings.repoUrl ?: throw SyncException("Choose a repository first.")
-        val existing = remote.fetch(url, settings.branch)
+        val existing = remote.fetch(url, settings.branch)?.sealed
         val key = if (existing != null) cipher.keyFor(password, existing).also { cipher.open(it, existing) } else cipher.newKey(password)
         password.fill(' ')
         store.change { if (it.repoUrl == url) it.copy(key = key) else it }

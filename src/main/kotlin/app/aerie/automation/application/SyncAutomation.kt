@@ -2,6 +2,7 @@ package app.aerie.automation.application
 
 import app.aerie.shared.kernel.Clock
 import app.aerie.sync.application.ListSyncBranches
+import app.aerie.sync.application.OpenSyncRepository
 import app.aerie.sync.application.PushState
 import app.aerie.sync.application.SyncException
 import app.aerie.sync.application.SyncStore
@@ -17,6 +18,7 @@ class SyncAutomation(
     private val update: UpdateSyncSettings,
     private val push: PushState,
     private val listBranches: ListSyncBranches,
+    private val open: OpenSyncRepository,
     private val clock: Clock,
 ) {
     fun status(): Map<String, Any?> {
@@ -51,6 +53,30 @@ class SyncAutomation(
         mapOf("branches" to found.names, "default" to found.default, "current" to store.settings.value.branch)
     } catch (e: SyncException) {
         throw AutomationException(e.message ?: "Could not list the branches.")
+    }
+
+    /** Reaches the repository (default: the chosen one) and tells what its snapshot is, without the password. */
+    fun check(url: String?, branch: String?): Map<String, Any?> = try {
+        val s = store.settings.value
+        val repo = url?.ifBlank { null } ?: s.repoUrl ?: throw AutomationException("No sync repository yet: give repository, or set one with set_sync.")
+        val opened = open(repo, if (url.isNullOrBlank()) branch ?: s.branch else branch)
+        mapOf(
+            "repository" to opened.url,
+            "reachable" to true,
+            "branch" to opened.branch,
+            "branches" to opened.branches.names,
+            "default" to opened.branches.default,
+            "snapshot" to opened.snapshot?.let { snap ->
+                mapOf(
+                    "pushedFrom" to snap.machine,
+                    "pushedSecondsAgo" to snap.pushedAtMillis?.let { (clock.nowMillis() - it) / 1000 },
+                    "bytes" to snap.sealed.size,
+                )
+            },
+            "note" to "Restoring or connecting needs the password: the user types it in Settings › Sync.",
+        )
+    } catch (e: SyncException) {
+        throw AutomationException(e.message ?: "Could not reach the repository.")
     }
 
     fun setParts(parts: Map<String, Boolean>): Map<String, Any?> {

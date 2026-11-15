@@ -42,7 +42,7 @@ interface SyncRemote {
      * The sealed snapshot on [branch] of the repository at [url] (null branch: its default branch), or null when nothing
      * was pushed there yet (also when the branch does not exist).
      */
-    fun fetch(url: String, branch: String?): ByteArray?
+    fun fetch(url: String, branch: String?): RemoteSnapshot?
 
     /** Commits [sealed] on [branch] (null: the default branch) and pushes it; a missing branch is created. */
     fun push(url: String, branch: String?, sealed: ByteArray, message: String)
@@ -52,6 +52,15 @@ interface SyncRemote {
 }
 
 data class RemoteBranches(val names: List<String>, val default: String?)
+
+/**
+ * The sealed snapshot as downloaded, with what its commit says about it (readable without the password): when it was
+ * pushed and the commit message ("Aerie state from <computer>").
+ */
+class RemoteSnapshot(val sealed: ByteArray, val pushedAtMillis: Long?, val message: String?) {
+    /** The computer it was pushed from, read from the message Aerie writes. */
+    val machine: String? get() = message?.let { Regex("^Aerie state from (.+?)( \\(new password\\))?$").find(it.trim()) }?.groupValues?.get(1)
+}
 
 /** Port: Aerie's saved files in the app-data folder, and restores waiting for the next start. */
 interface StateFiles {

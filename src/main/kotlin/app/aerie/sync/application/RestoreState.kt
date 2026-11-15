@@ -15,15 +15,18 @@ class RestoreState(
     private val cipher: SyncCipher,
     private val remote: SyncRemote,
 ) {
-    /** [branch]: the one the snapshot was pushed to (blank: the repository's default branch); later pushes go there too. */
-    operator fun invoke(url: String, branch: String?, password: CharArray): SyncManifest {
+    /**
+     * [branch]: the one the snapshot was pushed to (blank: the repository's default branch); later pushes go there too.
+     * [downloaded]: the snapshot already fetched from there (by [OpenSyncRepository]), so it is not fetched again.
+     */
+    operator fun invoke(url: String, branch: String?, password: CharArray, downloaded: RemoteSnapshot? = null): SyncManifest {
         val repo = url.trim().ifEmpty { throw SyncException("Enter the repository's address.") }
         val onBranch = try {
             SyncBranch.clean(branch)
         } catch (e: IllegalArgumentException) {
             throw SyncException(e.message ?: "Not a valid branch name.")
         }
-        val sealed = remote.fetch(repo, onBranch)
+        val sealed = (downloaded ?: remote.fetch(repo, onBranch))?.sealed
             ?: throw SyncException(if (onBranch == null) "Nothing was pushed to this repository yet." else "Nothing was pushed to the branch $onBranch yet.")
         val key = cipher.keyFor(password, sealed)
         password.fill(' ')

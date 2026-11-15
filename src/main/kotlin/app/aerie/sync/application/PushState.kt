@@ -45,7 +45,7 @@ class PushState(
             running.value = true
         }
         try {
-            val existing = remote.fetch(url, settings.branch)
+            val existing = remote.fetch(url, settings.branch)?.sealed
             if (existing != null) {
                 try {
                     cipher.open(key, existing)

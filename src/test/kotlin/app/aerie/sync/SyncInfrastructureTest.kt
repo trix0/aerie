@@ -4,6 +4,7 @@ import app.aerie.git.infrastructure.GitCliWorktrees
 import app.aerie.shared.kernel.Clock
 import app.aerie.sync.application.ChangeSyncPassword
 import app.aerie.sync.application.ConnectSync
+import app.aerie.sync.application.OpenSyncRepository
 import app.aerie.sync.application.PushState
 import app.aerie.sync.application.RestoreState
 import app.aerie.sync.application.SyncException
@@ -159,7 +160,7 @@ class SyncInfrastructureTest {
             UpdateSyncSettings(storeA).setRepo(url)
             ConnectSync(storeA, remoteA, cipher)("pw".toCharArray())
             push()
-            val onMain = remoteA.fetch(url, null)!!
+            val onMain = remoteA.fetch(url, null)!!.sealed
             UpdateSyncSettings(storeA).setBranch("aerie/laptop")
             assertEquals("aerie/laptop", SyncStore(JsonSyncSettingsRepository(a)).settings.value.branch)
             assertEquals(null, remoteA.fetch(url, "aerie/laptop")) // not pushed there yet
@@ -168,16 +169,29 @@ class SyncInfrastructureTest {
             val branches = remoteA.branches(url)
             assertEquals(listOf("aerie/laptop", "main"), branches.names)
             assertEquals("main", branches.default)
-            assertContentEquals(onMain, remoteA.fetch(url, "main"))
+            assertContentEquals(onMain, remoteA.fetch(url, "main")!!.sealed)
             assertTrue(remoteA.fetch(url, "aerie/laptop") != null)
             push() // a second push on the branch goes on top of the first
 
-            // Another computer restores from that branch and keeps pushing there.
+            // Another computer connects first (no password): it sees the snapshot and where it came from, downloaded.
             val b = File(root, "b").apply { mkdirs() }
             val storeB = SyncStore(JsonSyncSettingsRepository(b))
-            val restore = RestoreState(storeB, AppDataStateFiles(b), ZipSnapshotCodec(), cipher, GitSyncRemote(File(b, "sync/repo"), git))
+            val remoteB = GitSyncRemote(File(b, "sync/repo"), git)
+            val open = OpenSyncRepository(remoteB)
+            val opened = open(" $url ", "aerie/laptop")
+            assertEquals("aerie/laptop", opened.branch)
+            assertEquals(listOf("aerie/laptop", "main"), opened.branches.names)
+            val snapshot = opened.snapshot!!
+            assertEquals(AppDataStateFiles(a).machine(), snapshot.machine)
+            assertTrue(snapshot.pushedAtMillis!! > 0)
+            assertEquals("main", open(url, null).branch) // no branch chosen: the default one
+            assertEquals(null, open(url, "nowhere").snapshot)
+            assertFailsWith<SyncException> { open(File(root, "missing.git").absolutePath, null) }
+
+            // Then restores what was downloaded, and keeps pushing to that branch.
+            val restore = RestoreState(storeB, AppDataStateFiles(b), ZipSnapshotCodec(), cipher, remoteB)
             assertFailsWith<SyncException> { restore(url, "nowhere", "pw".toCharArray()) }
-            restore(url, "aerie/laptop", "pw".toCharArray())
+            restore(url, "aerie/laptop", "pw".toCharArray(), snapshot)
             assertEquals("aerie/laptop", storeB.settings.value.branch)
             assertTrue(AppDataStateFiles(b).applyStaged())
             assertEquals("""{"theme": "Light"}""", File(b, "settings.json").readText())
