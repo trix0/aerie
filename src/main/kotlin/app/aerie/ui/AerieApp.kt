@@ -116,6 +116,8 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
     // The entry a summary opens at (a search hit), until it got there.
     val summaryFocus = remember { androidx.compose.runtime.mutableStateMapOf<TerminalId, String>() }
     var searchingConversations by remember { mutableStateOf(false) }
+    var exportingSetup by remember { mutableStateOf(false) }
+    var importingSetup by remember { mutableStateOf<app.aerie.sharing.application.OpenedSetup?>(null) }
     val appSettings by services.settings.settings.collectAsState()
     var closing by remember { mutableStateOf<TerminalId?>(null) }
     var deletingBoard by remember { mutableStateOf<BoardId?>(null) }
@@ -125,6 +127,16 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
     var showBoard by remember { mutableStateOf<ShowBoard?>(null) }
     var projectMenu by remember { mutableStateOf<Offset?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    val importSetup: () -> Unit = {
+        showingSettings = false
+        app.aerie.ui.common.pickFileOfType("Open a setup file", app.aerie.sharing.application.SETUP_EXTENSION, "Aerie setup files")?.let { path ->
+            try {
+                importingSetup = services.importSetup.open(File(path))
+            } catch (e: app.aerie.sharing.application.SetupException) {
+                notice = e.message
+            }
+        }
+    }
     // The master terminal: shown per project, one width for all; it has the keyboard after a click into it.
     var masterShown by remember { mutableStateOf(emptySet<ProjectId>()) }
     var masterKeys by remember { mutableStateOf(false) }
@@ -406,6 +418,8 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                     MenuEntry.Item("Agent presets…") { managingPresets = true } +
                     MenuEntry.Item("Search conversations…   ${primaryModifierLabel}Shift+F") { searchingConversations = true } +
                     MenuEntry.Item("Settings…   ${primaryModifierLabel},") { showingSettings = true } +
+                    MenuEntry.Item("Export setup for a colleague…") { exportingSetup = true } +
+                    MenuEntry.Item("Import setup…", onClick = importSetup) +
                     MenuEntry.Item("Keyboard shortcuts   F1") { showingShortcuts = true } +
                     MenuEntry.Divider + MenuEntry.Item(if (isMac) "Quit Aerie   ⌘Q" else "Quit Aerie", onClick = onQuit)
                 ContextMenu(at, entries) { projectMenu = null }
@@ -450,7 +464,14 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                     onClose = { showingSettings = false },
                     sync = { SyncSection(services, onPush = syncPusher::push, onQuit = onQuit) },
                     claudeCommand = services.apiServer.url?.let { services.apiSettings.claudeCodeCommand(it) },
+                    onExportSetup = { showingSettings = false; exportingSetup = true },
+                    onImportSetup = importSetup,
                 )
+            }
+
+            if (exportingSetup) app.aerie.ui.sharing.ExportSetupDialog(services.exportSetup) { exportingSetup = false }
+            importingSetup?.let { opened ->
+                app.aerie.ui.sharing.ImportSetupDialog(opened, services.importSetup, projects.projects) { importingSetup = null }
             }
 
             if (showingShortcuts) ShortcutsDialog { showingShortcuts = false }

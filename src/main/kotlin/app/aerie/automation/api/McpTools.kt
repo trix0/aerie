@@ -65,7 +65,12 @@ class Args(
 }
 
 /** The MCP tools: a thin mapping from tool calls to [AerieAutomation]. */
-class McpTools(private val automation: AerieAutomation, private val sync: SyncAutomation, private val summaries: app.aerie.automation.application.SummaryAutomation) {
+class McpTools(
+    private val automation: AerieAutomation,
+    private val sync: SyncAutomation,
+    private val summaries: app.aerie.automation.application.SummaryAutomation,
+    private val sharing: app.aerie.automation.application.SharingAutomation? = null,
+) {
 
     private val statusNames = SessionStatus.entries.map { it.name }
 
@@ -162,6 +167,53 @@ class McpTools(private val automation: AerieAutomation, private val sync: SyncAu
             "Save everything and push an encrypted snapshot of the synced parts to the sync repository now (what Ctrl+S / ⌘S does).",
             emptyList(),
         ) { sync.pushNow() },
+
+        // ------------------------------------------------------------- sharing a setup with a colleague
+
+        Tool(
+            "export_setup",
+            "Save how Aerie is set up here to a setup file (.aerie-setup) for a colleague: app settings, agent presets, and per " +
+                "project its MCP servers, links, terminal buttons (with pictures and scripts), workspace scripts (create/launch/remove), " +
+                "files copied into worktrees and canvas background. Not canvases, workspaces, terminals or conversations. Values " +
+                "that look like secrets are left blank unless leave_out_secrets is false (ask the user first).",
+            listOf(
+                Param("path", "string", "Where to save the file (full path; .aerie-setup is added if missing)", required = true),
+                Param("settings", "boolean", "Include the app settings (default true)"),
+                Param("presets", "array", "Preset ids or names to include (default: the user's own and changed built-in ones)", itemType = "string"),
+                Param("projects", "array", "Project ids or names to include (default: every project with a repository)", itemType = "string"),
+                Param("parts", "array", "Project parts to include (default: all)", itemType = "string"),
+                Param("leave_out_secrets", "boolean", "Blank values that look like tokens, passwords or keys (default true)"),
+            ),
+        ) { a ->
+            sharing().exportSetup(
+                a.string("path"), a.bool("settings") ?: true, a.stringsOrNull("presets"), a.stringsOrNull("projects"),
+                a.stringsOrNull("parts"), a.bool("leave_out_secrets") ?: true,
+            )
+        },
+
+        Tool(
+            "read_setup",
+            "Show what a setup file holds (settings, presets, projects and their parts), where each project would go on this computer " +
+                "(the user's project with the same repository, or a folder to clone into), and which secrets were left out.",
+            listOf(Param("path", "string", "The .aerie-setup file", required = true)),
+        ) { a -> sharing().readSetup(a.string("path")) },
+
+        Tool(
+            "import_setup",
+            "Import a colleague's setup file. Settings replace the user's; presets are added (or replace the same preset); each " +
+                "project's parts merge into the user's project with the same repository, or a new project in a folder (a repository " +
+                "there is added, a missing folder gets a clone). Buttons and scripts run commands: confirm with the user first. " +
+                "Blank secrets stay blank for the user to fill in in the app.",
+            listOf(
+                Param("path", "string", "The .aerie-setup file", required = true),
+                Param("settings", "boolean", "Take the app settings (default true)"),
+                Param("presets", "boolean", "Take the presets (default true)"),
+                Param("projects", "array", "Names of the setup's projects to take (default: all)", itemType = "string"),
+                Param("folders", "object", "Project name in the setup → folder for it on this computer (instead of the suggested place)"),
+            ),
+        ) { a ->
+            sharing().importSetup(a.string("path"), a.bool("settings") ?: true, a.bool("presets") ?: true, a.stringsOrNull("projects"), a.stringMap("folders"))
+        },
 
         Tool(
             "get_settings",
@@ -850,6 +902,8 @@ class McpTools(private val automation: AerieAutomation, private val sync: SyncAu
             listOf(Param("preset", "string", "Preset id or name", required = true), project),
         ) { a -> automation.setMasterPreset(a.string("preset"), a.project) },
     )
+
+    private fun sharing() = sharing ?: throw AutomationException("Sharing setups is not available.")
 
     private val byName = all.associateBy { it.name }
 

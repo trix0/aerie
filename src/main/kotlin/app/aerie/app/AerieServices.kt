@@ -357,7 +357,18 @@ class AerieServices(private val justRestored: Boolean = false) {
         projectOf = { automation.resolveProject(it) },
     )
 
-    val apiServer: McpHttpServer = McpHttpServer(McpTools(automation, syncAutomation, summaryAutomation), apiSettings)
+    // Sharing: a setup file for a colleague (settings, presets, projects' setup).
+    private val home = System.getProperty("user.home") to java.io.File.separatorChar
+    private val setupFiles = app.aerie.sharing.infrastructure.ZipSetupFiles()
+    val exportSetup = app.aerie.sharing.application.ExportSetup(projects, presets, settings, actionFiles, backgroundPictures, setupFiles, clock, home)
+    val importSetup = app.aerie.sharing.application.ImportSetup(
+        projects, presets, updateSettings, addProject, actionFiles, backgroundPictures, setupFiles, home,
+    ) { scope.launch(Dispatchers.IO) { checkThisComputer() } }
+    private val sharingAutomation = app.aerie.automation.application.SharingAutomation(
+        exportSetup, importSetup, presetOf = { automation.resolvePreset(it).id }, projectOf = { automation.resolveProject(it).id },
+    )
+
+    val apiServer: McpHttpServer = McpHttpServer(McpTools(automation, syncAutomation, summaryAutomation, sharingAutomation), apiSettings)
 
     /** Checks this computer again (Settings › Sync, MCP): commands, missing repositories, Git Bash. Blocks: git runs. */
     fun checkThisComputer() {

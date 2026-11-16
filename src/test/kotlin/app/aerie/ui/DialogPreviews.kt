@@ -119,11 +119,62 @@ class DialogPreviews {
                     initialText = "gradlew",
                 )
             }
+            val (export, import) = sharing
+            shot("export-setup-$theme") { app.aerie.ui.sharing.ExportSetupDialog(export) {} }
+            shot("import-setup-$theme") { app.aerie.ui.sharing.ImportSetupDialog(sharedFile, import, emptyList()) {} }
             shot("project-$theme") {
                 ProjectSettingsDialog(project, presets, true, { ListBranches.Result.Branches(listOf("main"), "main") },
                     { _, _, _, _, _, _, _, _ -> null }, {}, {}, {})
             }
         }
+    }
+
+    /** Export and import over in-memory stores holding [project] (with an address and a token) and a team preset. */
+    private val sharing by lazy {
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val temp = java.nio.file.Files.createTempDirectory("aerie-previews").toFile()
+        val projects = app.aerie.projects.application.ProjectStore(object : app.aerie.projects.application.ProjectRepository {
+            var saved: app.aerie.projects.domain.ProjectList? = null
+            override fun load() = saved
+            override fun save(projects: app.aerie.projects.domain.ProjectList) { saved = projects }
+            override fun canvasOf(id: ProjectId) = object : app.aerie.canvas.application.CanvasRepository {
+                override fun load(): app.aerie.canvas.domain.Canvas? = null
+                override fun save(canvas: app.aerie.canvas.domain.Canvas) {}
+            }
+        }, app.aerie.shared.events.EventBus(), scope)
+        val shop = project.copy(
+            remoteUrl = "git@github.com:team/shop.git",
+            mcpServers = project.mcpServers + McpServer.Http("jira", "https://jira.example.com/mcp", mapOf("Authorization" to "Bearer abc")),
+            externalWorkspaces = app.aerie.projects.domain.ExternalWorkspaces("../shop-ws", ".ws", "", "./session new {slug}", "", "./session rm {slug}"),
+            copyIntoWorktrees = listOf(".env"),
+        )
+        projects.change(null) { it.add(shop) }
+        val presetStore = app.aerie.agents.application.PresetStore(object : app.aerie.agents.application.PresetRepository {
+            var saved: PresetLibrary? = null
+            override fun load() = saved
+            override fun save(library: PresetLibrary) { saved = library }
+        })
+        presetStore.change { it.add(app.aerie.agents.domain.AgentPreset(app.aerie.shared.kernel.PresetId("ps_team"), "Team Claude", "claude --model opus", mapOf("ANTHROPIC_API_KEY" to "sk-1"))) }
+        val settings = app.aerie.settings.application.SettingsStore(object : app.aerie.settings.application.SettingsRepository {
+            override fun load(): AppSettings? = null
+            override fun save(settings: AppSettings) {}
+        })
+        val actions = app.aerie.projects.infrastructure.FileActionFiles(File(temp, "actions"))
+        val pictures = app.aerie.canvas.infrastructure.FileBackgroundPictures(File(temp, "bg"))
+        val files = app.aerie.sharing.infrastructure.ZipSetupFiles()
+        val export = app.aerie.sharing.application.ExportSetup(projects, presetStore, settings, actions, pictures, files, app.aerie.shared.kernel.Clock.System, "C:\\Users\\ana" to '\\')
+        val import = app.aerie.sharing.application.ImportSetup(projects, presetStore, app.aerie.settings.application.UpdateSettings(settings),
+            app.aerie.projects.application.AddProject(projects, app.aerie.git.infrastructure.GitCliWorktrees()), actions, pictures, files, "C:\\Users\\ben" to '\\')
+        export to import
+    }
+
+    /** A setup file made by [sharing]'s export, opened as a colleague would (their own projects: none matching). */
+    private val sharedFile by lazy {
+        val (export, import) = sharing
+        val (draft, ids) = export.draft()
+        val file = File(out, "team.aerie-setup")
+        export(file, app.aerie.sharing.application.ExportSetup.Choice(true, export.suggestedPresets(), draft.projects.zip(ids).associate { (p, id) -> id to p.parts }))
+        import.open(file).let { it.copy(setup = it.setup.copy(projects = it.setup.projects.map { p -> p.copy(remoteUrl = "git@github.com:team/shop-api.git") })) }
     }
 
     /** A made-up Claude conversation in Claude Code's file format. */

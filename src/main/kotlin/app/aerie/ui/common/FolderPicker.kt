@@ -63,3 +63,42 @@ fun pickFile(title: String): String? {
     val chooser = JFileChooser().apply { dialogTitle = title }
     return if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) chooser.selectedFile?.absolutePath else null
 }
+
+/** Shows the system's file picker for a file ending in `.[extension]`; returns its path, or null if cancelled. */
+fun pickFileOfType(title: String, extension: String, description: String): String? {
+    if (isMac) {
+        val dialog = FileDialog(null as Frame?, title, FileDialog.LOAD)
+        dialog.setFilenameFilter { _, name -> name.endsWith(".$extension", ignoreCase = true) }
+        dialog.isVisible = true
+        val name = dialog.file ?: return null
+        return File(dialog.directory, name).absolutePath
+    }
+    runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
+    val chooser = JFileChooser().apply {
+        dialogTitle = title
+        fileFilter = FileNameExtensionFilter(description, extension)
+    }
+    return if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) chooser.selectedFile?.absolutePath else null
+}
+
+/**
+ * Shows the system's "Save as" picker, starting with [suggested] (a file name) in the home folder; returns the chosen
+ * path (with `.[extension]` added if the user left it off), or null if cancelled.
+ */
+fun pickSaveFile(title: String, suggested: String, extension: String, description: String): String? {
+    fun withExtension(path: String) = if (path.endsWith(".$extension", ignoreCase = true)) path else "$path.$extension"
+    if (isMac) {
+        val dialog = FileDialog(null as Frame?, title, FileDialog.SAVE)
+        dialog.file = suggested
+        dialog.isVisible = true
+        val name = dialog.file ?: return null
+        return withExtension(File(dialog.directory, name).absolutePath)
+    }
+    runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
+    val chooser = JFileChooser().apply {
+        dialogTitle = title
+        fileFilter = FileNameExtensionFilter(description, extension)
+        selectedFile = File(System.getProperty("user.home"), suggested)
+    }
+    return if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) chooser.selectedFile?.absolutePath?.let(::withExtension) else null
+}
