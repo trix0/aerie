@@ -44,7 +44,7 @@ fun SettingsDialog(
     sync: @Composable () -> Unit = {},
     /** The command that registers Aerie's MCP server with Claude Code; null while the server is not running. */
     claudeCommand: String? = null,
-    /** Opens "Export setup" (for a colleague); the Settings close. */
+    /** Opens "Export setup"; the Settings close. */
     onExportSetup: () -> Unit = {},
     /** Picks a setup file and opens "Import setup"; the Settings close. */
     onImportSetup: () -> Unit = {},
@@ -103,11 +103,11 @@ private enum class SettingsPage(val label: String) {
 
 @Composable
 private fun SharePage(onExport: () -> Unit, onImport: () -> Unit) {
-    SectionHeader("Share", "Set up a colleague's Aerie like yours, with one file.")
+    SectionHeader("Share", "Move your setup to another Aerie with one file: a teammate's, or a fresh install.")
     Group(title = "Export setup", description = "Settings, agent presets and, per project, its MCP servers, links, terminal buttons, workspace scripts, files copied into worktrees and background. You choose what goes in; secrets are left out.") {
         Row { PrimaryButton("Export setup…", onExport) }
     }
-    Group(title = "Import setup", description = "Open a setup file a colleague sent you, and choose what to take. Repositories you don't have yet are cloned.") {
+    Group(title = "Import setup", description = "Open a setup file and choose what to take. Repositories you don't have yet are cloned.") {
         Row { SecondaryButton("Import setup…", onImport) }
     }
     Notice(NoticeKind.Info, "Not shared: canvases, workspaces, notes, terminal output, conversations and sync. For your own computers, use Sync.")

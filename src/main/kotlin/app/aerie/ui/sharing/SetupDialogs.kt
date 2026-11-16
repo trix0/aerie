@@ -45,7 +45,7 @@ private fun AgentPreset.detail(): String = command.ifBlank { "The shell" } + if 
 private fun SharedProject.partLabel(part: ProjectPart): String = count(part)?.takeIf { it > 1 }?.let { "${part.label} ($it)" } ?: part.label
 
 /**
- * "Export setup…": the user ticks what a colleague gets (settings, presets, projects and their parts), and saves it
+ * "Export setup…": the user ticks what goes in (settings, presets, projects and their parts), and saves it
  * to a setup file. Secrets are left out unless the user unticks that; what is left out is listed.
  */
 @Composable
@@ -69,7 +69,7 @@ fun ExportSetupDialog(export: ExportSetup, onClose: () -> Unit) {
     val nothing = !settings && choice.presets.isEmpty() && choice.projects.isEmpty()
 
     fun save() {
-        val path = pickSaveFile("Save the setup for your colleague", "aerie-setup.$SETUP_EXTENSION", SETUP_EXTENSION, SETUP_FILES) ?: return
+        val path = pickSaveFile("Save the setup", "aerie-setup.$SETUP_EXTENSION", SETUP_EXTENSION, SETUP_FILES) ?: return
         busy = true
         scope.launch {
             result = withContext(Dispatchers.IO) { export(File(path), choice) }
@@ -79,7 +79,7 @@ fun ExportSetupDialog(export: ExportSetup, onClose: () -> Unit) {
 
     DialogFrame(
         "Export setup", onClose, null, width = 620.dp, scrollable = true,
-        subtitle = "A file for a colleague: how Aerie is set up here, not your canvases, terminals or conversations.",
+        subtitle = "How Aerie is set up here, in one file to import into another Aerie. Not your canvases, terminals or conversations.",
         footer = {
             if (result is ExportSetup.Result.Saved) {
                 PrimaryButton("Done", onClose)
@@ -92,10 +92,10 @@ fun ExportSetupDialog(export: ExportSetup, onClose: () -> Unit) {
         when (val r = result) {
             is ExportSetup.Result.Saved -> {
                 Notice(NoticeKind.Success, "Saved to ${r.file.path}") {
-                    HelpText("Send it to your colleague. They open it in Aerie with Settings › Share › Import setup… (or the main menu).")
+                    HelpText("Open it in another Aerie with Import setup… (main menu, or Settings › Share).")
                 }
                 if (r.leftOut.isNotEmpty()) {
-                    Notice(NoticeKind.Info, "Left out as secrets; your colleague is asked to fill them in:") {
+                    Notice(NoticeKind.Info, "Left out as secrets; whoever imports it is asked to fill them in:") {
                         ScrollingLines(r.leftOut.map { (owner, key) -> "$key  ·  $owner" }, mono = false)
                     }
                 }
@@ -117,13 +117,13 @@ fun ExportSetupDialog(export: ExportSetup, onClose: () -> Unit) {
             }
         }
 
-        Group(title = "Projects", description = "Your colleague's Aerie finds the repository by its address, or clones it.") {
+        Group(title = "Projects", description = "On import, Aerie finds each repository by its address, or clones it.") {
             draft.projects.zip(ids).forEachIndexed { i, (p, id) ->
                 if (i > 0) HorizontalLine()
                 val chosen = projects[id]
                 CheckRow(
                     chosen != null, { on -> if (on) projects[id] = p.parts else projects.remove(id) },
-                    p.name, p.remoteUrl ?: "No repository address: your colleague chooses its folder.",
+                    p.name, p.remoteUrl ?: "No repository address: its folder is chosen on import.",
                 )
                 if (chosen != null && p.parts.isNotEmpty()) {
                     Column(Modifier.padding(start = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.s)) {
@@ -138,7 +138,7 @@ fun ExportSetupDialog(export: ExportSetup, onClose: () -> Unit) {
         Group(title = "Secrets") {
             CheckRow(
                 leaveOutSecrets, { leaveOutSecrets = it }, "Leave out secrets",
-                "Variables and headers that look like tokens, passwords or keys are left blank; your colleague fills in their own.",
+                "Variables and headers that look like tokens, passwords or keys are left blank and asked for on import.",
             )
             if (secrets.isNotEmpty()) {
                 HelpText(if (leaveOutSecrets) "Left out:" else "These go into the file as they are:")
@@ -151,7 +151,7 @@ fun ExportSetupDialog(export: ExportSetup, onClose: () -> Unit) {
 }
 
 /**
- * "Import setup…" for a setup file a colleague sent: the user ticks what to take, says where each project's repository
+ * "Import setup…" for a setup file: the user ticks what to take, says where each project's repository
  * is (their own project with the same address, a folder with it, or a new folder to clone into) and fills in the
  * secrets that were left out (or leaves them for later).
  */

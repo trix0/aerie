@@ -172,7 +172,7 @@ class McpTools(
 
         Tool(
             "export_setup",
-            "Save how Aerie is set up here to a setup file (.aerie-setup) for a colleague: app settings, agent presets, and per " +
+            "Save how Aerie is set up here to a setup file (.aerie-setup) to import into another Aerie: app settings, agent presets, and per " +
                 "project its MCP servers, links, terminal buttons (with pictures and scripts), workspace scripts (create/launch/remove), " +
                 "files copied into worktrees and canvas background. Not canvases, workspaces, terminals or conversations. Values " +
                 "that look like secrets are left blank unless leave_out_secrets is false (ask the user first).",

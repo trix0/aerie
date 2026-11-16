@@ -418,7 +418,7 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                     MenuEntry.Item("Agent presets…") { managingPresets = true } +
                     MenuEntry.Item("Search conversations…   ${primaryModifierLabel}Shift+F") { searchingConversations = true } +
                     MenuEntry.Item("Settings…   ${primaryModifierLabel},") { showingSettings = true } +
-                    MenuEntry.Item("Export setup for a colleague…") { exportingSetup = true } +
+                    MenuEntry.Item("Export setup…") { exportingSetup = true } +
                     MenuEntry.Item("Import setup…", onClick = importSetup) +
                     MenuEntry.Item("Keyboard shortcuts   F1") { showingShortcuts = true } +
                     MenuEntry.Divider + MenuEntry.Item(if (isMac) "Quit Aerie   ⌘Q" else "Quit Aerie", onClick = onQuit)
