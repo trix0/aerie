@@ -109,6 +109,9 @@ data class ProjectList(val projects: List<Project>, val activeId: ProjectId) {
     /** Notes where project [id]'s repository is cloned from; blank: not known. */
     fun setRemoteUrl(id: ProjectId, url: String?): ProjectList = map(id) { it.copy(remoteUrl = url?.trim()?.ifEmpty { null }) }
 
+    /** Puts [project] in place of the one with its id; unknown ids change nothing. */
+    fun replace(project: Project): ProjectList = map(project.id) { project }
+
     fun setTerminalActions(id: ProjectId, actions: List<TerminalAction>): ProjectList = map(id) { it.copy(terminalActions = actions) }
 
     fun removeMcpServer(id: ProjectId, name: String): ProjectList =
