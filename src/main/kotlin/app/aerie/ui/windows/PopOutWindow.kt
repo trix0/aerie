@@ -141,9 +141,9 @@ fun PopOutWindow(services: AerieServices, windows: AerieWindows, popped: Termina
                     }
                     Spacer(Modifier.weight(1f))
                     app.aerie.ui.canvas.ProgressLabel(id, maxWidth = 320.dp, fontSize = 12)
-                    if (MasterTerminal.projectOf(id) == null) app.aerie.ui.terminal.TerminalActionBar(id, compact = false)
                     PillButton(if (MasterTerminal.projectOf(id) != null) "Back to the panel" else "Back to canvas", popIn)
                 }
+                if (MasterTerminal.projectOf(id) == null) app.aerie.ui.terminal.TerminalActionBar(id)
                 BoxWithConstraints(
                     Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(terminalBackground).padding(10.dp),
                 ) {

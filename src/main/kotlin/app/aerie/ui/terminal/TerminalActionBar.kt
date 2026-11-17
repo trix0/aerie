@@ -9,6 +9,9 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.draw.shadow
@@ -90,18 +93,24 @@ fun ActionIcon(action: TerminalAction, iconFile: (String) -> File?, size: Dp, co
 }
 
 /**
- * The project's action buttons for terminal [id], as a tool bar: pictures only (or the name's first letter), the name
- * and what the button does showing on hover. [compact]: smaller, for a terminal's preview on the canvas. A command
- * that is still running is dimmed, marked with a dot, and cannot be pressed again until it ends.
+ * The project's action buttons for terminal [id], in their own box under the open terminal's title: pictures only (or
+ * the name's first letter), the name and what the button does showing on hover. The box takes the whole width and the
+ * buttons wrap onto more lines when there are many. A command that is still running is dimmed, marked with a dot, and
+ * cannot be pressed again until it ends. Nothing shows when the project has no buttons.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
-fun TerminalActionBar(id: TerminalId, compact: Boolean, modifier: Modifier = Modifier) {
+fun TerminalActionBar(id: TerminalId, modifier: Modifier = Modifier) {
     val bar = LocalTerminalActions.current
     if (bar.actions.isEmpty()) return
-    val buttonSize = if (compact) 20.dp else 26.dp
-    val iconSize = if (compact) 14.dp else 18.dp
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+    val buttonSize = 30.dp
+    val iconSize = 20.dp
+    FlowRow(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AerieColors.surface)
+            .border(1.dp, AerieColors.divider, RoundedCornerShape(8.dp)).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         for (action in bar.actions) {
             val running = bar.isRunning(id, action)
             val what = when (action.kind) {

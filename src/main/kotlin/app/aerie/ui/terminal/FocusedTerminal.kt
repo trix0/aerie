@@ -105,12 +105,13 @@ fun FocusedTerminal(
                 overflow = TextOverflow.Ellipsis,
             )
             app.aerie.ui.canvas.ProgressLabel(workspace.id, maxWidth = 280.dp, fontSize = 12)
-            app.aerie.ui.terminal.TerminalActionBar(workspace.id, compact = false)
             BasicText("${primaryModifierLabel}Enter to go back", style = TextStyle(color = AerieColors.textMuted, fontSize = 12.sp), maxLines = 1)
             PillButton(if (summaryOpen) "Terminal" else "Summary", onToggleSummary)
             PillButton("Open in new window", onPopOut)
             PillButton("Back to board", onClose)
         }
+        // The project's terminal buttons: their own box under the title, room for many.
+        app.aerie.ui.terminal.TerminalActionBar(workspace.id)
         if (summaryOpen) {
             Box(
                 Modifier.weight(1f).fillMaxWidth().onPreviewKeyEvent { e ->

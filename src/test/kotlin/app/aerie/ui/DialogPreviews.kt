@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 
 import app.aerie.agents.domain.PresetLibrary
 import app.aerie.canvas.domain.*
@@ -85,8 +86,16 @@ class DialogPreviews {
                     app.aerie.ui.terminal.LocalTerminalActions provides app.aerie.ui.terminal.TerminalActions(actions, setOf(app.aerie.workspaces.application.RunTerminalAction.Running(TerminalId("t_1"), "Deploy"))) { _, _ -> },
                 ) {
                     androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(40.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(24.dp)) {
-                        app.aerie.ui.terminal.TerminalActionBar(TerminalId("t_1"), compact = false)
-                        app.aerie.ui.terminal.TerminalActionBar(TerminalId("t_1"), compact = true)
+                        app.aerie.ui.terminal.TerminalActionBar(TerminalId("t_1"))
+                    }
+                }
+                // Many buttons in a narrow terminal wrap onto more lines.
+                val many = (1..24).map { TerminalAction("Button $it", "", TerminalAction.Kind.Run, "echo $it") }
+                androidx.compose.runtime.CompositionLocalProvider(
+                    app.aerie.ui.terminal.LocalTerminalActions provides app.aerie.ui.terminal.TerminalActions(many, emptySet()) { _, _ -> },
+                ) {
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(start = 40.dp, top = 120.dp).width(360.dp)) {
+                        app.aerie.ui.terminal.TerminalActionBar(TerminalId("t_1"))
                     }
                 }
             }
