@@ -179,7 +179,6 @@ fun WorkspaceView(
                     BasicText(statusLabel(workspace, status, now), style = TextStyle(color = AerieColors.textMuted, fontSize = 11.sp), maxLines = 1)
                 }
             }
-            if (!deleting && workspace.canRun) app.aerie.ui.terminal.TerminalActionBar(workspace.id, compact = true, Modifier.padding(end = 4.dp))
             IconButton(if (workspace.collapsed) "▸" else "−", onToggleCollapse)
             if (!deleting) CloseButton(null, onClose)
             Spacer(Modifier.width(4.dp))

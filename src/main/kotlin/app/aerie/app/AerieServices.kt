@@ -214,7 +214,33 @@ class AerieServices(private val justRestored: Boolean = false) {
     val sessions = SessionRegistry(PtyTerminalRuntime(::terminalPalette), events, clock, scope)
     private val transcripts = FileTranscripts()
     private val saveTranscripts = SaveTranscripts(sessions, transcripts)
-    val startSession: StartSession = StartSession(sessions, { apiServer.url?.let { mapOf("AERIE_API_URL" to it) } ?: emptyMap() }, transcripts)
+    /** Which conversation each terminal's Claude was last seen writing (it moves to another on /clear or /resume). */
+    private val conversationLinks = app.aerie.summaries.infrastructure.JsonConversationLinks()
+    private val claudeConversationFiles = app.aerie.summaries.infrastructure.ClaudeTranscriptFiles()
+    val startSession: StartSession = StartSession(
+        sessions, { apiServer.url?.let { mapOf("AERIE_API_URL" to it) } ?: emptyMap() }, transcripts, ::continueLastConversation,
+    )
+
+    /** The conversation Aerie gave terminal [id] (its Claude preset starts and resumes this one). */
+    private fun givenConversation(id: TerminalId): String =
+        MasterTerminal.projectOf(id)?.let { MasterTerminal.conversationOf(it) } ?: Conversations.idFor(id.value)
+
+    /**
+     * [command] resuming the conversation [id]'s Claude last wrote instead of the one Aerie gave it, when the user moved
+     * on (`/clear`, `/resume`) and that conversation is on this computer. Otherwise a restart would bring back the old one.
+     */
+    private fun continueLastConversation(id: TerminalId, command: String): String {
+        val given = givenConversation(id)
+        if (!command.contains(given)) return command
+        runCatching { conversationOfTerminal(id) } // a restart: the Claude about to stop may have moved on just now
+        val last = conversationLinks.of(id)?.takeIf { it != given && claudeConversationFiles.exists(it) } ?: return command
+        return command.replace(given, last)
+    }
+
+    /** Notes which conversation every running terminal's Claude writes now, so the next start continues that one. */
+    private fun noteConversations() {
+        sessions.all().forEach { handle -> runCatching { conversationOfTerminal(handle.id) } }
+    }
     val stopSession = StopSession(sessions, transcripts)
     val sendInput = SendInput(sessions, clock)
     val focusSession = FocusSession(sessions)
@@ -308,8 +334,9 @@ class AerieServices(private val justRestored: Boolean = false) {
     private val conversationOfTerminal: (TerminalId) -> String? = app.aerie.summaries.application.ConversationResolver(
         sessions::processOf,
         app.aerie.summaries.infrastructure.ClaudeSessionFiles(),
-        app.aerie.summaries.infrastructure.JsonConversationLinks(),
-    ) { id -> MasterTerminal.projectOf(id)?.let { MasterTerminal.conversationOf(it) } ?: Conversations.idFor(id.value) }
+        conversationLinks,
+        ::givenConversation,
+    )
     val conversations = app.aerie.summaries.application.ConversationTranscripts(app.aerie.summaries.infrastructure.ClaudeTranscriptFiles(), conversationOfTerminal)
     /** Summaries written by the user's own Claude Code (`claude -p`), kept in `summaries/` in the app-data folder. */
     /** Search over many terminals' conversations (Search conversations, MCP search_conversations). */
@@ -333,7 +360,8 @@ class AerieServices(private val justRestored: Boolean = false) {
     /** The Claude conversations of every project's workspaces and master terminal (Settings › Sync › Claude conversations). */
     val conversationSync = ConversationSync(ClaudeConversationFiles(), snapshotCodec, syncCipher) {
         projects.all().flatMap { (project, store) ->
-            store.canvas.value.allWorkspaces.map { Conversations.idFor(it.id.value) } + MasterTerminal.conversationOf(project.id)
+            store.canvas.value.allWorkspaces.flatMap { listOfNotNull(Conversations.idFor(it.id.value), conversationLinks.of(it.id)) } +
+                MasterTerminal.conversationOf(project.id) + listOfNotNull(conversationLinks.of(MasterTerminal.idOf(project.id)))
         }.toSet()
     }
     val pushState = PushState(syncStore, stateFiles, snapshotCodec, syncCipher, syncRemote, clock, conversationSync) {
@@ -404,6 +432,13 @@ class AerieServices(private val justRestored: Boolean = false) {
         setUpThisComputer.adaptCommands() // before any terminal starts
         checkWorkspaces(startTerminals = ::restoreSessions)
         saveTranscripts.attach(scope)
+        // Which conversation each Claude writes, noted often: a quit or crash must not lose a /clear or /resume.
+        scope.launch(Dispatchers.IO) {
+            while (true) {
+                kotlinx.coroutines.delay(15_000)
+                noteConversations()
+            }
+        }
         scope.launch(Dispatchers.IO) {
             rememberProjectRemotes()
             setUpThisComputer.run(afterRestore = justRestored)
@@ -426,6 +461,7 @@ class AerieServices(private val justRestored: Boolean = false) {
         apiServer.stop()
         projects.flush()
         saveTranscripts()
+        runCatching { noteConversations() } // before the processes (and Claude's session records) go away
         stopSession.all()
         scope.cancel()
     }

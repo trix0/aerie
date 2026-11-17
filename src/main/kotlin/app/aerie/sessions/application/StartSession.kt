@@ -12,6 +12,8 @@ class StartSession(
     /** Variables every session gets, e.g. where the Aerie API is. */
     private val baseEnvironment: () -> Map<String, String> = { emptyMap() },
     private val transcripts: Transcripts? = null,
+    /** The command actually run for a terminal, e.g. continuing the conversation its agent last wrote. */
+    private val commandFor: (TerminalId, String) -> String = { _, command -> command },
 ) {
     operator fun invoke(
         id: TerminalId,
@@ -24,7 +26,7 @@ class StartSession(
         registry.launch(
             id,
             LaunchSpec(
-                command = command,
+                command = commandFor(id, command),
                 workingDirectory = workingDirectory,
                 environment = baseEnvironment() + environment + ("AERIE_TERMINAL_ID" to id.value),
                 restored = if (keepOutput && registry[id] == null) transcripts?.load(id).orEmpty() else "",

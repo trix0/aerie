@@ -27,7 +27,11 @@ class ClaudeTranscriptFiles(private val claudeDir: File = defaultClaudeDir()) : 
         return TranscriptFiles.Chunk(lines, start + end + 1, restarted)
     }
 
+    /** Whether Claude Code has conversation [id] on this computer (it can be resumed). */
+    fun exists(id: String): Boolean = locate(id) != null
+
     /** The file of [id]; the largest when several folders hold one (Claude started in different folders). */
+    @Synchronized
     private fun locate(id: String): File? {
         if (!SAFE_ID.matches(id)) return null
         found[id]?.takeIf { it.isFile }?.let { return it }

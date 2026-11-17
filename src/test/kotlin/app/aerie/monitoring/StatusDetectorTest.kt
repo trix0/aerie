@@ -89,11 +89,12 @@ class StatusDetectorTest {
         assertEquals(SessionStatus.Idle, generic.evaluate(obs(lastOutputAt = 1_000, tail = listOf(">> 1. item", ">"))))
     }
 
-    @Test fun `claude ending its turn needs input, also with a plain-text question`() {
+    @Test fun `claude ending its turn is idle, not needs input`() {
+        // Counting a finished turn as Needs input (2026-11-13) turned every resting Claude amber; rolled back 2026-11-17.
         val box = listOf("──────", "❯ ", "──────", "  ⏵⏵ auto mode on (shift+tab to cycle)")
         val done = listOf("● What would you master overnight?", "", "✻ Sautéed for 5s · done 10:34 PM") + box
-        assertEquals(SessionStatus.NeedsInput, generic.evaluate(obs(lastOutputAt = 1_000, tail = done)))
-        assertEquals(SessionStatus.NeedsInput, claude.evaluate(obs(lastOutputAt = 1_000, tail = listOf("✻ Cooked for 1m 12s") + box)))
+        assertEquals(SessionStatus.Idle, generic.evaluate(obs(lastOutputAt = 1_000, tail = done)))
+        assertEquals(SessionStatus.Idle, claude.evaluate(obs(lastOutputAt = 1_000, tail = listOf("✻ Cooked for 1m 12s") + box)))
         // Working: the spinner line, and output keeps coming.
         val working = listOf("✻ Brewing… (12s · ↓ 300 tokens · esc to interrupt)") + box
         assertEquals(SessionStatus.Working, claude.evaluate(obs(lastOutputAt = 9_900, tail = working)))
