@@ -100,7 +100,7 @@ class McpHttpServer(private val tools: McpTools, private val settings: ApiSettin
                     mapOf(
                         "protocolVersion" to if (requested in SUPPORTED_VERSIONS) requested else SUPPORTED_VERSIONS.last(),
                         "capabilities" to mapOf("tools" to mapOf("listChanged" to false)),
-                        "serverInfo" to mapOf("name" to "aerie", "version" to "1.0.4"),
+                        "serverInfo" to mapOf("name" to "aerie", "version" to "1.0.5"),
                         "instructions" to INSTRUCTIONS,
                     ),
                 )
