@@ -2,7 +2,9 @@ package app.aerie.ui.canvas
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.layout
@@ -29,6 +31,9 @@ fun WorldItem(rect: WorldRect, viewport: Viewport, modifier: Modifier = Modifier
                     ((rect.y * viewport.zoom + viewport.panY) * density).roundToInt(),
                 )
             }
+            // Unbounded, pinned top-left: an item larger than the canvas (zoomed in) would otherwise be clamped to the
+            // canvas size and Compose would centre it in that space, so boards jumped once they no longer fit the screen.
+            .wrapContentSize(Alignment.TopStart, unbounded = true)
             .layout { measurable, _ ->
                 val w = (rect.width * density).roundToInt()
                 val h = (rect.height * density).roundToInt()
