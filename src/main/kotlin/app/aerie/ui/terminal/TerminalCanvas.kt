@@ -64,7 +64,12 @@ fun TerminalCanvas(
     val cache = remember(style) { LineLayoutCache(measurer, style) }
     val layouts = remember(snapshot, style) { cache.layout(snapshot.lines) }
     val rules = LocalLinkRules.current
-    val links = remember(snapshot, showLinks, rules) { if (showLinks) snapshot.lines.map { linksIn(it.text, rules) } else emptyList() }
+    val links = remember(snapshot, showLinks, rules) { if (showLinks) snapshot.lines.map { linksOn(it, rules) } else emptyList() }
+    // Where the terminal font puts its baseline in a cell. A line with a character the font lacks (Claude Code's `⏺`)
+    // is laid out with a taller fallback font, which would push its text down over the link underline.
+    val baseline = remember(style) {
+        measurer.measure(AnnotatedString("W"), style, softWrap = false, maxLines = 1).firstBaseline
+    }
     val background = terminalBackground
 
     Canvas(modifier.clipToBounds()) {
@@ -89,7 +94,8 @@ fun TerminalCanvas(
                 pieces?.forEach { piece ->
                     // A wide character is centred in its two cells, whatever width the font gives it.
                     val shift = if (piece.wide) (2 * cell.width - piece.layout.size.width) / 2 else 0f
-                    drawText(piece.layout, topLeft = Offset(piece.column * cell.width + shift, row * cell.height))
+                    val drop = baseline - piece.layout.firstBaseline
+                    drawText(piece.layout, topLeft = Offset(piece.column * cell.width + shift, row * cell.height + drop))
                 }
             }
             if (showCursor && snapshot.cursorVisible) {

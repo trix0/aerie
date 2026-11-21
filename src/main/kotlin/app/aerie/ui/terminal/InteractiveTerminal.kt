@@ -212,7 +212,7 @@ fun InteractiveTerminal(
                         if (currentView.mouseReporting && !modifiers.isShiftPressed) {
                             // Except on a link (Claude Code takes the mouse too): a click there asks, Ctrl/Cmd+click opens.
                             val at = cellAt(down.position, currentView)
-                            val link = linkAt(currentView.lines.getOrNull(at.line - currentView.firstLine)?.text.orEmpty(), at.column, currentRules)
+                            val link = linkAt(currentView.lines.getOrNull(at.line - currentView.firstLine), at.column, currentRules)
                             if (link != null && buttons.isPrimaryPressed) {
                                 if (if (isMac) modifiers.isMetaPressed else modifiers.isCtrlPressed) {
                                     openLink(link)
@@ -247,7 +247,7 @@ fun InteractiveTerminal(
                         }
                         if (!buttons.isPrimaryPressed) return@awaitEachGesture
                         val at = cellAt(down.position, currentView)
-                        val lineText = currentView.lines.getOrNull(at.line - currentView.firstLine)?.text.orEmpty()
+                        val lineText = currentView.lines.getOrNull(at.line - currentView.firstLine)
                         // Ctrl+click (Cmd+click on macOS) opens a link, as in other terminals.
                         if (if (isMac) currentEvent.keyboardModifiers.isMetaPressed else currentEvent.keyboardModifiers.isCtrlPressed) {
                             linkAt(lineText, at.column, currentRules)?.let { openLink(it); return@awaitEachGesture }
@@ -289,7 +289,7 @@ fun InteractiveTerminal(
                 .onPointerEvent(PointerEventType.Move) { e ->
                     val p = e.changes.first().position
                     val at = cellAt(p, currentView)
-                    overLink = linkAt(currentView.lines.getOrNull(at.line - currentView.firstLine)?.text.orEmpty(), at.column, currentRules) != null
+                    overLink = linkAt(currentView.lines.getOrNull(at.line - currentView.firstLine), at.column, currentRules) != null
                 }
                 .pointerHoverIcon(if (overLink) PointerIcon.Hand else PointerIcon.Text),
             fontSize = fontSize,

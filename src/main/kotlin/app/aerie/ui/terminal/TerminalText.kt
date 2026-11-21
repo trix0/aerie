@@ -1,6 +1,7 @@
 package app.aerie.ui.terminal
 
 import app.aerie.projects.domain.LinkRule
+import app.aerie.sessions.domain.ScreenLine
 
 /**
  * The word at [column] of a terminal line, as a column range: what a double-click selects. Paths, URLs and branch
@@ -49,6 +50,18 @@ private fun webLinksIn(text: String): List<TerminalLink> =
 /** The web link at [column] of a terminal line, if any. */
 fun linkAt(text: String, column: Int, rules: List<LinkRule> = emptyList()): String? =
     linksIn(text, rules).firstOrNull { column in it.columns }?.url
+
+/** The links on a terminal line, in cell columns (a wide character before a link moves it by its second cell). */
+fun linksOn(line: ScreenLine, rules: List<LinkRule> = emptyList()): List<TerminalLink> =
+    linksIn(line.text, rules).map { it.copy(columns = line.columnsOf(it.columns)) }
+
+/** The link drawn at cell [column] of [line], if any. */
+fun linkAt(line: ScreenLine?, column: Int, rules: List<LinkRule> = emptyList()): String? =
+    line?.let { l -> linksOn(l, rules).firstOrNull { column in it.columns }?.url }
+
+/** The word drawn at cell [column] of [line], as cell columns (see [wordAt]). */
+fun wordAt(line: ScreenLine?, column: Int): IntRange? =
+    line?.let { l -> wordAt(l.text, l.indexAt(column))?.let { l.columnsOf(it) } }
 
 /** The link rules of the project whose terminal is drawn below. */
 val LocalLinkRules = androidx.compose.runtime.staticCompositionLocalOf<List<LinkRule>> { emptyList() }

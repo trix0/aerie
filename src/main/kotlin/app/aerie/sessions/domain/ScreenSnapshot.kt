@@ -38,6 +38,45 @@ data class ScreenLine(val runs: List<StyledRun>) {
     val text: String by lazy { runs.joinToString("") { it.text }.replace(WIDE_FILLER.toString(), "") }
     val hasWideCharacters: Boolean by lazy { runs.any { WIDE_FILLER in it.text } }
 
+    /**
+     * The cell column of each character of [text] (one more entry at the end: the column after the last one). Differs
+     * from the index once a wide character comes before it, e.g. Claude Code's `⏺`, which JediTerm puts in two cells.
+     */
+    private val cellOf: IntArray by lazy {
+        val raw = runs.joinToString("") { it.text }
+        val columns = IntArray(text.length + 1)
+        var index = 0
+        var column = 0
+        var i = 0
+        while (i < raw.length) {
+            if (raw[i] == WIDE_FILLER) { i++; continue }
+            val end = i + Character.charCount(raw.codePointAt(i))
+            for (k in i until minOf(end, raw.length)) columns[index++] = column
+            column += if (end < raw.length && raw[end] == WIDE_FILLER) 2 else 1
+            i = end
+        }
+        columns[index] = column
+        columns
+    }
+
+    /** The cell column where the character at [index] of [text] is drawn. */
+    fun columnOf(index: Int): Int = cellOf[index.coerceIn(0, text.length)]
+
+    /** The index in [text] of the character drawn at cell [column] (both cells of a wide character give it). */
+    fun indexAt(column: Int): Int {
+        if (column >= cellOf[text.length]) return text.length + (column - cellOf[text.length])
+        var index = 0
+        while (index + 1 < text.length && cellOf[index + 1] <= column) index++
+        return index
+    }
+
+    /** A range of [text] indices as the cell columns it covers. */
+    fun columnsOf(indices: IntRange): IntRange {
+        val last = indices.last.coerceIn(0, text.length - 1)
+        val lastEnd = if (last + 1 < text.length) columnOf(last + 1) - 1 else cellOf[text.length] - 1
+        return columnOf(indices.first)..maxOf(lastEnd, columnOf(indices.first))
+    }
+
     companion object {
         /** JediTerm's marker for the second cell of a wide character. */
         const val WIDE_FILLER = ''
