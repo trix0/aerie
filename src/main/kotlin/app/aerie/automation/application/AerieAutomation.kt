@@ -160,6 +160,7 @@ class AerieAutomation(
     private val reportProgress: app.aerie.monitoring.application.ReportProgress,
     private val importActionFile: app.aerie.projects.application.ImportActionFile? = null,
     private val forceCloseWorkspace: app.aerie.workspaces.application.ForceCloseWorkspace? = null,
+    private val stayAwake: app.aerie.power.application.StayAwakeWithLidClosed? = null,
 ) {
     // ----------------------------------------------------------------- projects
 
@@ -373,6 +374,17 @@ class AerieAutomation(
             UpdateProjectSettings.Result.Updated -> Unit
         }
         return projectView(projects.projects.value.find(project.id)!!, store(project))
+    }
+
+    /**
+     * Whether the computer keeps running with its lid closed; with [awake] it is changed first (on macOS the user
+     * confirms in macOS's password dialog).
+     */
+    fun stayAwakeWithLidClosed(awake: Boolean?): Map<String, Any?> {
+        val use = stayAwake ?: throw AutomationException("Not available.")
+        val state = if (awake == null) use.refresh() else use(awake)
+        if (!state.supported) throw AutomationException("This computer's lid setting cannot be changed from Aerie.")
+        return mapOf("staysAwake" to state.staysAwake, "covers" to state.scope, "problem" to state.problem)
     }
 
     /** Sets the command run when a workspace of the project is force-deleted (blank clears it). */

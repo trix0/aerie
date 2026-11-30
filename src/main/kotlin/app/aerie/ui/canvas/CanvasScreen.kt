@@ -80,6 +80,7 @@ import app.aerie.ui.common.primaryModifierLabel
 import app.aerie.ui.common.swallowPointer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Image
 
@@ -378,7 +379,17 @@ fun CanvasScreen(
                 onZoomOut = { viewport = viewport.zoomedAt(screenW / 2f, screenH / 2f, 1f / 1.2f) },
                 onFit = { fitAll() },
             )
-            ToolControls(Modifier, masterShown, masterStatus, onToggleMaster)
+            val stayAwake by services.stayAwake.state.collectAsState()
+            val toggleScope = androidx.compose.runtime.rememberCoroutineScope()
+            ToolControls(
+                Modifier, masterShown, masterStatus, onToggleMaster,
+                stayAwake = stayAwake,
+                onToggleStayAwake = {
+                    val turnOn = stayAwake.staysAwake != true
+                    toggleScope.launch { withContext(Dispatchers.IO) { services.stayAwake(turnOn) } }
+                },
+            )
+            stayAwake.problem?.let { StayAwakeProblem(it) { services.stayAwake.dismissProblem() } }
         }
 
         if (!emptyCanvas) {

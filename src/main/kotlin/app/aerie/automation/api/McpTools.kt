@@ -322,6 +322,14 @@ class McpTools(
         ) { a -> automation.setWorktreeCopies(a.strings("files"), a.project) },
 
         Tool(
+            "stay_awake_with_lid_closed",
+            "Read or change whether the computer keeps running (Aerie and its agents too) when its lid is closed. macOS: " +
+                "pmset disablesleep, on battery too; the user types their password in macOS's dialog. Windows: the power " +
+                "plan's lid action while plugged in (Do nothing / Sleep). Without awake it only reads the setting.",
+            listOf(Param("awake", "boolean", "true: keep running with the lid closed; false: sleep again. Leave out to read it")),
+        ) { a -> automation.stayAwakeWithLidClosed(a.bool("awake")) },
+
+        Tool(
             "set_force_delete_command",
             "Set the command run when a workspace of the project is force-deleted (close_workspace with force: true, or " +
                 "Force delete in the app), after its terminal stopped and it left the canvas. Runs in the repository (or the " +

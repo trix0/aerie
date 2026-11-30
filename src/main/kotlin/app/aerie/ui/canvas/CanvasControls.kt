@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.aerie.canvas.domain.Board
 import app.aerie.monitoring.domain.SessionStatus
+import app.aerie.power.application.StayAwakeWithLidClosed
 import app.aerie.shared.kernel.WorldPoint
 import app.aerie.shared.kernel.WorldRect
 import app.aerie.ui.common.AerieColors
@@ -69,12 +71,19 @@ fun ZoomControls(modifier: Modifier, onZoomIn: () -> Unit, onZoomOut: () -> Unit
 }
 
 /**
- * Tool buttons under the zoom buttons. For now one: show or hide the master terminal, with its status as a dot
- * (none until it has started) and highlighted while it is shown.
+ * Tool buttons under the zoom buttons: show or hide the master terminal, with its status as a dot (none until it has
+ * started) and highlighted while it is shown; and, where the system allows it, keep the computer running with its lid
+ * closed (highlighted while on, the tooltip says On or Off).
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ToolControls(modifier: Modifier, masterShown: Boolean, masterStatus: SessionStatus?, onToggleMaster: () -> Unit) {
+fun ToolControls(
+    modifier: Modifier,
+    masterShown: Boolean,
+    masterStatus: SessionStatus?,
+    onToggleMaster: () -> Unit,
+    stayAwake: StayAwakeWithLidClosed.State? = null,
+    onToggleStayAwake: () -> Unit = {},
+) {
     Column(
         modifier
             .swallowPointer()
@@ -84,24 +93,61 @@ fun ToolControls(modifier: Modifier, masterShown: Boolean, masterStatus: Session
             .padding(4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        TooltipArea(
-            tooltip = {
-                BasicText(
-                    (if (masterShown) "Hide" else "Show") + " the master terminal ($MASTER_SHORTCUT)" +
-                        (masterStatus?.let { " · ${it.label}" } ?: ""),
-                    Modifier.clip(RoundedCornerShape(6.dp)).background(AerieColors.workspace)
-                        .border(1.dp, AerieColors.boardBorder, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
-                    style = TextStyle(color = AerieColors.text, fontSize = 12.sp),
-                )
-            },
-            delayMillis = 400,
-            tooltipPlacement = TooltipPlacement.ComponentRect(anchor = Alignment.CenterEnd, alignment = Alignment.CenterEnd, offset = DpOffset(8.dp, 0.dp)),
-        ) {
+        ToolTip((if (masterShown) "Hide" else "Show") + " the master terminal ($MASTER_SHORTCUT)" + (masterStatus?.let { " · ${it.label}" } ?: "")) {
             ControlButton(onToggleMaster, selected = masterShown) {
                 BasicText(">_", style = TextStyle(color = AerieColors.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace))
                 if (masterStatus != null) Box(Modifier.align(Alignment.TopEnd).padding(3.dp)) { StatusDot(masterStatus, 7.dp) }
             }
         }
+        if (stayAwake != null && stayAwake.supported) {
+            val on = stayAwake.staysAwake == true
+            val text = when {
+                stayAwake.changing -> "Stay awake with the lid closed: changing…"
+                stayAwake.staysAwake == null -> "Stay awake with the lid closed: cannot read the setting · click to try turning it on"
+                on -> "Stay awake with the lid closed: On (${stayAwake.scope}) · click to let it sleep again"
+                else -> "Stay awake with the lid closed: Off · click to keep Aerie running with the lid closed (${stayAwake.scope})"
+            }
+            ToolTip(text) {
+                ControlButton({ if (!stayAwake.changing) onToggleStayAwake() }, selected = on) {
+                    BasicText("☕", style = TextStyle(color = if (on) AerieColors.text else AerieColors.textMuted, fontSize = 15.sp))
+                    // Not by colour alone: a small "on" mark in the corner while it stays awake.
+                    if (on) Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(7.dp).clip(RoundedCornerShape(50)).background(AerieColors.accent))
+                }
+            }
+        }
+    }
+}
+
+/** A tooltip to the right of a tool button. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ToolTip(text: String, content: @Composable () -> Unit) {
+    TooltipArea(
+        tooltip = {
+            BasicText(
+                text,
+                Modifier.clip(RoundedCornerShape(6.dp)).background(AerieColors.workspace)
+                    .border(1.dp, AerieColors.boardBorder, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
+                style = TextStyle(color = AerieColors.text, fontSize = 12.sp),
+            )
+        },
+        delayMillis = 400,
+        tooltipPlacement = TooltipPlacement.ComponentRect(anchor = Alignment.CenterEnd, alignment = Alignment.CenterEnd, offset = DpOffset(8.dp, 0.dp)),
+        content = content,
+    )
+}
+
+/** Why changing the lid setting failed, next to the tool buttons, with a way to dismiss it. */
+@Composable
+fun StayAwakeProblem(problem: String, onDismiss: () -> Unit) {
+    Column(
+        Modifier.swallowPointer().width(260.dp).clip(RoundedCornerShape(8.dp)).background(AerieColors.boardHeader)
+            .border(1.dp, AerieColors.error, RoundedCornerShape(8.dp)).padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        BasicText("⚠ Stay awake with the lid closed", style = TextStyle(color = AerieColors.error, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
+        BasicText(problem, style = TextStyle(color = AerieColors.text, fontSize = 11.sp))
+        BasicText("Dismiss", Modifier.onPrimaryClick(onDismiss), style = TextStyle(color = AerieColors.accent, fontSize = 11.sp))
     }
 }
 

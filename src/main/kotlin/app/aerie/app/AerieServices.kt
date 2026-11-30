@@ -318,6 +318,8 @@ class AerieServices(private val justRestored: Boolean = false) {
     )
 
     // Automation API (MCP) so Claude can drive the canvas
+    /** Whether the computer keeps running with its lid closed (a system setting; Aerie only reads and changes it). */
+    val stayAwake = app.aerie.power.application.StayAwakeWithLidClosed(app.aerie.power.infrastructure.SystemLidSleep.forThisComputer())
     val apiSettings = ApiSettings()
     val automation: AerieAutomation = AerieAutomation(
         projects, presets, createPreset, updatePreset, deletePreset, updateProjectSettings, addMcpServer, updateMcpServer, removeMcpServer,
@@ -330,6 +332,7 @@ class AerieServices(private val justRestored: Boolean = false) {
         setLinkRules, setTerminalActions, runTerminalAction, reportProgress,
         importActionFile = importActionFile,
         forceCloseWorkspace = forceCloseWorkspace,
+        stayAwake = stayAwake,
     )
     // Summaries: the agents' conversations as transcripts and outlines (the Claude conversation of a workspace or master).
     // The conversation a terminal holds: the one its running Claude writes (also typed into a shell, or after /clear),
@@ -448,6 +451,7 @@ class AerieServices(private val justRestored: Boolean = false) {
         }
         // A new colour scheme shows at once, not only when a terminal prints something.
         scope.launch { settings.settings.collect { sessions.redrawAll() } }
+        scope.launch(Dispatchers.IO) { stayAwake.refresh() }
     }
 
     /**
