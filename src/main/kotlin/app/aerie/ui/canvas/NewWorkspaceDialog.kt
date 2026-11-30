@@ -50,6 +50,8 @@ fun NewWorkspaceDialog(
     initialTitle: String = "",
     /** Boards to choose from (e.g. when starting a note's checklist item); the picker shows when there is more than one. */
     boards: List<Board> = listOf(board),
+    /** The name for its branch and folder filled in (e.g. a task's Jira key); null: made from the title. */
+    initialName: String? = null,
 ) {
     var target by remember { mutableStateOf(board) }
     var chosen by remember { mutableStateOf(preset) }
@@ -58,7 +60,7 @@ fun NewWorkspaceDialog(
     var title by remember { mutableStateOf(initialTitle) }
     var cwd by remember { mutableStateOf(target.defaultWorkingDirectory) }
     var base by remember { mutableStateOf<String?>(null) }
-    var name by remember { mutableStateOf<String?>(null) } // null: follow the title
+    var name by remember { mutableStateOf(initialName) } // null: follow the title
     val script = project.externalWorkspaces?.takeIf { it.canCreate && project.repoPath != null }
     var code by remember { mutableStateOf(if (script != null) CodeChoice.Script else CodeChoice.Own) }
     val existing = code == CodeChoice.Existing

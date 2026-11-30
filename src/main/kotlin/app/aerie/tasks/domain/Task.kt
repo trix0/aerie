@@ -1,5 +1,7 @@
 package app.aerie.tasks.domain
 
+import app.aerie.shared.kernel.TerminalId
+
 /** Where a task is in its life. [Done] and [Parked] are closed: they carry a note saying what came of it, or why. */
 enum class TaskState(val label: String, val noteLabel: String) {
     Open("Open", ""),
@@ -54,9 +56,11 @@ data class Task(
     val links: List<String> = emptyList(),
     val assignee: Assignee = Assignee.Mine,
     val investigated: Boolean = false,
-    /** The name of its workspace (folder and branch); null until one is chosen. */
+    /** The workspace it is linked to (like a note's task): shows its live status. Null: none linked. */
+    val workspace: TerminalId? = null,
+    /** The name of its workspace (folder and branch), when it has one; finds it again if the link is lost. */
     val slug: String? = null,
-    /** Every workspace name it was worked under, oldest first. */
+    /** Every workspace it was worked in (name, or title for one without a branch), oldest first. */
     val workedUnder: List<String> = emptyList(),
     /** Hash of the brief as a tool last wrote it; a brief file that differs was edited by hand. Null: never written by a tool. */
     val briefHash: String? = null,

@@ -1,5 +1,7 @@
 package app.aerie.tasks.domain
 
+import app.aerie.shared.kernel.TerminalId
+
 /** A rule of task boards was broken (e.g. deleting a task that came from another system); [message] is for the user. */
 class TaskException(message: String) : RuntimeException(message)
 
@@ -116,6 +118,20 @@ data class TaskList(
     fun setSlug(number: Int, slug: String?): TaskList = map(number) { t ->
         val s = slug?.trim()?.takeIf { it.isNotEmpty() }
         t.copy(slug = s, workedUnder = if (s == null || s in t.workedUnder) t.workedUnder else t.workedUnder + s)
+    }
+
+    /**
+     * Links the task to [workspace] (null: unlinks it), named [slug] when it has a branch of its own. [label] (its
+     * name, else its title) goes into [Task.workedUnder].
+     */
+    fun link(number: Int, workspace: TerminalId?, slug: String?, label: String? = slug): TaskList = map(number) { t ->
+        val s = slug?.trim()?.takeIf { it.isNotEmpty() }
+        val l = label?.trim()?.takeIf { it.isNotEmpty() }
+        t.copy(
+            workspace = workspace,
+            slug = if (workspace == null) null else s,
+            workedUnder = if (l == null || l in t.workedUnder) t.workedUnder else t.workedUnder + l,
+        )
     }
 
     /** A skill saw the task again in its source. */

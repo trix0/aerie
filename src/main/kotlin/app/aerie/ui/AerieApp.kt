@@ -348,6 +348,22 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                             onDeleteBoard = { id ->
                                 if (canvas.board(id)?.workspaces?.isEmpty() == true) services.deleteBoard(id, shownId) else deletingBoard = id
                             },
+                            onStartTask = { taskBoardId, number, name ->
+                                // Like a note's task: New workspace with the task filled in, linked once it is made.
+                                val taskBoard = canvas.board(taskBoardId)
+                                val target = taskBoard?.tasks?.workspaceBoard?.let(canvas::board) ?: taskBoard?.let { nearestBoard(canvas, it.bounds) }
+                                val task = services.taskStores.get(shownId, taskBoardId).task(number)
+                                if (target == null || task == null) {
+                                    notice = "Create a board first: workspaces live in boards."
+                                } else {
+                                    val text = runCatching { services.openTask.taskText(taskBoardId, number, shownId) }.getOrDefault(task.title)
+                                    addingTo = AddingWorkspace(
+                                        target.id, null, text,
+                                        title = "${task.id(taskBoard?.tasks?.prefix ?: "?")} · ${task.title}",
+                                        taskRef = TaskRef(taskBoardId, number), name = name,
+                                    )
+                                }
+                            },
                             onStartNoteItem = { noteId, item ->
                                 val note = canvas.note(noteId)
                                 val board = note?.let { nearestBoard(canvas, it.bounds) }
@@ -437,7 +453,8 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                     loadExternal = { services.findExternalWorkspaces(shownId) },
                     task = adding.task,
                     initialTitle = adding.title,
-                    boards = if (adding.item != null) canvas.boards.filter { !it.isTaskBoard } else listOf(board),
+                    boards = if (adding.item != null || adding.taskRef != null) canvas.boards.filter { !it.isTaskBoard } else listOf(board),
+                    initialName = adding.name,
                     onCreate = { input ->
                         addingTo = null
                         val project = shownId
@@ -446,6 +463,7 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                                 is CreateWorkspace.Result.Created -> {
                                     // Started from a checklist item: the item now shows the workspace's status.
                                     adding.item?.let { services.linkNoteItem.link(it.note, it.item, result.id, project) }
+                                    adding.taskRef?.let { t -> runCatching { services.linkTaskWorkspace(t.board, t.number, result.id, project) } }
                                     null
                                 }
                                 CreateWorkspace.Result.ProjectNotFound -> "That project no longer exists."
@@ -668,6 +686,10 @@ private data class AddingWorkspace(
     val preset: PresetId?,
     val task: String = "",
     val item: NoteItemRef? = null,
+    /** Opened from a task board's task: that task gets linked to the new workspace. */
+    val taskRef: TaskRef? = null,
+    /** The name proposed for its branch and folder; null: made from the title. */
+    val name: String? = null,
     val title: String = "",
 )
 
@@ -676,6 +698,8 @@ private val MASTER_MAX_WIDTH = 1400.dp
 private val NOTHING_WAITING = "No terminal is waiting for your input right now (${primaryModifierLabel}J opens the next one that is)."
 
 private data class NoteItemRef(val note: NoteId, val item: NoteItemId)
+
+private data class TaskRef(val board: BoardId, val number: Int)
 
 /** The board whose centre is closest to [rect]'s centre; null when there are no boards. */
 private fun nearestBoard(canvas: Canvas, rect: WorldRect): Board? {

@@ -83,17 +83,24 @@ fun taskBoardActions(
 }
 
 /** Maps what opening a task came to onto the next dialog step, or null when there is nothing more to ask. */
-fun openStepOf(result: OpenTask.Result, request: OpenRequest, onOpenTerminal: (TerminalId) -> Unit, onShowWorkspace: (TerminalId) -> Unit): OpenStep? =
+fun openStepOf(
+    result: OpenTask.Result,
+    request: OpenRequest,
+    onOpenTerminal: (TerminalId) -> Unit,
+    onShowWorkspace: (TerminalId) -> Unit,
+    /** No workspace yet: New workspace with the task (and this name proposed), as a note's task starts one. */
+    onStartTask: (String?) -> Unit,
+): OpenStep? =
     when (result) {
+        is OpenTask.Result.NeedsName -> { onStartTask(result.proposal); null }
+        OpenTask.Result.NeedsBoard -> { onStartTask(request.slug); null }
         is OpenTask.Result.Live -> { onOpenTerminal(result.workspace); null }
         is OpenTask.Result.Resumed -> { onOpenTerminal(result.workspace); null }
         is OpenTask.Result.Created -> { onShowWorkspace(result.workspace); null }
         is OpenTask.Result.NotReady -> OpenStep.Message("“${result.title}” was not opened: ${result.why}.", NoticeKind.Warning, result.workspace)
-        is OpenTask.Result.NeedsName -> OpenStep.Name(result.proposal)
         is OpenTask.Result.Candidates -> OpenStep.Candidates(result.workspaces)
         is OpenTask.Result.FolderFound -> OpenStep.Folder(result.slug, result.path)
         is OpenTask.Result.SlugTaken -> OpenStep.Name(result.slug, "Taken: ${result.why}. Choose another name.")
-        OpenTask.Result.NeedsBoard -> OpenStep.Name(request.slug.orEmpty(), "Choose the board the workspace goes to.")
         is OpenTask.Result.Failed -> OpenStep.Message(result.reason, NoticeKind.Error)
     }
 

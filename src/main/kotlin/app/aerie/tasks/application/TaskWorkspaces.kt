@@ -32,7 +32,7 @@ sealed interface TaskWorkspace {
     /** Not on the canvas, but its folder is in the project's workspaces folder (made by the project's script). */
     data class FolderOnly(val path: String) : TaskWorkspace
 
-    /** It had a workspace under [slug]; there is none now (closed, or never made). */
+    /** It had a workspace ([slug]: its name, or its title); there is none now (closed). */
     data class Gone(val slug: String) : TaskWorkspace
 }
 
@@ -47,7 +47,9 @@ class TaskWorkspaces(
     private val hasSession: (TerminalId) -> Boolean,
 ) {
     fun of(project: Project, task: Task): TaskWorkspace {
-        val slug = task.slug ?: return TaskWorkspace.None
+        // The linked workspace (like a note's task), in any project; else, by its name, a workspace made again under it.
+        task.workspace?.let { id -> byId(id)?.let { return it } }
+        val slug = task.slug ?: return if (task.workspace != null) TaskWorkspace.Gone(task.workedUnder.lastOrNull().orEmpty()) else TaskWorkspace.None
         find(project, slug)?.let { return it }
         folderOf(project, slug)?.takeIf { it.isDirectory }?.let { return TaskWorkspace.FolderOnly(it.path) }
         return TaskWorkspace.Gone(slug)
@@ -58,11 +60,24 @@ class TaskWorkspaces(
         val canvas = projects.canvasOf(project.id)?.canvas?.value ?: return null
         for (board in canvas.boards) {
             val workspace = board.workspaces.firstOrNull { named(it, slug) } ?: continue
-            val status = statusOf(workspace.id)
-            val live = hasSession(workspace.id) && status != SessionStatus.Exited && status != SessionStatus.Error
-            return TaskWorkspace.OnCanvas(board, workspace, status, live)
+            return onCanvas(board, workspace)
         }
         return null
+    }
+
+    /** Workspace [id], wherever it is. */
+    fun byId(id: TerminalId): TaskWorkspace.OnCanvas? {
+        for ((_, store) in projects.all()) {
+            val (board, workspace) = store.canvas.value.findWorkspace(id) ?: continue
+            return onCanvas(board, workspace)
+        }
+        return null
+    }
+
+    private fun onCanvas(board: Board, workspace: Workspace): TaskWorkspace.OnCanvas {
+        val status = statusOf(workspace.id)
+        val live = hasSession(workspace.id) && status != SessionStatus.Exited && status != SessionStatus.Error
+        return TaskWorkspace.OnCanvas(board, workspace, status, live)
     }
 
     /**
@@ -74,7 +89,7 @@ class TaskWorkspaces(
         val byTitle = Regex("^\\s*${Regex.escape(taskId)}(\\b|\\s|·|:)", RegexOption.IGNORE_CASE)
         val key = TaskNaming.jiraKey(task, prefix)?.let(WorkspaceNaming::slug)
         return canvas.allWorkspaces.filter { w ->
-            (task.slug == null || !named(w, task.slug)) &&
+            w.id != task.workspace && (task.slug == null || !named(w, task.slug)) &&
                 (byTitle.containsMatchIn(w.title) || (key != null && namesOf(w).any { it.contains(key) }))
         }
     }

@@ -123,6 +123,31 @@ class TaskBoardsTest {
         assertEquals(3, addTask(board, "c").second.number)
     }
 
+    @Test fun `a task stays linked to its workspace, also one without git, like a note's task`() {
+        val board = createTaskBoard("Working tasks", "T")
+        addTask(board, "Fix login")
+        val run = BoardId("a_run")
+        val ws = TerminalId("t_plain")
+        projects.active.change { it.createBoard(run, "Running", WorldPoint(900f, 0f)) }
+        projects.active.change { it.addWorkspace(run, ws, "T-1 · Fix login", TerminalConfig("sh", "~")) }
+        val workspaces = app.aerie.tasks.application.TaskWorkspaces(projects, statusOf = { null }, hasSession = { true })
+
+        app.aerie.tasks.application.LinkTaskWorkspace(boards)(board, 1, ws)
+        stores.flush()
+        val project = projects.projects.value.activeId
+        val task = files.load(project, board)!!.task(1)!! // the link is saved
+        assertEquals(ws, task.workspace)
+        assertNull(task.slug) // a plain workspace has no branch name
+        val found = workspaces.of(projects.projects.value.active, task)
+        assertTrue(found is app.aerie.tasks.application.TaskWorkspace.OnCanvas && found.workspace.id == ws && found.live)
+        // A linked workspace is not offered again as a look-alike.
+        assertTrue(workspaces.candidates(projects.projects.value.active, "T-1", "T", task).isEmpty())
+
+        app.aerie.tasks.application.LinkTaskWorkspace(boards)(board, 1, null)
+        assertNull(stores.get(project, board).task(1)!!.workspace)
+        assertEquals(listOf("T-1 · Fix login"), stores.get(project, board).task(1)!!.workedUnder)
+    }
+
     @Test fun `the prefix cannot change once a number was issued`() {
         val board = createTaskBoard("Working tasks", "T")
         changeTaskBoard(board, prefix = "W")

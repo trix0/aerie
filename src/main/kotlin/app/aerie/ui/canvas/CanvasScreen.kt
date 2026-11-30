@@ -111,6 +111,8 @@ fun CanvasScreen(
     onManagePresets: () -> Unit,
     onCloseWorkspace: (TerminalId) -> Unit,
     onDeleteBoard: (BoardId) -> Unit,
+    /** Open on a task with no workspace: New workspace with the task (task board, number, proposed name), linked after. */
+    onStartTask: (BoardId, Int, String?) -> Unit,
     /** "Start" on an unlinked checklist item: New workspace with the item as its task. */
     onStartNoteItem: (NoteId, ChecklistItem) -> Unit,
     showBoard: ShowBoard?,
@@ -176,9 +178,9 @@ fun CanvasScreen(
         taskScope.launch {
             val step = try {
                 val result = withContext(Dispatchers.IO) {
-                    services.openTask(board, number, request.slug, request.workspaceBoard, request.adopt, request.ignoreCandidates, project)
+                    services.openTask(board, number, request.slug, request.workspaceBoard, request.adopt, request.ignoreCandidates, project, createIfMissing = false)
                 }
-                openStepOf(result, request, onOpenTerminal) { showWorkspace(it) }
+                openStepOf(result, request, onOpenTerminal, { showWorkspace(it) }) { name -> onStartTask(board, number, name) }
             } catch (e: app.aerie.tasks.domain.TaskException) {
                 OpenStep.Message(e.message ?: "It could not be opened.", app.aerie.ui.common.NoticeKind.Error)
             }

@@ -4,6 +4,7 @@ import app.aerie.shared.files.AppData
 import app.aerie.shared.json.MiniJson
 import app.aerie.shared.kernel.BoardId
 import app.aerie.shared.kernel.ProjectId
+import app.aerie.shared.kernel.TerminalId
 import app.aerie.tasks.application.TaskBriefs
 import app.aerie.tasks.application.TaskListRepository
 import app.aerie.tasks.domain.Assignee
@@ -123,6 +124,7 @@ class JsonTaskListRepository(private val root: File = AppData.dir) : TaskListRep
             "links" to t.links,
             "assignee" to t.assignee.name.lowercase(),
             "investigated" to t.investigated,
+            "workspace" to t.workspace?.value,
             "slug" to t.slug,
             "workedUnder" to t.workedUnder,
             "briefHash" to t.briefHash,
@@ -149,6 +151,7 @@ class JsonTaskListRepository(private val root: File = AppData.dir) : TaskListRep
                 links = m.strings("links"),
                 assignee = Assignee.entries.firstOrNull { it.name.equals(m["assignee"] as? String, ignoreCase = true) } ?: Assignee.Mine,
                 investigated = m["investigated"] as? Boolean ?: false,
+                workspace = (m["workspace"] as? String)?.let(::TerminalId),
                 slug = m["slug"] as? String,
                 workedUnder = m.strings("workedUnder"),
                 briefHash = m["briefHash"] as? String,

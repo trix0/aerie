@@ -63,6 +63,8 @@ class OpenTask(
         adoptFolder: Boolean = false,
         ignoreCandidates: Boolean = false,
         project: ProjectId? = null,
+        /** False: never make a workspace, return [Result.NeedsName] instead (the UI then shows New workspace). */
+        createIfMissing: Boolean = true,
     ): Result {
         val ref = boards.ref(board, project)
         val task = boards.task(ref, number)
@@ -79,8 +81,14 @@ class OpenTask(
             val candidates = workspaces.candidates(ref.project, id, ref.prefix, task)
             if (candidates.isNotEmpty()) return Result.Candidates(candidates)
         }
-        val name = slug?.let { WorkspaceNaming.slug(it) }?.takeIf { it.isNotEmpty() }
-            ?: return Result.NeedsName(task.slug ?: WorkspaceNaming.slug(TaskNaming.nameSource(task, ref.prefix)))
+        val proposal = task.slug ?: WorkspaceNaming.slug(TaskNaming.nameSource(task, ref.prefix))
+        if (!createIfMissing) return Result.NeedsName(proposal)
+        // A project without git: its workspaces are plain terminals, with no branch or folder to name.
+        if (ref.project.repoPath == null && ref.project.externalWorkspaces?.canCreate != true) {
+            val target = targetBoard(ref, workspaceBoard) ?: return Result.NeedsBoard
+            return created(ref, task, CreateWorkspace.Input(target, "$id · ${task.title}", task = taskText(ref, task), project = ref.project.id), null)
+        }
+        val name = slug?.let { WorkspaceNaming.slug(it) }?.takeIf { it.isNotEmpty() } ?: return Result.NeedsName(proposal)
         workspaces.find(ref.project, name)?.let { return Result.SlugTaken(name, "the workspace “${it.workspace.title}” uses it") }
         workspaces.folderOf(ref.project, name)?.takeIf { it.isDirectory }?.let { folder ->
             if (!adoptFolder) return Result.FolderFound(name, folder.path)
@@ -95,10 +103,15 @@ class OpenTask(
             name = name,
             project = ref.project.id,
         )
+        return created(ref, task, input, name)
+    }
+
+    /** Makes the workspace and links the task to it. */
+    private fun created(ref: TaskBoardRef, task: Task, input: CreateWorkspace.Input, name: String?): Result {
         return when (val result = create(input)) {
             is CreateWorkspace.Result.Created -> {
-                boards.update(ref) { it.setSlug(number, name) }
-                Result.Created(result.id, name)
+                boards.update(ref) { it.link(task.number, result.id, name, name ?: input.title) }
+                Result.Created(result.id, name ?: input.title)
             }
             is CreateWorkspace.Result.Failed -> Result.Failed(result.reason)
             CreateWorkspace.Result.BoardNotFound -> Result.Failed("That board no longer exists.")
@@ -128,7 +141,7 @@ class OpenTask(
         return when (val result = import(ref.project.id, target, listOf(name))) {
             is ImportExternalWorkspaces.Result.Imported -> {
                 val made = result.workspaces.firstOrNull() ?: return Result.Failed(result.skipped.values.firstOrNull() ?: "It could not be imported.")
-                boards.update(ref) { it.setSlug(task.number, name) }
+                boards.update(ref) { it.link(task.number, made.second, name) }
                 Result.Created(made.second, name)
             }
             is ImportExternalWorkspaces.Result.NotListed -> Result.Failed(
@@ -162,6 +175,12 @@ class OpenTask(
             return id
         }
         return null
+    }
+
+    /** What an agent started for task [number] is asked to do (see the private one), e.g. for the New workspace dialog. */
+    fun taskText(board: BoardId, number: Int, project: ProjectId? = null): String {
+        val ref = boards.ref(board, project)
+        return taskText(ref, boards.task(ref, number))
     }
 
     /** What the agent starts with: the brief, else the task's title, verdict and links. */
