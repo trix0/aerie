@@ -139,6 +139,9 @@ fun CanvasScreen(
     var taskDetails by remember { mutableStateOf<Pair<NoteId, NoteItemId>?>(null) }
     var lastPress by remember { mutableStateOf(Offset.Zero) }
     var guides by remember { mutableStateOf(emptyList<SnapGuide>()) }
+    // The task board dialog that is open (new task board, settings, closing, details, opening a task).
+    var taskUi by remember { mutableStateOf<TaskUi?>(null) }
+    val taskScope = androidx.compose.runtime.rememberCoroutineScope()
 
     // Canvas size in canvas units at zoom 1 (dp).
     val screenW = canvasSize.width / density
@@ -161,8 +164,26 @@ fun CanvasScreen(
     }
 
     fun showWorkspace(id: TerminalId) {
-        val (board, workspace) = canvas.findWorkspace(id) ?: return
+        // The canvas as it is now: a workspace just made is not in this screen's [canvas] yet.
+        val now = services.projects.canvasOf(project)?.canvas?.value ?: canvas
+        val (board, workspace) = now.findWorkspace(id) ?: return
         fit(board.worldRectOf(workspace), 1f)
+    }
+
+    /** Opens task [number] of task board [board] (git runs, so off the UI thread) and shows what it needs next. */
+    fun openTaskAsync(board: BoardId, number: Int, request: OpenRequest) {
+        taskUi = (taskUi as? TaskUi.Open)?.copy(busy = true, request = request) ?: TaskUi.Open(board, number, null, busy = true, request = request)
+        taskScope.launch {
+            val step = try {
+                val result = withContext(Dispatchers.IO) {
+                    services.openTask(board, number, request.slug, request.workspaceBoard, request.adopt, request.ignoreCandidates, project)
+                }
+                openStepOf(result, request, onOpenTerminal) { showWorkspace(it) }
+            } catch (e: app.aerie.tasks.domain.TaskException) {
+                OpenStep.Message(e.message ?: "It could not be opened.", app.aerie.ui.common.NoticeKind.Error)
+            }
+            taskUi = step?.let { TaskUi.Open(board, number, it, busy = false, request = request) }
+        }
     }
 
     // Keyed on the boards too: a board just created from the sidebar reaches this screen a moment after the request.
@@ -244,8 +265,36 @@ fun CanvasScreen(
         val closeFailures by services.closeWorkspace.failures.collectAsState()
         // Where the dragged workspace would land: the board under its centre, other than its own.
         val dragSource = draggingWorkspace?.let { canvas.findWorkspace(it)?.first }
-        val dropTarget = dragSource?.let { source -> dragCenter?.let { canvas.boardAt(it, except = source.id) } }
+        val dropTarget = dragSource?.let { source -> dragCenter?.let { canvas.boardAt(it, except = source.id) } }?.takeUnless { it.isTaskBoard }
+        val projectNow = services.projects.projects.value.find(project)
         canvas.boards.forEach { board ->
+            if (board.isTaskBoard) {
+                key(board.id.value) {
+                    val tasks by services.taskStores.flow(project, board.id).collectAsState()
+                    WorldItem(board.bounds, viewport, Modifier.zIndex(board.layer.toFloat())) {
+                        TaskBoardView(
+                            board = board,
+                            tasks = tasks,
+                            problem = services.taskStores.problemOf(project, board.id),
+                            // Only open tasks: their workspace is what matters (and each lookup reads the canvas live).
+                            workspaceOf = { t -> if (t.state.closed || projectNow == null) null else services.taskWorkspaces.of(projectNow, t) },
+                            now = now,
+                            startEditing = board.id == newBoardId,
+                            actions = taskBoardActions(
+                                services, project, board, statuses, snapThreshold,
+                                onGuides = { guides = it },
+                                onRenamed = { newBoardId = null },
+                                onDeleteBoard = { onDeleteBoard(board.id) },
+                                onMenu = { menu = menuAt(lastPress, viewport, density, board = board.id) },
+                                onDialog = { taskUi = it },
+                                onOpen = { t -> taskUi = null; openTaskAsync(board.id, t.number, OpenRequest()) },
+                                onShowWorkspace = { showWorkspace(it) },
+                            ),
+                        )
+                    }
+                }
+                return@forEach
+            }
             key(board.id.value) {
                 val holdsDraggedWorkspace = board.id == dragSource?.id
                 WorldItem(board.bounds, viewport, Modifier.zIndex(if (holdsDraggedWorkspace) DRAGGING_Z else board.layer.toFloat())) {
@@ -355,7 +404,7 @@ fun CanvasScreen(
                     // Near the middle of the screen, where the user is looking.
                     newBoardId = services.createBoard(viewport.toWorld(screenW / 2f - 320f, screenH / 2f - 220f), "Running", project = project)
                 },
-                onStartAgent = { canvas.boards.firstOrNull()?.let { onAddWorkspace(it.id, null) } },
+                onStartAgent = { canvas.boards.firstOrNull { !it.isTaskBoard }?.let { onAddWorkspace(it.id, null) } },
                 onShowShortcuts = onShowShortcuts,
                 onHide = { services.updateSettings { it.copy(showGetStarted = false) } },
                 modifier = (if (emptyCanvas) Modifier.align(Alignment.Center) else Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 56.dp)).zIndex(OVERLAY_Z),
@@ -451,9 +500,24 @@ fun CanvasScreen(
             }
         }
 
+        taskUi?.let { ui ->
+            Box(Modifier.fillMaxSize().zIndex(OVERLAY_Z)) {
+                TaskBoardDialogs(
+                    services, project, canvas, ui,
+                    onUi = { taskUi = it },
+                    onOpenRequest = { board, number, request -> openTaskAsync(board, number, request) },
+                    onShowWorkspace = { showWorkspace(it) },
+                    onNewBoard = { newBoardId = null },
+                )
+            }
+        }
+
         menu?.let { m ->
             Box(Modifier.fillMaxSize().zIndex(OVERLAY_Z)) {
-                ContextMenu(m.screen, menuEntries(m, canvas, services, project, onAddWorkspace, onManagePresets, onCloseWorkspace, onDeleteBoard, onOpenTerminal, onPopOutTerminal, { menu = it }) { newBoardId = it }) { menu = null }
+                ContextMenu(
+                    m.screen,
+                    menuEntries(m, canvas, services, project, onAddWorkspace, onManagePresets, onCloseWorkspace, onDeleteBoard, onOpenTerminal, onPopOutTerminal, { menu = it }, { taskUi = it }) { newBoardId = it },
+                ) { menu = null }
             }
         }
     }
@@ -471,6 +535,7 @@ private fun menuEntries(
     onOpenTerminal: (TerminalId) -> Unit,
     onPopOutTerminal: (TerminalId) -> Unit,
     onOpenMenu: (CanvasMenu) -> Unit,
+    onTaskUi: (TaskUi) -> Unit,
     onNewBoard: (BoardId) -> Unit,
 ): List<MenuEntry> {
     m.note?.let { id ->
@@ -513,9 +578,20 @@ private fun menuEntries(
         if (m.background) return backgroundEntries(canvas.background, services, project)
         return listOf(
             MenuEntry.Item("New board here") { onNewBoard(services.createBoard(m.world, project = project)) },
+            MenuEntry.Item("New task board here…") { onTaskUi(TaskUi.NewBoard(m.world)) },
             MenuEntry.Item("New note here") { services.createNote(m.world, project = project) },
             MenuEntry.Divider,
             MenuEntry.Item("Background…") { onOpenMenu(m.copy(background = true)) },
+        )
+    }
+    if (board.isTaskBoard) {
+        return listOf(
+            MenuEntry.Item("Add text") { tryTask { services.editTaskText.add(board.id, "", project = project) } },
+            MenuEntry.Item("Task board settings…") { onTaskUi(TaskUi.Settings(board.id)) },
+            MenuEntry.Colors("Board colour", board.tint) { services.styleItems.tintBoard(board.id, it, project = project) },
+            MenuEntry.Divider,
+            MenuEntry.Item("New task board here…") { onTaskUi(TaskUi.NewBoard(m.world)) },
+            MenuEntry.Item("Delete task board (its tasks are kept aside)", danger = true) { onDeleteBoard(board.id) },
         )
     }
     if (m.rules) return ruleEntries(board, services, project)

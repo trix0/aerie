@@ -15,7 +15,7 @@ class MoveWorkspace(private val canvases: Canvases) {
         canvases.of(project)?.change { canvas ->
             val (current, _) = canvas.findWorkspace(id) ?: return@change app.aerie.canvas.domain.CanvasChange.none(canvas)
             val center = WorldPoint(worldTopLeft.x + size.width / 2, worldTopLeft.y + size.height / 2)
-            val target = canvas.boardAt(center, except = current.id) ?: current
+            val target = canvas.boardAt(center, except = current.id)?.takeUnless { it.isTaskBoard } ?: current
             canvas.moveWorkspace(id, target.id, worldTopLeft)
         }
     }

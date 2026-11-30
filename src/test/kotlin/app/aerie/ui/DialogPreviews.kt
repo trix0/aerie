@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 
 import app.aerie.agents.domain.PresetLibrary
 import app.aerie.canvas.domain.*
@@ -128,6 +129,7 @@ class DialogPreviews {
                     initialText = "gradlew",
                 )
             }
+            taskShots(theme)
             val (export, import) = sharing
             shot("export-setup-$theme") { app.aerie.ui.sharing.ExportSetupDialog(export) {} }
             shot("import-setup-$theme") { app.aerie.ui.sharing.ImportSetupDialog(sharedFile, import, emptyList()) {} }
@@ -220,6 +222,60 @@ class DialogPreviews {
             assistant("a13", text("Done: tax is rounded on the total and committed.")),
         )
         app.aerie.summaries.domain.Transcript() + lines.flatMap { app.aerie.summaries.domain.ClaudeTranscriptFormat.parseLine(it) }
+    }
+
+    /** A task board with text, open, done and parked tasks, and its dialogs. */
+    private fun taskShots(theme: String) {
+        val day = 24L * 60 * 60 * 1000
+        val now = System.currentTimeMillis()
+        var list = app.aerie.tasks.domain.TaskList().addText("x_1", "This week: checkout and the refund API.\nAsk Petra about the rollout date.")
+        fun add(title: String, edit: app.aerie.tasks.domain.TaskEdit = app.aerie.tasks.domain.TaskEdit(), origin: app.aerie.tasks.domain.TaskOrigin = app.aerie.tasks.domain.TaskOrigin.MANUAL) {
+            list = list.add(title, now - 3 * day, origin = origin, edit = edit).first
+        }
+        add("Fix rounding in checkout totals", app.aerie.tasks.domain.TaskEdit(verdict = "Rounded per line, not once on the total", links = listOf("https://jira.example.com/browse/INT-14074")))
+        add("Refund API returns 500 on partial refunds", origin = app.aerie.tasks.domain.TaskOrigin("weekly-minutes", "row-12"))
+        add("Look into flaky login test")
+        add("Upgrade the payment SDK")
+        list = list.addText("x_2", "Waiting on others")
+        add("Get the staging certificate renewed")
+        list = list.close(3, app.aerie.tasks.domain.TaskState.Done, "Was a timing issue in the fixture; fixed and left the retry out on purpose.", now - day)
+            .close(4, app.aerie.tasks.domain.TaskState.Parked, "Payments team took it over.", now - day)
+            .setSlug(1, "int-14074")
+        val taskBoard = Board(BoardId("b_t"), "Working tasks", WorldRect(0f, 0f, 680f, 520f), tasks = app.aerie.canvas.domain.TaskBoardSpec("T"))
+        val running = TaskWorkspaceSample.running(board, workspace)
+        shot("task-board-$theme") {
+            Box(Modifier.padding(40.dp).size(680.dp, 520.dp)) {
+                app.aerie.ui.canvas.TaskBoardView(
+                    taskBoard, list, null,
+                    workspaceOf = { t -> if (t.number == 1) running else null },
+                    now = now, startEditing = false,
+                    actions = app.aerie.ui.canvas.TaskBoardActions(
+                        {}, { _, _, _, _ -> }, {}, {}, {}, {}, {}, {}, { null }, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {},
+                    ),
+                )
+            }
+        }
+        shot("new-task-board-$theme") { app.aerie.ui.canvas.NewTaskBoardDialog(null, { _, _ -> }, {}) }
+        shot("task-board-settings-$theme") { app.aerie.ui.canvas.TaskBoardSettingsDialog(taskBoard, listOf(board), canChangePrefix = false, error = null, onSave = { _, _ -> }, onCancel = {}) }
+        shot("close-task-$theme") { app.aerie.ui.canvas.CloseTaskDialog("T-2", list.task(2)!!, { _, _ -> }, {}) }
+        shot("task-details-$theme") {
+            app.aerie.ui.canvas.TaskDialog(
+                "T-3", list.reopen(3).close(3, app.aerie.tasks.domain.TaskState.Done, "Fixed the fixture's clock.", now).task(3)!!,
+                app.aerie.tasks.application.BriefState("# T-3 Look into flaky login test\n\n## Open questions\n", editedByHand = true, path = "…/tasks/b_t/T-3.md"),
+                { _, _ -> }, {}, {}, {},
+            )
+        }
+        shot("open-task-$theme") {
+            app.aerie.ui.canvas.OpenTaskDialog(
+                "T-1", list.task(1)!!, app.aerie.ui.canvas.OpenStep.Name("int-14074"), listOf(board), null, false,
+                { _, _, _ -> }, {}, {}, { _, _ -> }, {}, {},
+            )
+        }
+    }
+
+    private object TaskWorkspaceSample {
+        fun running(board: Board, workspace: Workspace) =
+            app.aerie.tasks.application.TaskWorkspace.OnCanvas(board, workspace, app.aerie.monitoring.domain.SessionStatus.Working, live = true)
     }
 
     private fun shot(name: String, content: @Composable () -> Unit) {

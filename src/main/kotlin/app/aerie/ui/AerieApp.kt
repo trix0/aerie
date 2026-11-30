@@ -437,7 +437,7 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                     loadExternal = { services.findExternalWorkspaces(shownId) },
                     task = adding.task,
                     initialTitle = adding.title,
-                    boards = if (adding.item != null) canvas.boards else listOf(board),
+                    boards = if (adding.item != null) canvas.boards.filter { !it.isTaskBoard } else listOf(board),
                     onCreate = { input ->
                         addingTo = null
                         val project = shownId
@@ -684,7 +684,7 @@ private fun nearestBoard(canvas: Canvas, rect: WorldRect): Board? {
         val dy = (b.bounds.y + b.bounds.height / 2) - (rect.y + rect.height / 2)
         return dx * dx + dy * dy
     }
-    return canvas.boards.minByOrNull(::dist)
+    return canvas.boards.filter { !it.isTaskBoard }.minByOrNull(::dist)
 }
 
 /** The summary view of terminal [id]: its conversation, outline and Claude summary, kept up to date while shown. */
