@@ -429,7 +429,15 @@ class AerieServices(private val justRestored: Boolean = false) {
         exportSetup, importSetup, presetOf = { automation.resolvePreset(it).id }, projectOf = { automation.resolveProject(it).id },
     )
 
-    val apiServer: McpHttpServer = McpHttpServer(McpTools(automation, syncAutomation, summaryAutomation, sharingAutomation), apiSettings)
+    private val taskAutomation = app.aerie.automation.application.TaskAutomation(
+        taskBoards, taskWorkspaces, createTaskBoard, changeTaskBoard, addTask, editTask, closeTask, reopenTask, deleteTask,
+        editTaskText, importTasks, setTaskBrief, openTask, linkTaskWorkspace, clock,
+        projectOf = { automation.resolveProject(it) },
+        boardOf = { ref, project -> automation.resolveBoard(ref, project) },
+        workspaceOf = { ref, project -> automation.resolveWorkspace(ref, project).third.id },
+    )
+
+    val apiServer: McpHttpServer = McpHttpServer(McpTools(automation, syncAutomation, summaryAutomation, sharingAutomation, taskAutomation), apiSettings)
 
     /** Checks this computer again (Settings › Sync, MCP): commands, missing repositories, Git Bash. Blocks: git runs. */
     fun checkThisComputer() {

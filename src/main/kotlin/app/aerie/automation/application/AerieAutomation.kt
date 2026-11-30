@@ -1209,6 +1209,8 @@ class AerieAutomation(
             null -> null
         },
         "sendBack" to board.rule?.sendBack,
+        // A task board holds tasks (see list_tasks), never workspaces.
+        "taskBoard" to board.tasks?.let { mapOf("prefix" to it.prefix, "ids" to "${it.prefix}-<number>") },
         "workspaces" to board.workspaces.map { workspaceView(it) },
     )
 

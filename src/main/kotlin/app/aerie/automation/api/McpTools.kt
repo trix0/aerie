@@ -6,6 +6,8 @@ import app.aerie.automation.application.SyncAutomation
 import app.aerie.sync.domain.SyncPart
 import app.aerie.canvas.domain.Tint
 import app.aerie.monitoring.domain.SessionStatus
+import app.aerie.tasks.domain.Assignee
+import app.aerie.tasks.domain.TaskEdit
 
 /** One tool parameter, rendered into the tool's JSON Schema. */
 class Param(
@@ -70,6 +72,7 @@ class McpTools(
     private val sync: SyncAutomation,
     private val summaries: app.aerie.automation.application.SummaryAutomation,
     private val sharing: app.aerie.automation.application.SharingAutomation? = null,
+    private val tasks: app.aerie.automation.application.TaskAutomation? = null,
 ) {
 
     private val statusNames = SessionStatus.entries.map { it.name }
@@ -655,6 +658,242 @@ class McpTools(
             listOf(note, item, Param("workspace", "string", "Workspace id or title (omit to unlink)"), project),
         ) { a -> automation.linkNoteItem(a.string("note"), a.string("item"), a.stringOrNull("workspace"), a.project) },
 
+        // ------------------------------------------------------------- task boards
+
+        Tool(
+            "create_task_board",
+            "Create a task board: a board on the canvas holding free text and tasks (never workspaces), whose tasks are " +
+                "numbered with `prefix` (T gives T-1, T-2, …). Numbers only count up and are never issued twice, also after " +
+                "a delete. A project's task boards each have their own prefix.",
+            listOf(
+                Param("title", "string", "Title, e.g. 'Working tasks'", required = true),
+                Param("prefix", "string", "Id prefix: letters and digits, starting with a letter, e.g. T, B, INT", required = true),
+                Param("workspace_board", "string", "Board (id or title) that workspaces opened from its tasks go to (default: asked each time)"),
+                project,
+            ),
+        ) { a -> tasks().createBoard(a.string("title"), a.string("prefix"), a.stringOrNull("workspace_board"), a.project) },
+
+        Tool(
+            "update_task_board",
+            "Change a task board's prefix (only while it has issued no number) or the board its tasks' workspaces go to " +
+                "(workspace_board; '' to ask each time). Rename it with rename_board, delete it with delete_board (its tasks are kept aside).",
+            listOf(
+                Param("board", "string", "Task board id, title or prefix", required = true),
+                Param("prefix", "string", "New id prefix"),
+                Param("workspace_board", "string", "Board id or title for workspaces opened from its tasks; '' to clear"),
+                project,
+            ),
+        ) { a -> tasks().updateBoard(a.string("board"), a.stringOrNull("prefix"), a.stringOrNull("workspace_board"), a.project) },
+
+        Tool(
+            "list_task_boards",
+            "List a project's task boards: id, title, prefix, the next id they will issue, open and closed counts.",
+            listOf(project),
+        ) { a -> tasks().listBoards(a.project) },
+
+        Tool(
+            "list_tasks",
+            "The tasks of a task board, in board order: id (e.g. T-7), title, state (open, done, parked), closing note, " +
+                "verdict, links, assignee, and the task's workspace found live by its name (none, or its board, whether its " +
+                "terminal runs, its status). Closed tasks drop out 14 days after closing unless all is true or states are given. " +
+                "Fast: no network, no agents.",
+            listOf(
+                Param("board", "string", "Task board id, title or prefix", required = true),
+                Param("states", "array", "Only these states: open, done, parked (default: open, and closed in the last 14 days)", itemType = "string"),
+                Param("all", "boolean", "Include tasks closed more than 14 days ago (default false)"),
+                project,
+            ),
+        ) { a -> tasks().list(a.string("board"), a.stringsOrNull("states"), a.bool("all") ?: false, a.project) },
+
+        Tool(
+            "get_task",
+            "Everything about one task: its fields, closing note and every earlier note (history), dates, the workspace names " +
+                "it was worked under, its brief (and whether it was edited by hand), and unlinked workspaces that look like it.",
+            listOf(Param("board", "string", "Task board id, title or prefix", required = true), Param("task", "string", "Task id (T-7) or number", required = true), project),
+        ) { a -> tasks().get(a.string("board"), a.string("task"), a.project) },
+
+        Tool(
+            "find_task",
+            "Find tasks by id (T-7), by any alias (a foreign id the task has worn, e.g. from a meeting page; exact, any case) " +
+                "or by words of the title, in one task board or all of a project's. Deleted tasks are found too (marked deleted).",
+            listOf(
+                Param("query", "string", "Id, alias or words", required = true),
+                Param("board", "string", "Task board id, title or prefix (default: every task board of the project)"),
+                project,
+            ),
+        ) { a -> tasks().find(a.string("query"), a.stringOrNull("board"), a.project) },
+
+        Tool(
+            "add_task",
+            "Add a task to a task board; it gets the board's next number (returned as its id). Never invent what a task means: " +
+                "leave verdict empty when nobody concluded anything. Tasks from another system's record (source) cannot be " +
+                "deleted later, only parked.",
+            listOf(
+                Param("board", "string", "Task board id, title or prefix", required = true),
+                Param("title", "string", "The task's wording, one line", required = true),
+                Param("verdict", "string", "One line: what an investigation concluded (default: empty)"),
+                Param("links", "array", "Links (Jira, GitHub, Slack …)", itemType = "string"),
+                Param("assignee", "string", "mine or unassigned (default mine)", enum = listOf("mine", "unassigned")),
+                Param("investigated", "boolean", "Whether it was investigated (default false)"),
+                Param("source", "string", "Name of the system it came from, e.g. 'weekly-minutes' (default: typed by the user)"),
+                Param("source_ref", "string", "Its id or address in that system"),
+                Param("aliases", "array", "Foreign ids it has worn, so find_task recognises it later", itemType = "string"),
+                Param("after", "string", "Put it after this task id or text block id (default: at the end)"),
+                Param("number", "number", "Only to bring back a task under a reserved number (see import_tasks)"),
+                project,
+            ),
+        ) { a ->
+            tasks().add(
+                a.string("board"), a.string("title"), taskEdit(a, title = false), a.stringOrNull("source"), a.stringOrNull("source_ref"),
+                a.strings("aliases"), a.stringOrNull("after"), a.number("number")?.toInt(), a.project,
+            )
+        },
+
+        Tool(
+            "update_task",
+            "Change a task's title, verdict, links (replaces them), assignee or investigated, add aliases, or mark it seen again " +
+                "in its source (seen: true). Its number, state and notes are not changed here (close_task, reopen_task).",
+            listOf(
+                Param("board", "string", "Task board id, title or prefix", required = true),
+                Param("task", "string", "Task id (T-7) or number", required = true),
+                Param("title", "string", "New wording"),
+                Param("verdict", "string", "One line ('' to clear)"),
+                Param("links", "array", "All its links", itemType = "string"),
+                Param("assignee", "string", "mine or unassigned", enum = listOf("mine", "unassigned")),
+                Param("investigated", "boolean", "Whether it was investigated"),
+                Param("add_aliases", "array", "Foreign ids to add", itemType = "string"),
+                Param("seen", "boolean", "Its source showed it again (updates last seen)"),
+                project,
+            ),
+        ) { a -> tasks().update(a.string("board"), a.string("task"), taskEdit(a, title = true), a.bool("seen") ?: false, a.project) },
+
+        Tool(
+            "close_task",
+            "Close a task as done (note: what was done and what is left, incl. what was decided not to do) or parked (note: " +
+                "why — reassigned, overtaken, dropped). Closing a closed task again updates its note; the old note is kept in its " +
+                "history. A missing note is allowed but answered with a warning. Closing never opens or closes a workspace.",
+            listOf(
+                Param("board", "string", "Task board id, title or prefix", required = true),
+                Param("task", "string", "Task id (T-7) or number", required = true),
+                Param("state", "string", "done or parked", required = true, enum = listOf("done", "parked")),
+                Param("note", "string", "The closing note"),
+                project,
+            ),
+        ) { a -> tasks().close(a.string("board"), a.string("task"), a.string("state"), a.stringOrNull("note").orEmpty(), a.project) },
+
+        Tool(
+            "reopen_task",
+            "Open a closed task again. Its closing note is kept in its history.",
+            listOf(Param("board", "string", "Task board id, title or prefix", required = true), Param("task", "string", "Task id (T-7) or number", required = true), project),
+        ) { a -> tasks().reopen(a.string("board"), a.string("task"), a.project) },
+
+        Tool(
+            "delete_task",
+            "Delete a task the user added (the red ✕): it leaves the board; its number is never issued again. Tasks from another " +
+                "system (source) cannot be deleted: park them. Only when the user asks.",
+            listOf(Param("board", "string", "Task board id, title or prefix", required = true), Param("task", "string", "Task id (T-7) or number", required = true), project),
+        ) { a -> tasks().delete(a.string("board"), a.string("task"), a.project) },
+
+        Tool(
+            "set_task_text",
+            "The free text between a task board's tasks: without block, add a text block (after a task id or block id, default " +
+                "at the end); with block, change its text, or remove it (remove: true). Returns the board's content in order.",
+            listOf(
+                Param("board", "string", "Task board id, title or prefix", required = true),
+                Param("block", "string", "Text block id to change or remove"),
+                Param("text", "string", "The text (any number of lines)"),
+                Param("after", "string", "For a new block: after this task id or block id"),
+                Param("remove", "boolean", "Remove the block (default false)"),
+                project,
+            ),
+        ) { a -> tasks().text(a.string("board"), a.stringOrNull("block"), a.stringOrNull("text"), a.stringOrNull("after"), a.bool("remove") ?: false, a.project) },
+
+        Tool(
+            "get_task_brief",
+            "A task's brief: the markdown handoff its agent starts from (title, the task's wording, resolved links, findings, " +
+                "open questions, a first move), whether it was edited by hand, and its file.",
+            listOf(Param("board", "string", "Task board id, title or prefix", required = true), Param("task", "string", "Task id (T-7) or number", required = true), project),
+        ) { a -> tasks().getBrief(a.string("board"), a.string("task"), a.project) },
+
+        Tool(
+            "set_task_brief",
+            "Write a task's brief. Briefs are edited by hand after they are written, so an existing brief is only replaced with " +
+                "replace: true, and one edited by hand since a tool wrote it only with replace_edited: true (ask the user first). " +
+                "Keep an empty '## Open questions' section rather than leaving it out; never invent what a task means.",
+            listOf(
+                Param("board", "string", "Task board id, title or prefix", required = true),
+                Param("task", "string", "Task id (T-7) or number", required = true),
+                Param("text", "string", "The brief, markdown", required = true),
+                Param("replace", "boolean", "Replace a brief written by a tool (default false)"),
+                Param("replace_edited", "boolean", "Replace a brief edited by hand (default false)"),
+                project,
+            ),
+        ) { a -> tasks().setBrief(a.string("board"), a.string("task"), a.string("text"), a.bool("replace") ?: false, a.bool("replace_edited") ?: false, a.project) },
+
+        Tool(
+            "open_task",
+            "Open a task in its workspace. Its workspace is found live by name: running → nothing is opened (result live); " +
+                "stopped → its terminal restarts and the agent resumes (resumed, the brief is not given again); none → a name " +
+                "is needed: the first call returns needs_name with a proposal (from its Jira key, else its topic); ask the user, " +
+                "then call again with slug to make it (created: titled 'T-7 · …', its agent given the brief as its task). A taken " +
+                "name is refused (slug_taken), never changed. Workspaces that look like the task's but are not linked come back " +
+                "as candidate: ask the user, then link_task_workspace, or call again with ignore_candidates.",
+            listOf(
+                Param("board", "string", "Task board id, title or prefix", required = true),
+                Param("task", "string", "Task id (T-7) or number", required = true),
+                Param("slug", "string", "The workspace name the user confirmed (becomes the branch and folder)"),
+                Param("workspace_board", "string", "Board for the new workspace (default: the task board's workspace board)"),
+                Param("adopt_folder", "boolean", "Import the workspace folder with that name the project's script made, if it exists (default false)"),
+                Param("ignore_candidates", "boolean", "Go on although unlinked workspaces look like the task's (default false)"),
+                project,
+            ),
+        ) { a ->
+            tasks().open(
+                a.string("board"), a.string("task"), a.stringOrNull("slug"), a.stringOrNull("workspace_board"),
+                a.bool("adopt_folder") ?: false, a.bool("ignore_candidates") ?: false, a.project,
+            )
+        },
+
+        Tool(
+            "link_task_workspace",
+            "Link a task to an existing workspace of its project (after the user confirmed it is the task's), or unlink it " +
+                "(omit workspace). The task keeps the workspace's name and finds it again live; the workspace is not changed.",
+            listOf(
+                Param("board", "string", "Task board id, title or prefix", required = true),
+                Param("task", "string", "Task id (T-7) or number", required = true),
+                Param("workspace", "string", "Workspace id or title (omit to unlink)"),
+                project,
+            ),
+        ) { a -> tasks().link(a.string("board"), a.string("task"), a.stringOrNull("workspace"), a.project) },
+
+        Tool(
+            "import_tasks",
+            "Bring tasks over from another task store keeping their numbers, into a task board that has never issued a number " +
+                "(once). Each task: number (or id), title, state (open, done, parked), note, closed_at, added, first_seen, last_seen " +
+                "(ISO dates or millis), verdict, links, assignee, investigated, slug, aliases, source and source_ref (for ones from " +
+                "another system), note_history. reserve: numbers that were issued but are not brought now; they stay unused " +
+                "except to bring those tasks back later (add_task with number). Briefs come after, with set_task_brief.",
+            listOf(
+                Param("board", "string", "Task board id, title or prefix", required = true),
+                Param("tasks", "array", "The tasks", required = true, itemType = "object"),
+                Param("reserve", "array", "Numbers to keep for tasks brought later", itemType = "number"),
+                Param("next_at_least", "number", "The old store's own next number, if higher than any task's"),
+                project,
+            ),
+        ) { a ->
+            tasks().import(
+                a.string("board"), a.objects("tasks"), a.stringsOrNull("reserve").orEmpty().map { it.toDouble().toInt() },
+                a.number("next_at_least")?.toInt(), a.project,
+            )
+        },
+
+        Tool(
+            "read_task_board",
+            "A task board as markdown, to show or read out: its text as written, its tasks as table rows (id, task, state with " +
+                "note, workspace, verdict, links). Closed tasks older than 14 days only with all.",
+            listOf(Param("board", "string", "Task board id, title or prefix", required = true), Param("all", "boolean", "Include old closed tasks"), project),
+        ) { a -> tasks().readOut(a.string("board"), a.bool("all") ?: false, a.project) },
+
         // ------------------------------------------------------------- workspaces
 
         Tool(
@@ -925,6 +1164,20 @@ class McpTools(
     )
 
     private fun sharing() = sharing ?: throw AutomationException("Sharing setups is not available.")
+
+    private fun tasks() = tasks ?: throw AutomationException("Task boards are not available.")
+
+    /** A task's own fields as tool parameters, read into a [TaskEdit]. */
+    private fun taskEdit(a: Args, title: Boolean) = TaskEdit(
+        title = if (title) a.stringOrNull("title") else null,
+        verdict = a.stringOrNull("verdict"),
+        links = a.stringsOrNull("links"),
+        assignee = a.stringOrNull("assignee")?.let { v ->
+            Assignee.entries.firstOrNull { it.name.equals(v.trim(), ignoreCase = true) } ?: throw AutomationException("assignee is 'mine' or 'unassigned'.")
+        },
+        investigated = a.bool("investigated"),
+        addAliases = a.strings("add_aliases"),
+    )
 
     private val byName = all.associateBy { it.name }
 
