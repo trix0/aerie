@@ -4,6 +4,7 @@ import app.aerie.canvas.application.CanvasRepository
 import app.aerie.canvas.domain.Board
 import app.aerie.canvas.domain.BoardLayout
 import app.aerie.canvas.domain.BoardRule
+import app.aerie.canvas.domain.TaskBoardSpec
 import app.aerie.canvas.domain.CanvasBackground
 import app.aerie.canvas.domain.Collect
 import app.aerie.canvas.domain.Canvas
@@ -67,6 +68,7 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                 "tint" to a.tint?.name,
                 "rule" to a.rule?.let { mapOf("collect" to it.collect.name, "sendBack" to it.sendBack) },
                 "layer" to a.layer,
+                "tasks" to a.tasks?.let { t -> mapOf("prefix" to t.prefix, "workspaceBoard" to t.workspaceBoard?.value) },
                 "workspaces" to a.workspaces.map { c ->
                     mapOf(
                         "id" to c.id.value,
@@ -130,6 +132,9 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                     tint = Tint.entries.firstOrNull { it.name == a["tint"] },
                     rule = (a["rule"] as? Map<*, *>)?.let { r ->
                         Collect.entries.firstOrNull { it.name == r["collect"] }?.let { BoardRule(it, r["sendBack"] as? Boolean ?: true) }
+                    },
+                    tasks = (a["tasks"] as? Map<*, *>)?.let { t ->
+                        (t["prefix"] as? String)?.let { TaskBoardSpec(it, (t["workspaceBoard"] as? String)?.let(::BoardId)) }
                     },
                     workspaces = (a["workspaces"] as List<*>).map { it as Map<*, *> }.map { c ->
                         val r = rectOf(c["rect"] as Map<*, *>)

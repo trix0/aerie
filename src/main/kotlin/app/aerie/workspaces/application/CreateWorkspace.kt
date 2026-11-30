@@ -91,7 +91,8 @@ class CreateWorkspace(
         val list = projects.projects.value
         val project = list.find(input.project ?: list.activeId) ?: return Result.ProjectNotFound
         val store = projects.canvasOf(project.id) ?: return Result.ProjectNotFound
-        if (store.canvas.value.board(input.boardId) == null) return Result.BoardNotFound
+        val board = store.canvas.value.board(input.boardId) ?: return Result.BoardNotFound
+        if (board.isTaskBoard) return Result.Failed("“${board.title}” is a task board: workspaces go to an ordinary board.")
         val id = TerminalId.new()
         val chosen = presets.library.value.resolve(input.preset ?: project.defaultPresetId)
         val preset = input.command?.let { chosen.copy(command = it.trim()) } ?: chosen

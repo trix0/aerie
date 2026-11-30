@@ -82,7 +82,11 @@ data class Board(
     val rule: BoardRule? = null,
     /** Stacking order shared with notes: higher draws on top (see [Canvas.bringToFront]). */
     val layer: Int = 0,
+    /** Set for a task board: it holds text and tasks (kept by the tasks feature), never workspaces. */
+    val tasks: TaskBoardSpec? = null,
 ) {
+    val isTaskBoard: Boolean get() = tasks != null
+
     /** A workspace's rectangle in canvas coordinates. */
     fun worldRectOf(workspace: Workspace) =
         WorldRect(bounds.x + workspace.position.x, bounds.y + workspace.position.y, workspace.displaySize.width, workspace.displaySize.height)
@@ -225,6 +229,31 @@ data class Canvas(
         return CanvasChange(copy(boards = boards + board), listOf(CanvasEvent.BoardCreated(id)))
     }
 
+    /**
+     * Creates a task board: tasks numbered [TaskBoardSpec.prefix]-1, -2, …. The prefix must be free on this canvas
+     * (no other task board uses it); otherwise nothing happens.
+     */
+    fun createTaskBoard(id: BoardId, title: String, spec: TaskBoardSpec, at: WorldPoint, size: WorldSize = TASK_BOARD_SIZE): CanvasChange {
+        if (taskBoardWithPrefix(spec.prefix) != null) return CanvasChange.none(this)
+        val board = Board(
+            id, cleanTitle(title, "Tasks"), WorldRect(at.x, at.y, size.width, size.height),
+            layout = BoardLayout.Free, layer = topLayer + 1, tasks = spec,
+        )
+        return CanvasChange(copy(boards = boards + board), listOf(CanvasEvent.BoardCreated(id)))
+    }
+
+    /** Changes a task board's prefix or workspace board; refused (no change) for a prefix another task board uses. */
+    fun setTaskBoardSpec(id: BoardId, spec: TaskBoardSpec): CanvasChange {
+        val board = board(id)?.takeIf { it.isTaskBoard } ?: return CanvasChange.none(this)
+        if (taskBoardWithPrefix(spec.prefix)?.let { it.id != id } == true) return CanvasChange.none(this)
+        return CanvasChange(replace(board.copy(tasks = spec)), emptyList())
+    }
+
+    /** The task board whose tasks are numbered with [prefix] (any case). */
+    fun taskBoardWithPrefix(prefix: String): Board? = boards.firstOrNull { it.tasks?.prefix.equals(prefix, ignoreCase = true) }
+
+    val taskBoards: List<Board> get() = boards.filter { it.isTaskBoard }
+
     /** Where a board created without a click position goes: right of all others, level with the topmost. */
     fun freeSpotForBoard(): WorldPoint {
         if (boards.isEmpty()) return WorldPoint(0f, 0f)
@@ -297,8 +326,10 @@ data class Canvas(
         updateBoard(id) { it.copy(tint = tint) }?.let { CanvasChange(it, emptyList()) } ?: CanvasChange.none(this)
 
     /** Makes a board automatic ([rule]) or ordinary (null). Workspaces already in it stay where they are. */
-    fun setBoardRule(id: BoardId, rule: BoardRule?): CanvasChange =
-        updateBoard(id) { it.copy(rule = rule) }?.let { CanvasChange(it, emptyList()) } ?: CanvasChange.none(this)
+    fun setBoardRule(id: BoardId, rule: BoardRule?): CanvasChange {
+        if (board(id)?.isTaskBoard == true) return CanvasChange.none(this) // a task board never collects workspaces
+        return updateBoard(id) { it.copy(rule = rule) }?.let { CanvasChange(it, emptyList()) } ?: CanvasChange.none(this)
+    }
 
     /** The board that collects [what]: the first such board, if any. */
     fun collectorOf(what: Collect): Board? = boards.firstOrNull { it.rule?.collect == what }
@@ -442,7 +473,7 @@ data class Canvas(
         size: WorldSize = DEFAULT_CARD_SIZE,
         code: WorkspaceCode? = null,
     ): CanvasChange {
-        val board = board(boardId) ?: return CanvasChange.none(this)
+        val board = board(boardId)?.takeUnless { it.isTaskBoard } ?: return CanvasChange.none(this)
         require(findWorkspace(id) == null) { "Terminal $id already on the board" }
         val workspace = Workspace(
             id = id,
@@ -474,7 +505,7 @@ data class Canvas(
      */
     fun moveWorkspace(id: TerminalId, toBoard: BoardId, worldTopLeft: WorldPoint): CanvasChange {
         val (from, original) = findWorkspace(id) ?: return CanvasChange.none(this)
-        val target = board(toBoard) ?: return CanvasChange.none(this)
+        val target = board(toBoard)?.takeUnless { it.isTaskBoard } ?: return CanvasChange.none(this)
         val relative = worldTopLeft - target.bounds.origin
         val sameBoard = from.id == target.id
         val workspace = if (sameBoard) original else original.copy(cameFrom = null)
@@ -678,6 +709,7 @@ data class Canvas(
 
     companion object {
         val DEFAULT_CARD_SIZE = WorldSize(440f, 290f)
+        val TASK_BOARD_SIZE = WorldSize(620f, 560f)
         private const val CONTENT_TOP_GAP = Board.CONTENT_TOP
         private const val BOARD_GAP = 60f
     }

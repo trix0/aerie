@@ -321,6 +321,32 @@ class AerieServices(private val justRestored: Boolean = false) {
     /** Whether the computer keeps running with its lid closed (a system setting; Aerie only reads and changes it). */
     val stayAwake = app.aerie.power.application.StayAwakeWithLidClosed(app.aerie.power.infrastructure.SystemLidSleep.forThisComputer())
     val apiSettings = ApiSettings()
+
+    // --- tasks: task boards' tasks (kept beside the canvas, one file per board) and opening them in workspaces
+    private val taskFiles = app.aerie.tasks.infrastructure.JsonTaskListRepository()
+    val taskStores = app.aerie.tasks.application.TaskStores(taskFiles, scope)
+    val taskBoards = app.aerie.tasks.application.TaskBoards(projects, taskStores, clock)
+    val createTaskBoard = app.aerie.tasks.application.CreateTaskBoard(projects)
+    val changeTaskBoard = app.aerie.tasks.application.ChangeTaskBoard(taskBoards)
+    val addTask = app.aerie.tasks.application.AddTask(taskBoards)
+    val editTask = app.aerie.tasks.application.EditTask(taskBoards)
+    val closeTask = app.aerie.tasks.application.CloseTask(taskBoards)
+    val reopenTask = app.aerie.tasks.application.ReopenTask(taskBoards)
+    val deleteTask = app.aerie.tasks.application.DeleteTask(taskBoards)
+    val editTaskText = app.aerie.tasks.application.EditTaskText(taskBoards)
+    val moveTaskBlock = app.aerie.tasks.application.MoveTaskBlock(taskBoards)
+    val importTasks = app.aerie.tasks.application.ImportTasks(taskBoards)
+    val setTaskBrief = app.aerie.tasks.application.SetTaskBrief(taskBoards, taskFiles)
+    val linkTaskWorkspace = app.aerie.tasks.application.LinkTaskWorkspace(taskBoards)
+    val taskWorkspaces = app.aerie.tasks.application.TaskWorkspaces(
+        projects,
+        statusOf = { id -> monitor.statuses.value[id]?.status },
+        hasSession = { id -> sessions[id] != null },
+    )
+    val openTask = app.aerie.tasks.application.OpenTask(
+        taskBoards, taskWorkspaces, setTaskBrief, createWorkspace, importExternalWorkspaces, git,
+    ) { w -> startSession(w.id, w.config.command, w.config.workingDirectory, w.config.environment, !w.config.resumesConversation) }
+
     val automation: AerieAutomation = AerieAutomation(
         projects, presets, createPreset, updatePreset, deletePreset, updateProjectSettings, addMcpServer, updateMcpServer, removeMcpServer,
         addProject, switchProject, listBranches, createBoard, renameBoard, deleteBoard, arrangeBoard, styleItems,
@@ -373,6 +399,7 @@ class AerieServices(private val justRestored: Boolean = false) {
     val pushState = PushState(syncStore, stateFiles, snapshotCodec, syncCipher, syncRemote, clock, conversationSync) {
         rememberProjectRemotes() // the snapshot tells other computers where to clone each project from
         projects.flush()
+        taskStores.flush()
         saveTranscripts()
     }
     val restoreState = RestoreState(syncStore, stateFiles, snapshotCodec, syncCipher, syncRemote, conversationSync)
@@ -427,6 +454,7 @@ class AerieServices(private val justRestored: Boolean = false) {
         mcpConfigSync.writeAll()
         mcpConfigSync.attach(scope)
         SessionsReactToCanvas(events, startSession, stopSession).attach(scope)
+        app.aerie.tasks.application.TasksReactToCanvas(events, taskStores, scope).start()
         MasterReactsToProjects(events, stopSession).attach(scope)
         app.aerie.summaries.application.SummariesReactToStatus(events, summaries).attach(scope)
         monitor.attach(scope)
@@ -479,6 +507,7 @@ class AerieServices(private val justRestored: Boolean = false) {
         runCatching { rememberWindows.save() }.onFailure { System.err.println("Aerie: could not save the windows: ${it.message}") }
         apiServer.stop()
         projects.flush()
+        taskStores.flush()
         saveTranscripts()
         runCatching { noteConversations() } // before the processes (and Claude's session records) go away
         stopSession.all()

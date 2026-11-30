@@ -2,7 +2,8 @@ package app.aerie.sync.domain
 
 /** A part of Aerie's state the user can choose to sync or not (ticked in Settings › Sync). */
 enum class SyncPart(val label: String, val detail: String) {
-    Projects("Projects and canvases", "Projects, boards, workspaces, notes and tasks, terminal buttons with their pictures and scripts"),
+    Projects("Projects and canvases", "Projects, boards, workspaces, notes and their checklists, terminal buttons with their pictures and scripts"),
+    Tasks("Tasks", "The tasks of your task boards with their closing notes and briefs. Off: each computer keeps its own (and may issue the same numbers)"),
     Scrollback("Terminal scrollback", "What each terminal printed, shown again after a restore"),
     Settings("Settings", "Theme, terminal colours and font, interface size"),
     Presets("Agent presets", "Claude Code, Codex, Shell and your own presets"),
@@ -22,6 +23,8 @@ object SyncedFiles {
     private val rules = listOf(
         Regex("projects/index\\.json") to SyncPart.Projects,
         Regex("projects/[^/]+/canvas\\.json") to SyncPart.Projects,
+        // Task boards' tasks and briefs (see tasks/), and those of deleted task boards, kept aside.
+        Regex("projects/[^/]+/tasks/.+\\.(json|md)") to SyncPart.Tasks,
         // Terminal buttons' pictures and scripts (kept copies of the files the user chose).
         Regex("actions/[^/]+") to SyncPart.Projects,
         Regex("transcripts/[^/]+\\.txt") to SyncPart.Scrollback,
@@ -43,5 +46,5 @@ object SyncedFiles {
     fun isSynced(path: String): Boolean = partOf(path) != null
 
     /** The saved files whose text holds paths (repositories, worktrees, working folders) to move to another home folder. */
-    fun holdsPaths(path: String): Boolean = path.endsWith(".json")
+    fun holdsPaths(path: String): Boolean = path.endsWith(".json") && partOf(path) != SyncPart.Tasks // tasks hold only the user's words
 }
