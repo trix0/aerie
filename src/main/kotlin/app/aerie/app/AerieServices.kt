@@ -79,6 +79,7 @@ import app.aerie.monitoring.application.MonitorSessions
 import app.aerie.notifications.application.NotifyUser
 import app.aerie.notifications.infrastructure.DesktopNotifier
 import app.aerie.sessions.application.FocusSession
+import app.aerie.sessions.application.PacedStarts
 import app.aerie.sessions.application.SaveTranscripts
 import app.aerie.sessions.application.ScrollSession
 import app.aerie.sessions.application.SendInput
@@ -454,8 +455,20 @@ class AerieServices(private val justRestored: Boolean = false) {
      * again, and so does every master terminal that was running when Aerie quit (it left its output behind).
      */
     private fun restoreSessions() {
-        projects.all().flatMap { it.second.canvas.value.allWorkspaces }.filter { it.canRun }.forEach { startSession(it.id, it.config.command, it.config.workingDirectory, it.config.environment, !it.config.resumesConversation) }
-        projects.projects.value.projects.filter { transcripts.load(MasterTerminal.idOf(it.id)) != null }.forEach { startMaster(it.id) }
+        // One after another (the project on screen first), so the app stays smooth while they boot.
+        val active = projects.projects.value.activeId
+        val workspaces = projects.all().sortedBy { (project, _) -> if (project.id == active) 0 else 1 }
+            .flatMap { it.second.canvas.value.allWorkspaces }.filter { it.canRun }
+            .map { saved ->
+                PacedStarts.Start(saved.id) {
+                    val workspace = projects.findWorkspace(saved.id)?.second?.takeIf { it.canRun } ?: return@Start false
+                    workspace.config.let { startSession(workspace.id, it.command, it.workingDirectory, it.environment, !it.resumesConversation) }
+                    true
+                }
+            }
+        val masters = projects.projects.value.projects.filter { transcripts.load(MasterTerminal.idOf(it.id)) != null }
+            .map { project -> PacedStarts.Start(MasterTerminal.idOf(project.id)) { startMaster(project.id) != null } }
+        scope.launch(Dispatchers.IO) { PacedStarts(sessions, clock)(workspaces + masters) }
     }
 
     fun shutdown() {

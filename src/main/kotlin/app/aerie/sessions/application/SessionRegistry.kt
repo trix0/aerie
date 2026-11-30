@@ -17,7 +17,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Owns every live session. The single place that talks to the [TerminalRuntime] port.
- * Also throttles screen snapshots: previews refresh at most 4x/s, the focused and docked terminals ~30x/s.
+ * Also throttles screen snapshots: previews refresh at most 4x/s (less while Aerie starts every terminal), the focused and
+ * docked terminals ~30x/s.
  */
 class SessionRegistry(
     private val runtime: TerminalRuntime,
@@ -37,6 +38,9 @@ class SessionRegistry(
     /** Terminals docked on screen outside the canvas (the master terminal); they refresh like the focused one. */
     @Volatile var docked: Set<TerminalId> = emptySet()
         internal set
+
+    /** Until when (clock millis) busy previews share one refresh budget: during and just after the launch's starts. */
+    @Volatile internal var sharedPreviewBudgetUntil: Long = 0
 
     init {
         scope.launch {
@@ -104,8 +108,14 @@ class SessionRegistry(
 
     private fun refreshSnapshots() {
         val now = clock.nowMillis()
+        // Each refreshed preview has its changed lines laid out on the UI thread. While Aerie's launch starts every
+        // terminal ([PacedStarts]), the busy previews share a budget so the app stays smooth; otherwise each gets 4x/s.
+        val previewMillis = if (now >= sharedPreviewBudgetUntil) PREVIEW_MILLIS else {
+            val busyPreviews = sessions.values.count { it.dirty.get() && it.id != focused && it.id !in docked }
+            maxOf(PREVIEW_MILLIS, busyPreviews * 1000L / PREVIEWS_PER_SECOND)
+        }
         for (handle in sessions.values) {
-            val interval = if (handle.id == focused || handle.id in docked) FRAME_MILLIS else PREVIEW_MILLIS
+            val interval = if (handle.id == focused || handle.id in docked) FRAME_MILLIS else previewMillis
             if (now - handle.lastSnapshotAt < interval || !handle.dirty.getAndSet(false)) continue
             val terminal = handle.terminal ?: continue
             val live = terminal.snapshot()
@@ -124,6 +134,8 @@ class SessionRegistry(
     private companion object {
         const val FRAME_MILLIS = 33L
         const val PREVIEW_MILLIS = 250L
+        /** Preview refreshes per second shared by all busy previews. */
+        const val PREVIEWS_PER_SECOND = 16
         const val RESTORED_LINES = 3_000
     }
 }
