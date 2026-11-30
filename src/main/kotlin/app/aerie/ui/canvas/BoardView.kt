@@ -91,6 +91,9 @@ fun BoardView(
     defaultAgent: String,
     /** Workspaces being closed right now. */
     deleting: Set<TerminalId>,
+    /** Why closing a workspace failed, by workspace, shown over its terminal. */
+    closeFailures: Map<TerminalId, String> = emptyMap(),
+    onDismissCloseFailure: (TerminalId) -> Unit = {},
     /** Whether a workspace dragged from another board can land here, or is over it. */
     drop: BoardDrop,
     /** One of this board's workspaces is being dragged: it must show outside the board too. */
@@ -256,6 +259,8 @@ fun BoardView(
                         onRetrySetup = { current.onRetrySetup(workspace.id) },
                         onToggleCollapse = { current.onToggleCollapse(workspace.id) },
                         onContextMenu = { current.onWorkspaceContextMenu(workspace.id) },
+                        closeFailure = closeFailures[workspace.id],
+                        onDismissCloseFailure = { onDismissCloseFailure(workspace.id) },
                     )
                 }
             }

@@ -29,7 +29,13 @@ fun CloseWorkspaceDialog(
     /** The project's remove command for a workspace its script made, offered as an option; null: none. */
     removeCommand: String?,
     onDelete: (removeWithScript: Boolean) -> Unit,
+    /** Removes it whatever happens (see `ForceCloseWorkspace`). */
+    onForceDelete: () -> Unit,
     onCancel: () -> Unit,
+    /** A close of it is already running (and may be stuck): only force delete is offered. */
+    stillDeleting: Boolean = false,
+    /** The project's force delete command for it (Project settings › General), shown; null: none. */
+    forceDeleteCommand: String? = null,
 ) {
     var removeWithScript by remember { mutableStateOf(false) }
     val code = workspace.code
@@ -47,14 +53,18 @@ fun CloseWorkspaceDialog(
     DialogFrame(
         "Close “${workspace.title}”?", onCancel, width = 540.dp,
         footer = {
+            QuietButton("Force delete", onForceDelete, color = AerieColors.error)
             QuietButton("Cancel", onCancel)
             DangerButton(
                 if (ownedGit || removeWithScript) "Delete workspace" else "Close workspace",
                 { onDelete(removeWithScript) },
-                enabled = !ownedGit || risk != null,
+                enabled = !stillDeleting && (!ownedGit || risk != null),
             )
         },
     ) {
+        if (stillDeleting) {
+            Notice(NoticeKind.Progress, "It is still being deleted. If that is stuck, Force delete removes it now.")
+        }
         if (code == null) {
             BodyText("Its terminal stops and the workspace is removed. The folder is left as it is.")
         } else if (!code.ownedByAerie) {
@@ -78,6 +88,13 @@ fun CloseWorkspaceDialog(
                 else -> WorkAtRiskList(loaded.getOrThrow())
             }
         }
+        HelpText(
+            "Force delete removes it even if closing fails or hangs: the terminal stops" +
+                (if (ownedGit) ", the worktree and branch are deleted as far as possible, unsaved work included" else "") +
+                ", and anything that cannot be deleted is left on disk." +
+                if (forceDeleteCommand != null) " It also runs the project's force delete command:" else "",
+        )
+        if (forceDeleteCommand != null) Text(forceDeleteCommand, style = AerieType.mono, color = AerieColors.textMuted)
     }
 }
 

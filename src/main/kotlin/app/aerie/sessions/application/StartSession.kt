@@ -22,6 +22,8 @@ class StartSession(
         environment: Map<String, String> = emptyMap(),
         /** False for agents that resume their own conversation (they show it again themselves). */
         keepOutput: Boolean = true,
+        /** Output to show above the new prompt instead of the saved one, e.g. after a close that failed. */
+        restored: String? = null,
     ): SessionHandle =
         registry.launch(
             id,
@@ -29,7 +31,12 @@ class StartSession(
                 command = commandFor(id, command),
                 workingDirectory = workingDirectory,
                 environment = baseEnvironment() + environment + ("AERIE_TERMINAL_ID" to id.value),
-                restored = if (keepOutput && registry[id] == null) transcripts?.load(id).orEmpty() else "",
+                restored = when {
+                    !keepOutput -> ""
+                    restored != null -> restored
+                    registry[id] == null -> transcripts?.load(id).orEmpty()
+                    else -> ""
+                },
                 keepOutput = keepOutput,
             ),
         )

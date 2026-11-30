@@ -73,7 +73,7 @@ class DialogPreviews {
                     { FindExternalWorkspaces.Result.NotSet }, {}, {}, task = "Fix the rounding bug in checkout totals")
             }
             shot("task-$theme") { TaskDetailsDialog(ChecklistItem(NoteItemId("i_1"), "Fix checkout bug", description = "Totals round wrong.", url = "https://jira.example.com/browse/INT-14074"), {}, {}, {}) }
-            shot("close-$theme") { CloseWorkspaceDialog(workspace, { risk }, null, {}, {}) }
+            shot("close-$theme") { CloseWorkspaceDialog(workspace, { risk }, null, {}, {}, {}) }
             shot("delete-board-$theme") { DeleteBoardDialog(board, { listOf(DeleteBoard.Risk(workspace, risk)) }, {}, {}) }
             shot("shortcuts-$theme") { ShortcutsDialog {} }
             shot("buttons-$theme") {
@@ -133,7 +133,7 @@ class DialogPreviews {
             shot("import-setup-$theme") { app.aerie.ui.sharing.ImportSetupDialog(sharedFile, import, emptyList()) {} }
             shot("project-$theme") {
                 ProjectSettingsDialog(project, presets, true, { ListBranches.Result.Branches(listOf("main"), "main") },
-                    { _, _, _, _, _, _, _, _ -> null }, {}, {}, {})
+                    { _, _, _, _, _, _, _, _, _ -> null }, {}, {}, {})
             }
         }
     }

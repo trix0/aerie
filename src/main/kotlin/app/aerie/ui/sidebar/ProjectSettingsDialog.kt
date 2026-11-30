@@ -75,7 +75,7 @@ fun ProjectSettingsDialog(
     /** Saves; returns why it could not (e.g. a file to copy outside the repository), or null when saved. */
     onSave: (
         name: String, baseBranch: String?, defaultPreset: AgentPreset, masterPreset: AgentPreset, copies: List<String>,
-        external: ExternalWorkspaces?, linkRules: List<LinkRule>, actions: List<TerminalAction>,
+        external: ExternalWorkspaces?, linkRules: List<LinkRule>, actions: List<TerminalAction>, forceDelete: String,
     ) -> String?,
     onRemove: () -> Unit,
     /** Opens the project's MCP servers (closing this dialog without saving). */
@@ -102,10 +102,11 @@ fun ProjectSettingsDialog(
     var confirmRemove by remember { mutableStateOf(false) }
     var linkRules by remember { mutableStateOf(project.linkRules) }
     var actions by remember { mutableStateOf(project.terminalActions) }
+    var forceDelete by remember { mutableStateOf(project.forceDeleteCommand) }
     val branches by produceState<ListBranches.Result?>(null) { value = withContext(Dispatchers.IO) { loadBranches() } }
     val submit = {
         val external = externalFolder.takeIf { it.isNotBlank() }?.let { ExternalWorkspaces(it, marker, startIn, create, launch, remove) }
-        error = onSave(name, base, preset, masterPreset, copies.split(',').map { it.trim() }.filter { it.isNotEmpty() }, external, linkRules, actions)
+        error = onSave(name, base, preset, masterPreset, copies.split(',').map { it.trim() }.filter { it.isNotEmpty() }, external, linkRules, actions, forceDelete)
     }
 
     val git = project.repoPath != null
@@ -148,6 +149,18 @@ fun ProjectSettingsDialog(
                                 Text(project.repoPath!!, style = AerieType.mono, color = AerieColors.textMuted)
                             }
                         }
+                    }
+                    Group(
+                        title = "Force delete",
+                        description = "Optional: a command run when you force-delete one of its workspaces, after its terminal stopped. " +
+                            "Runs in the repository (or the workspace's folder) with bash, or PowerShell if it reads like PowerShell. " +
+                            "{slug} is the workspace's name, {folder} its folder, {branch} its branch, {repo} the repository folder.",
+                    ) {
+                        Field(
+                            forceDelete, { forceDelete = it; error = null }, "Force delete command", mono = true,
+                            placeholder = "./session remove {slug} --force",
+                            help = "Empty: Aerie only deletes the worktree and branch it made.",
+                        )
                     }
                 }
                 ProjectPage.Agents -> {

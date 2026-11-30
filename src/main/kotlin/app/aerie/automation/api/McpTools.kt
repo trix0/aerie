@@ -322,6 +322,16 @@ class McpTools(
         ) { a -> automation.setWorktreeCopies(a.strings("files"), a.project) },
 
         Tool(
+            "set_force_delete_command",
+            "Set the command run when a workspace of the project is force-deleted (close_workspace with force: true, or " +
+                "Force delete in the app), after its terminal stopped and it left the canvas. Runs in the repository (or the " +
+                "workspace's folder in a project without one) with bash, or PowerShell if it reads like PowerShell. " +
+                "{slug} is the workspace's name, {folder} its folder, {branch} its branch, {repo} the repository folder. " +
+                "Empty turns it off.",
+            listOf(Param("command", "string", "e.g. './session remove {slug} --force'", required = true), project),
+        ) { a -> automation.setForceDeleteCommand(a.string("command"), a.project) },
+
+        Tool(
             "set_link_rules",
             "Replace the text in a project's terminals and notes that becomes clickable links, e.g. Jira keys. Each rule maps a " +
                 "pattern to a link: {number} stands for digits, {word} for letters/digits/_/-, or a regular expression " +
@@ -836,14 +846,17 @@ class McpTools(
                 "Ask the workspace's agent to commit and push or open a pull request first, or pass discard_work: true to delete anyway. " +
                 "A workspace with owner external (folder and branch made outside Aerie) is only removed from the canvas: " +
                 "its folder and branch are never deleted by Aerie. One the project's script made (it has a slug) can be " +
-                "removed by the script's remove command with remove_with_script: true.",
+                "removed by the script's remove command with remove_with_script: true. force: true removes a workspace that " +
+                "will not close (still preparing, git errors, a close that hangs) whatever happens, deleting its worktree " +
+                "and branch as far as possible without checking for work; what could not be deleted is returned as a warning.",
             listOf(
                 workspace(),
                 Param("discard_work", "boolean", "Delete even if work would be lost (default false)"),
                 Param("remove_with_script", "boolean", "Also run the project's remove command for it, e.g. './session remove <slug>' (default false)"),
+                Param("force", "boolean", "Force delete: remove it even if closing fails; implies discard_work, never runs the script (default false)"),
                 project,
             ),
-        ) { a -> automation.closeWorkspace(a.string("workspace"), a.bool("discard_work") ?: false, a.bool("remove_with_script") ?: false, a.project) },
+        ) { a -> automation.closeWorkspace(a.string("workspace"), a.bool("discard_work") ?: false, a.bool("remove_with_script") ?: false, a.project, a.bool("force") ?: false) },
 
         // ------------------------------------------------------------- cleanup
 

@@ -31,6 +31,8 @@ data class Project(
     val terminalActions: List<TerminalAction> = emptyList(),
     /** Where [repoPath] is cloned from (git's `origin`), so another computer can clone it again; null: not known. */
     val remoteUrl: String? = null,
+    /** Run when a workspace here is force-deleted (see [ForceDeleteCommand]); blank: none. */
+    val forceDeleteCommand: String = "",
 ) {
     fun mcpServer(name: String): McpServer? = mcpServers.firstOrNull { it.name.equals(name, ignoreCase = true) }
 }
@@ -66,6 +68,7 @@ data class ProjectList(val projects: List<Project>, val activeId: ProjectId) {
         shareAerie: Boolean? = null,
         masterPresetId: PresetId? = null,
         copyIntoWorktrees: List<String>? = null,
+        forceDeleteCommand: String? = null,
     ): ProjectList = map(id) { p ->
         p.copy(
             name = name?.trim()?.takeIf { it.isNotEmpty() } ?: p.name,
@@ -74,6 +77,7 @@ data class ProjectList(val projects: List<Project>, val activeId: ProjectId) {
             shareAerie = shareAerie ?: p.shareAerie,
             masterPresetId = masterPresetId ?: p.masterPresetId,
             copyIntoWorktrees = copyIntoWorktrees ?: p.copyIntoWorktrees,
+            forceDeleteCommand = forceDeleteCommand?.trim() ?: p.forceDeleteCommand,
         )
     }
 

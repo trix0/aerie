@@ -266,7 +266,8 @@ class AerieServices(private val justRestored: Boolean = false) {
         mcpConfigOf = mcpConfigFiles::pathOf,
         commands = terminalCommands,
     )
-    val closeWorkspace = CloseWorkspace(projects, git, stopSession, deletions, workspaceScript, shellSyntax)
+    val closeWorkspace = CloseWorkspace(projects, git, stopSession, deletions, workspaceScript, shellSyntax, startSession)
+    val forceCloseWorkspace = app.aerie.workspaces.application.ForceCloseWorkspace(projects, git, stopSession, deletions, workspaceScript)
     val deleteBoard = DeleteBoard(projects, closeWorkspace)
     val retryWorkspaceSetup = RetryWorkspaceSetup(projects, worktreeSetup)
     /** Makes the shared state work on this computer at each start: commands for its shell, missing repositories cloned. */
@@ -327,6 +328,7 @@ class AerieServices(private val justRestored: Boolean = false) {
         terminalWindows, openTerminalWindow, closeTerminalWindow, canvasWindows, openCanvasWindow, settings, updateSettings, clock,
         setLinkRules, setTerminalActions, runTerminalAction, reportProgress,
         importActionFile = importActionFile,
+        forceCloseWorkspace = forceCloseWorkspace,
     )
     // Summaries: the agents' conversations as transcripts and outlines (the Claude conversation of a workspace or master).
     // The conversation a terminal holds: the one its running Claude writes (also typed into a shell, or after /clear),

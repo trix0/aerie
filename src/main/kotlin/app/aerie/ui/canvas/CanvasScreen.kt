@@ -240,6 +240,7 @@ fun CanvasScreen(
             },
     ) {
         val deleting by services.closeWorkspace.deleting.collectAsState()
+        val closeFailures by services.closeWorkspace.failures.collectAsState()
         // Where the dragged workspace would land: the board under its centre, other than its own.
         val dragSource = draggingWorkspace?.let { canvas.findWorkspace(it)?.first }
         val dropTarget = dragSource?.let { source -> dragCenter?.let { canvas.boardAt(it, except = source.id) } }
@@ -255,6 +256,8 @@ fun CanvasScreen(
                         startEditing = board.id == newBoardId,
                         defaultAgent = defaultAgent,
                         deleting = deleting,
+                        closeFailures = closeFailures,
+                        onDismissCloseFailure = services.closeWorkspace::dismissFailure,
                         drop = when {
                             dragSource == null || holdsDraggedWorkspace -> BoardDrop.None
                             board.id == dropTarget?.id -> BoardDrop.Target

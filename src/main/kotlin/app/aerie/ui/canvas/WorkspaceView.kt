@@ -60,6 +60,7 @@ import app.aerie.sessions.domain.ScreenSnapshot
 import app.aerie.ui.common.AerieColors
 import app.aerie.ui.common.formatElapsed
 import app.aerie.ui.common.onPrimaryClick
+import app.aerie.ui.common.swallowPointer
 import app.aerie.ui.terminal.TerminalCanvas
 
 /**
@@ -88,6 +89,9 @@ fun WorkspaceView(
     onRetrySetup: () -> Unit,
     onToggleCollapse: () -> Unit,
     onContextMenu: () -> Unit,
+    /** Why the last try to delete it failed (it stays, its terminal running again); null: none. */
+    closeFailure: String? = null,
+    onDismissCloseFailure: () -> Unit = {},
 ) {
     val density = LocalDensity.current.density
     val currentOnOpen by rememberUpdatedState(onOpen)
@@ -180,7 +184,7 @@ fun WorkspaceView(
                 }
             }
             IconButton(if (workspace.collapsed) "▸" else "−", onToggleCollapse)
-            if (!deleting) CloseButton(null, onClose)
+            CloseButton(null, onClose) // while deleting it opens the dialog with Force delete, in case closing is stuck
             Spacer(Modifier.width(4.dp))
         }
         if (deleting && !workspace.collapsed) {
@@ -206,6 +210,21 @@ fun WorkspaceView(
                 if (inOwnWindow) {
                     Box(Modifier.fillMaxSize().background(AerieColors.canvas.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
                         Chip("⧉ In its own window · click to show", AerieColors.accent)
+                    }
+                }
+                if (closeFailure != null) {
+                    // Over the terminal (running again): why closing failed, with the way out.
+                    Column(
+                        Modifier.align(Alignment.TopCenter).fillMaxWidth().background(AerieColors.canvas.copy(alpha = 0.92f))
+                            .border(1.dp, AerieColors.error).swallowPointer().padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        BasicText("⚠ Could not delete it", style = TextStyle(color = AerieColors.error, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
+                        BasicText(closeFailure, style = TextStyle(color = AerieColors.text, fontSize = 11.sp), maxLines = 8, overflow = TextOverflow.Ellipsis)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            PillButton("Try again or force delete…", onClose)
+                            PillButton("Dismiss", onDismissCloseFailure)
+                        }
                     }
                 }
                 if (s == SessionStatus.Exited || s == SessionStatus.Error) {

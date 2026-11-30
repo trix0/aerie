@@ -36,6 +36,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import app.aerie.app.AerieServices
 import app.aerie.workspaces.application.CloseWorkspace
+import app.aerie.workspaces.application.ForceCloseWorkspace
 import app.aerie.workspaces.application.CreateWorkspace
 import app.aerie.workspaces.application.DeleteBoard
 import app.aerie.master.domain.MasterTerminal
@@ -120,6 +121,7 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
     var importingSetup by remember { mutableStateOf<app.aerie.sharing.application.OpenedSetup?>(null) }
     val appSettings by services.settings.settings.collectAsState()
     var closing by remember { mutableStateOf<TerminalId?>(null) }
+    val closingNow by services.closeWorkspace.deleting.collectAsState()
     var deletingBoard by remember { mutableStateOf<BoardId?>(null) }
     var settingsFor by remember { mutableStateOf<ProjectId?>(null) }
     var mcpServersFor by remember { mutableStateOf<ProjectId?>(null) }
@@ -527,7 +529,7 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                     presets = presets,
                     canRemove = projects.canRemove(project.id),
                     loadBranches = { services.listBranches(project.id) },
-                    onSave = { name, baseBranch, defaultPreset, masterPreset, copies, external, linkRules, actions ->
+                    onSave = { name, baseBranch, defaultPreset, masterPreset, copies, external, linkRules, actions, forceDelete ->
                         (services.setTerminalActions(project.id, actions) as? app.aerie.projects.application.SetTerminalActions.Result.Refused)
                             ?.let { return@ProjectSettingsDialog it.reason }
                         (services.setLinkRules(project.id, linkRules) as? app.aerie.projects.application.SetLinkRules.Result.Refused)
@@ -536,7 +538,7 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                         if (refused != null) return@ProjectSettingsDialog refused.reason
                         val result = services.updateProjectSettings(
                             project.id, name, baseBranch, defaultPreset.id, masterPreset = masterPreset.id,
-                            copyIntoWorktrees = copies.takeIf { project.repoPath != null },
+                            copyIntoWorktrees = copies.takeIf { project.repoPath != null }, forceDeleteCommand = forceDelete,
                         )
                         if (result is UpdateProjectSettings.Result.Refused) {
                             result.reason
@@ -584,11 +586,24 @@ fun AerieApp(services: AerieServices, windowId: Int, syncPusher: SyncPusher, onQ
                             notice = when (val result = withContext(Dispatchers.IO) { services.closeWorkspace(workspace.id, removeWithScript) }) {
                                 is CloseWorkspace.Result.Closed -> result.warning
                                 CloseWorkspace.Result.NotFound -> null
-                                is CloseWorkspace.Result.Failed -> "Could not close “${workspace.title}”: ${result.reason}"
+                                is CloseWorkspace.Result.Failed -> null // shown over its terminal, which runs again
+                            }
+                        }
+                    },
+                    onForceDelete = {
+                        closing = null
+                        if (focused == workspace.id) close()
+                        scope.launch {
+                            services.closeWorkspace.dismissFailure(workspace.id)
+                            notice = when (val result = withContext(Dispatchers.IO) { services.forceCloseWorkspace(workspace.id) }) {
+                                is ForceCloseWorkspace.Result.Closed -> result.warning
+                                ForceCloseWorkspace.Result.NotFound -> null
                             }
                         }
                     },
                     onCancel = { closing = null },
+                    stillDeleting = workspace.id in closingNow,
+                    forceDeleteCommand = services.forceCloseWorkspace.command(workspace.id),
                 )
             }
 

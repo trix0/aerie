@@ -741,6 +741,55 @@ class WorkspaceUseCasesTest {
         assertNotNull(store.findWorkspace(id))
     }
 
+    @Test fun `a close that fails starts the terminal again and keeps why, until dismissed or tried again`() {
+        val id = created("Refund API")
+        val start = StartSession(sessions)
+        start(id, "claude", workspace(id).config.workingDirectory)
+        val first = sessions[id]
+        val closing = CloseWorkspace(store, git, StopSession(sessions), startSession = start)
+        git.failRemove = "Permission denied"
+
+        assertEquals(CloseWorkspace.Result.Failed("Permission denied"), closing(id))
+        assertEquals(listOf(id), runtime.stopped)
+        assertNotNull(sessions[id]).also { assertTrue(it !== first) }
+        assertEquals(mapOf(id to "Permission denied"), closing.failures.value)
+        closing.dismissFailure(id)
+        assertEquals(emptyMap(), closing.failures.value)
+
+        git.failRemove = null
+        assertIs<CloseWorkspace.Result.Closed>(closing(id))
+        assertEquals(emptyMap(), closing.failures.value)
+        assertNull(sessions[id])
+    }
+
+    @Test fun `force delete removes the workspace even when the worktree cannot be removed, and says what was kept`() {
+        val id = created("Refund API")
+        StartSession(sessions)(id, "claude", workspace(id).config.workingDirectory)
+        git.failRemove = "Permission denied"
+        val force = app.aerie.workspaces.application.ForceCloseWorkspace(store, git, StopSession(sessions))
+        val result = assertIs<app.aerie.workspaces.application.ForceCloseWorkspace.Result.Closed>(force(id))
+        assertNull(store.findWorkspace(id))
+        assertEquals(listOf(id), runtime.stopped)
+        assertTrue("Permission denied" in result.warning!!)
+        assertEquals(listOf("remove refund-api", "delete aerie/refund-api"), git.calls.takeLast(2))
+        assertEquals(app.aerie.workspaces.application.ForceCloseWorkspace.Result.NotFound, force(id))
+    }
+
+    @Test fun `force delete runs the project's command with the workspace's values, and reports when it fails`() {
+        val id = created("Refund API")
+        app.aerie.projects.application.UpdateProjectSettings(store)(shop, forceDeleteCommand = "  ./nuke {slug} {branch} {folder}  ")
+        val ran = FakeScript { WorkspaceScript.Outcome(3, "locked") }
+        val force = app.aerie.workspaces.application.ForceCloseWorkspace(store, git, StopSession(sessions), script = ran)
+        val folder = workspace(id).code!!.worktreePath.replace('\\', '/')
+        assertEquals("./nuke refund-api 'aerie/refund-api' '$folder'", force.command(id))
+
+        val result = assertIs<app.aerie.workspaces.application.ForceCloseWorkspace.Result.Closed>(force(id))
+        assertEquals(listOf("./nuke refund-api 'aerie/refund-api' '$folder'" to repoDir.path), ran.ran.map { it.first to File(it.second).path })
+        assertTrue("locked" in result.warning!!)
+        assertNull(store.findWorkspace(id))
+        assertFalse(File(folder).exists()) // Aerie still deleted its own worktree
+    }
+
     @Test fun `closing still removes the workspace when only the branch is kept`() {
         val id = created("Refund API")
         git.failDeleteBranch = "branch is checked out"

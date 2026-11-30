@@ -72,6 +72,7 @@ import app.aerie.shared.kernel.WorldSize
 import app.aerie.workspaces.application.CloseWorkspace
 import app.aerie.workspaces.application.CreateWorkspace
 import app.aerie.workspaces.application.FindExternalWorkspaces
+import app.aerie.workspaces.application.ForceCloseWorkspace
 import app.aerie.workspaces.application.ImportExternalWorkspaces
 import app.aerie.workspaces.application.DeleteBoard
 import app.aerie.workspaces.application.ListBranches
@@ -158,6 +159,7 @@ class AerieAutomation(
     private val runTerminalAction: app.aerie.workspaces.application.RunTerminalAction,
     private val reportProgress: app.aerie.monitoring.application.ReportProgress,
     private val importActionFile: app.aerie.projects.application.ImportActionFile? = null,
+    private val forceCloseWorkspace: app.aerie.workspaces.application.ForceCloseWorkspace? = null,
 ) {
     // ----------------------------------------------------------------- projects
 
@@ -370,6 +372,13 @@ class AerieAutomation(
             UpdateProjectSettings.Result.NotFound -> throw AutomationException("Project '${project.name}' no longer exists.")
             UpdateProjectSettings.Result.Updated -> Unit
         }
+        return projectView(projects.projects.value.find(project.id)!!, store(project))
+    }
+
+    /** Sets the command run when a workspace of the project is force-deleted (blank clears it). */
+    fun setForceDeleteCommand(command: String, projectRef: String?): Map<String, Any?> {
+        val project = resolveProject(projectRef)
+        updateProjectSettings.invoke(project.id, forceDeleteCommand = command)
         return projectView(projects.projects.value.find(project.id)!!, store(project))
     }
 
@@ -786,8 +795,15 @@ class AerieAutomation(
      * uncommitted files or commits only its branch has, unless [discardWork]. External workspaces are only removed,
      * unless [removeWithScript] runs the project's remove command on one its script made.
      */
-    fun closeWorkspace(workspaceRef: String, discardWork: Boolean, removeWithScript: Boolean, projectRef: String?): Map<String, Any?> {
+    fun closeWorkspace(workspaceRef: String, discardWork: Boolean, removeWithScript: Boolean, projectRef: String?, force: Boolean = false): Map<String, Any?> {
         val (_, _, workspace) = resolveWorkspace(workspaceRef, projectRef)
+        if (force) {
+            val forcing = forceCloseWorkspace ?: throw AutomationException("Force delete is not available.")
+            return when (val result = forcing(workspace.id)) {
+                is ForceCloseWorkspace.Result.Closed -> mapOf("closed" to workspace.title, "forced" to true, "warning" to result.warning)
+                ForceCloseWorkspace.Result.NotFound -> throw AutomationException("'${workspace.title}' no longer exists.")
+            }
+        }
         val code = workspace.code?.takeIf { it.ownedByAerie }
         if (code != null && !discardWork) {
             val risk = try {
@@ -1145,6 +1161,7 @@ class AerieAutomation(
             "defaultPreset" to presets.library.value.resolve(project.defaultPresetId).name,
             "masterPreset" to MasterTerminal.presetFor(project, presets.library.value).name,
             "copyIntoWorktrees" to project.copyIntoWorktrees,
+            "forceDeleteCommand" to project.forceDeleteCommand.takeIf { it.isNotBlank() },
             "externalWorkspaces" to project.externalWorkspaces?.let {
                 mapOf(
                     "folder" to it.folder, "marker" to it.marker, "startIn" to it.startIn,

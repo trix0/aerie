@@ -25,6 +25,8 @@ class UpdateProjectSettings(private val store: ProjectStore) {
         shareAerie: Boolean? = null,
         masterPreset: PresetId? = null,
         copyIntoWorktrees: List<String>? = null,
+        /** Run when a workspace is force-deleted; blank clears it. */
+        forceDeleteCommand: String? = null,
     ): Result {
         if (store.projects.value.find(id) == null) return Result.NotFound
         val copies = copyIntoWorktrees?.let { entries ->
@@ -33,7 +35,7 @@ class UpdateProjectSettings(private val store: ProjectStore) {
                 is WorktreeCopies.Result.Refused -> return Result.Refused(cleaned.reason)
             }
         }
-        store.change(null) { it.update(id, name, baseBranch, defaultPreset, shareAerie, masterPreset, copies) }
+        store.change(null) { it.update(id, name, baseBranch, defaultPreset, shareAerie, masterPreset, copies, forceDeleteCommand) }
         return Result.Updated
     }
 }
