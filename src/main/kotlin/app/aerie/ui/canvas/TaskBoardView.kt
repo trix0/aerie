@@ -32,6 +32,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.zIndex
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -47,7 +58,6 @@ import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -72,7 +82,6 @@ import app.aerie.ui.common.AerieColors
 import app.aerie.ui.common.ScrollBar
 import app.aerie.ui.common.onPrimaryClick
 import app.aerie.ui.common.openLink
-import kotlin.math.roundToInt
 
 /** Callbacks from a task board to the canvas screen, which maps them to use cases. */
 class TaskBoardActions(
@@ -134,17 +143,30 @@ fun TaskBoardView(
     val waiting = rows.any { (_, w) -> w is TaskWorkspace.OnCanvas && w.live && w.status == SessionStatus.NeedsInput }
     val currentBlocks by rememberUpdatedState(blocks)
     val currentAllBlocks by rememberUpdatedState(tasks.blocks)
+    val reorder = remember { Reorder() }
+
+    /** Where the dragged block would land: the shown blocks without it, and its place among them. */
+    fun dropSpot(): Pair<List<String>, Int>? {
+        val key = reorder.key ?: return null
+        val me = reorder.bounds[key] ?: return null
+        val center = me.center.y + reorder.dy
+        val others = currentBlocks.map { it.key }.filter { it != key }
+        return others to others.count { k -> reorder.bounds[k]?.let { it.center.y < center } == true }
+    }
+
+    /** Whether the drop spot is where the block already is (nothing to move). */
+    fun unchanged(others: List<String>, at: Int): Boolean = currentBlocks.indexOfFirst { it.key == reorder.key } == at
 
     /**
-     * Moves block [key] to where the shown block at [target] is. Hidden (old closed) tasks are among all the blocks
-     * too, so the position is that block's place among all of them: before it going up, after it going down.
+     * Drops the dragged block at its spot. Hidden (old closed) tasks are among all the blocks too, so the place is
+     * counted among all of them: right before the shown block it lands above, or right after the last one.
      */
-    fun moveBlock(key: String, target: Int) {
-        val shown = currentBlocks
-        if (shown.isEmpty()) return
-        val anchor = shown[target.coerceIn(0, shown.lastIndex)].key
-        if (anchor == key) return
-        val index = currentAllBlocks.indexOfFirst { it.key == anchor }
+    fun drop() {
+        val key = reorder.key ?: return
+        val (others, at) = dropSpot() ?: return
+        if (others.isEmpty() || unchanged(others, at)) return
+        val rest = currentAllBlocks.map { it.key }.filter { it != key }
+        val index = if (at < others.size) rest.indexOf(others[at]) else rest.indexOf(others.last()) + 1
         if (index >= 0) current.onMoveBlock(key, index)
     }
 
@@ -237,17 +259,24 @@ fun TaskBoardView(
 
             val scroll = rememberScrollState()
             Box(Modifier.weight(1f).fillMaxWidth()) {
+                val lineColor = AerieColors.accent
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 12.dp, vertical = 8.dp),
+                    Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 12.dp, vertical = 8.dp)
+                        // While a block is dragged: a line where it would land.
+                        .drawWithContent {
+                            drawContent()
+                            val (others, at) = dropSpot() ?: return@drawWithContent
+                            if (others.isEmpty() || unchanged(others, at)) return@drawWithContent
+                            val y = if (at < others.size) reorder.bounds[others[at]]?.top?.minus(1.dp.toPx())
+                            else reorder.bounds[others.last()]?.bottom?.plus(1.dp.toPx())
+                            if (y != null) drawRect(lineColor, Offset(0f, y - 1.dp.toPx()), Size(size.width, 2.dp.toPx()))
+                        },
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     val workspaces = rows.toMap()
                     blocks.forEach { block ->
                         key(block.key) {
-                            val handle = BlockMove(
-                                indexNow = { currentBlocks.indexOfFirst { it.key == block.key } },
-                                onMove = { target -> moveBlock(block.key, target) },
-                            )
+                            val handle = BlockMove(block.key, reorder, ::drop)
                             when (block) {
                                 is TaskText -> TaskTextBlock(block, handle, { current.onEditText(block.id, it) }, { current.onRemoveText(block.id) })
                                 is TaskRow -> TaskRowView(block.task, prefix, workspaces[block.task], handle, current)
@@ -284,25 +313,34 @@ fun TaskBoardView(
     }
 }
 
-/** Where a block is among the shown ones right now, and moving it to another shown position. */
-private class BlockMove(val indexNow: () -> Int, val onMove: (Int) -> Unit)
-
-/** The state a row shares with its ⠿ handle: its height (one step of a drag), hover and whether it is being moved. */
-private class RowDrag {
-    var height by mutableStateOf(1)
-    var hovered by mutableStateOf(false)
-    var moving by mutableStateOf(false)
+/** The block being dragged by its handle, how far it has moved, and where every shown block is (in the list). */
+private class Reorder {
+    var key by mutableStateOf<String?>(null)
+    var dy by mutableStateOf(0f)
+    val bounds = mutableStateMapOf<String, Rect>()
 }
 
-/** A row's look while hovered or moved, as on a note. */
+/** What a row needs to be dragged: its key, the board's [Reorder], and dropping it where it was let go. */
+private class BlockMove(val key: String, val reorder: Reorder, val onDrop: () -> Unit) {
+    val moving: Boolean get() = reorder.key == key
+}
+
+/** Hover on a row (its actions and handle show brighter then). */
+private class RowDrag {
+    var hovered by mutableStateOf(false)
+}
+
+/** A row that follows the mouse while dragged by its handle, and looks hovered or moved as on a note. */
 @OptIn(ExperimentalComposeUiApi::class)
-private fun Modifier.dragRow(drag: RowDrag): Modifier = this
+private fun Modifier.dragRow(drag: RowDrag, move: BlockMove): Modifier = this
+    // Measured before the drag's offset, so the bounds are where the row sits in the list.
+    .onGloballyPositioned { move.reorder.bounds[move.key] = Rect(it.positionInParent(), it.size.toSize()) }
+    .then(if (move.moving) Modifier.zIndex(1f).graphicsLayer { translationY = move.reorder.dy } else Modifier)
     .fillMaxWidth()
-    .onSizeChanged { drag.height = it.height.coerceAtLeast(1) }
     .clip(RoundedCornerShape(4.dp))
     .background(
         when {
-            drag.moving -> AerieColors.accent.copy(alpha = 0.14f)
+            move.moving -> AerieColors.accent.copy(alpha = 0.18f).compositeOver(AerieColors.note)
             drag.hovered -> Color.White.copy(alpha = 0.04f)
             else -> Color.Transparent
         },
@@ -311,39 +349,48 @@ private fun Modifier.dragRow(drag: RowDrag): Modifier = this
     .onPointerEvent(PointerEventType.Exit) { drag.hovered = false }
 
 /**
- * The ⠿ handle, as on a note's tasks: dragging up or down moves the block one place per row height (at most
- * [MAX_STEP] dp, so tall text moves as easily as a task).
+ * The ⠿ handle, as on a note's tasks: the row follows the mouse, a line shows where it would land, and letting go
+ * moves it there.
  */
 @Composable
 private fun DragHandle(drag: RowDrag, move: BlockMove) {
     val currentMove by rememberUpdatedState(move)
-    val step = with(LocalDensity.current) { MAX_STEP.dp.toPx() }
+    var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     BasicText(
         "⠿",
         Modifier
+            .onGloballyPositioned { coords = it }
             .pointerHoverIcon(PointerIcon.Hand)
             .pointerInput(Unit) {
-                // Positions are relative to this row, which itself moves as the block moves: the summed movement is
-                // the pointer's movement minus the row's, so the target is counted from where the row is now.
-                var total = 0f
-                var placed = -1
+                // The row (and this handle with it) moves while dragged, so the pointer is followed in window
+                // coordinates, scaled back to the list's (the canvas may be zoomed).
+                var startY = 0f
+                var scale = 1f
+                fun windowY(local: Offset): Float? = coords?.takeIf { it.isAttached }?.localToWindow(local)?.y
                 detectDragGestures(
-                    onDragStart = { placed = currentMove.indexNow(); total = 0f; drag.moving = true },
-                    onDragEnd = { drag.moving = false },
-                    onDragCancel = { drag.moving = false },
-                ) { change, amount ->
+                    onDragStart = { at ->
+                        val c = coords
+                        scale = c?.takeIf { it.isAttached }?.let { it.localToWindow(Offset(0f, 1f)).y - it.localToWindow(Offset.Zero).y }
+                            ?.takeIf { it > 0f } ?: 1f
+                        startY = windowY(at) ?: 0f
+                        currentMove.reorder.dy = 0f
+                        currentMove.reorder.key = currentMove.key
+                    },
+                    onDragEnd = {
+                        currentMove.onDrop()
+                        currentMove.reorder.key = null
+                        currentMove.reorder.dy = 0f
+                    },
+                    onDragCancel = {
+                        currentMove.reorder.key = null
+                        currentMove.reorder.dy = 0f
+                    },
+                ) { change, _ ->
                     change.consume()
-                    total += amount.y
-                    val now = currentMove.indexNow()
-                    if (now < 0) return@detectDragGestures
-                    val target = (now + (total / minOf(drag.height.toFloat(), step)).roundToInt()).coerceAtLeast(0)
-                    if (target != now && target != placed) {
-                        placed = target
-                        currentMove.onMove(target)
-                    }
+                    windowY(change.position)?.let { currentMove.reorder.dy = (it - startY) / scale }
                 }
             },
-        style = TextStyle(color = AerieColors.noteMuted.copy(alpha = if (drag.hovered || drag.moving) 1f else 0.5f), fontSize = 13.sp),
+        style = TextStyle(color = AerieColors.noteMuted.copy(alpha = if (drag.hovered || move.moving) 1f else 0.5f), fontSize = 13.sp),
     )
 }
 
@@ -355,7 +402,7 @@ private fun TaskTextBlock(block: TaskText, move: BlockMove, onEdit: (String) -> 
     val drag = remember { RowDrag() }
     // Changed elsewhere (e.g. through MCP) while not being typed in: show the new text.
     LaunchedEffect(block.text) { if (!focused) text = block.text }
-    Row(Modifier.dragRow(drag), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.dragRow(drag, move), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         DragHandle(drag, move)
         Box(Modifier.weight(1f)) {
             if (text.isEmpty()) BasicText("Write anything here…", style = noteTextStyle.copy(color = AerieColors.noteMuted))
@@ -380,7 +427,7 @@ private fun TaskRowView(task: Task, prefix: String, workspace: TaskWorkspace?, m
     val hovered = drag.hovered
     val closed = task.state.closed
     Row(
-        Modifier.dragRow(drag).padding(vertical = 1.dp),
+        Modifier.dragRow(drag, move).padding(vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -492,4 +539,3 @@ private fun NewTaskRow(nextId: String, error: String?, onTyped: () -> Unit, onAd
 }
 
 private const val HEADER_HEIGHT = 30
-private const val MAX_STEP = 28
