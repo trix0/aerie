@@ -727,7 +727,7 @@ internal fun toggleBullets(text: String, selStart: Int, selEnd: Int): TextEdit {
 
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
 @Composable
-private fun ToolbarButton(label: String, hint: String, onClick: () -> Unit) {
+internal fun ToolbarButton(label: String, hint: String, onClick: () -> Unit) {
     var hovered by remember { mutableStateOf(false) }
     TooltipArea(
         tooltip = {
@@ -759,7 +759,7 @@ private fun ToolbarLabel(label: String, hovered: Boolean, onHover: (Boolean) -> 
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SmallAction(label: String, color: Color, hint: String? = null, onClick: () -> Unit) {
+internal fun SmallAction(label: String, color: Color, hint: String? = null, onClick: () -> Unit) {
     val button = @Composable {
         BasicText(
             label,
@@ -781,7 +781,7 @@ private fun Hint(text: String) {
     )
 }
 
-private val noteTextStyle = TextStyle(color = AerieColors.text, fontSize = 13.sp, lineHeight = 18.sp)
+internal val noteTextStyle = TextStyle(color = AerieColors.text, fontSize = 13.sp, lineHeight = 18.sp)
 private const val HEADER_HEIGHT = 30
 private const val BULLET = Note.BULLET
 private val CHECKBOX_PREFIXES = listOf("[] ", "[ ] ")

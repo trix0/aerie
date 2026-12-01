@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -37,7 +36,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -57,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.aerie.canvas.domain.Board
 import app.aerie.canvas.domain.Edges
+import app.aerie.monitoring.domain.SessionStatus
 import app.aerie.shared.kernel.TerminalId
 import app.aerie.shared.kernel.WorldPoint
 import app.aerie.shared.kernel.WorldRect
@@ -67,7 +66,7 @@ import app.aerie.tasks.domain.TaskRow
 import app.aerie.tasks.domain.TaskState
 import app.aerie.tasks.domain.TaskText
 import app.aerie.ui.common.AerieColors
-import app.aerie.ui.common.SymbolButton
+import app.aerie.ui.common.ScrollBar
 import app.aerie.ui.common.onPrimaryClick
 import app.aerie.ui.common.openLink
 
@@ -95,9 +94,10 @@ class TaskBoardActions(
 )
 
 /**
- * A task board: a board holding free text and numbered tasks (T-1, T-2, …) instead of workspaces. Each task row shows
- * its id, title, state, verdict or closing note, and its workspace's live status; Open, Close (✓) or Reopen (↺),
- * details (≡) and the red ✕ act on it. Closed tasks drop out 14 days after closing unless "Show closed" is on.
+ * A task board: free text and numbered tasks (T-1, T-2, …), drawn like a note. Each task is a checklist row: its id,
+ * a tick box (☐ closes it, ☑ reopens it) or its workspace's live status, its title with the verdict or closing note
+ * under it, ⓘ for details and, on hover, Open and ✕. The last row adds a task. Closed tasks drop out 14 days after
+ * closing unless "Show closed" is on.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -121,16 +121,18 @@ fun TaskBoardView(
     var addError by remember { mutableStateOf<String?>(null) }
     val prefix = board.tasks?.prefix ?: "?"
     val tint = board.tint?.let(AerieColors::tint)
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(10.dp)
     val all = tasks.tasks
-    val open = all.count { !it.state.closed }
+    val blocks = tasks.visibleBlocks(now, showClosed)
+    val rows = blocks.filterIsInstance<TaskRow>().map { it.task to workspaceOf(it.task) }
+    val waiting = rows.any { (_, w) -> w is TaskWorkspace.OnCanvas && w.live && w.status == SessionStatus.NeedsInput }
 
     Box(
         Modifier
             .fillMaxSize()
             .clip(shape)
-            .background(AerieColors.board, shape)
-            .border(1.dp, tint?.copy(alpha = 0.7f) ?: AerieColors.boardBorder, shape)
+            .background(AerieColors.note)
+            .border(if (waiting) 2.dp else 1.dp, if (waiting) AerieColors.needsInput else AerieColors.noteBorder, shape)
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -145,15 +147,12 @@ fun TaskBoardView(
             },
     ) {
         Column(Modifier.fillMaxSize()) {
-            // Header: drag to move, double-click the title to rename.
+            // Header, as on a note: drag to move, double-click the title to rename.
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .height(Board.HEADER_HEIGHT.dp)
-                    .background(
-                        tint?.copy(alpha = 0.16f)?.compositeOver(AerieColors.boardHeader) ?: AerieColors.boardHeader,
-                        RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
-                    )
+                    .height(HEADER_HEIGHT.dp)
+                    .background(AerieColors.noteHeader)
                     .pointerInput(Unit) {
                         var start = WorldPoint(0f, 0f)
                         var total = Offset.Zero
@@ -168,27 +167,34 @@ fun TaskBoardView(
                         }
                     }
                     .pointerInput(Unit) { detectTapGestures(onDoubleTap = { editing = true }) }
-                    .padding(start = 18.dp, end = 10.dp),
+                    .padding(start = 8.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (tint != null) Box(Modifier.size(10.dp).clip(CircleShape).background(tint))
+                if (tint != null) Box(Modifier.size(8.dp).clip(CircleShape).background(tint))
                 if (editing) {
-                    InlineTitleEditor(board.title, Modifier.weight(1f), 17) { title ->
+                    InlineTitleEditor(board.title, Modifier.weight(1f), 13) { title ->
                         editing = false
                         if (title != null) current.onRename(title)
                     }
                 } else {
                     BasicText(
                         board.title, Modifier.weight(1f),
-                        style = TextStyle(color = AerieColors.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+                        style = TextStyle(color = AerieColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Chip("$prefix-#", AerieColors.textMuted)
-                BasicText("$open open", style = TextStyle(color = AerieColors.textMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
-                PillButton(if (showClosed) "Closed shown ✓" else "Show closed", { showClosed = !showClosed }, if (showClosed) AerieColors.accent else AerieColors.textMuted)
-                SymbolButton("⚙", "Task board settings: id prefix, where workspaces go", { current.onSettings() })
+                if (all.isNotEmpty()) {
+                    val done = all.count { it.state.closed }
+                    BasicText(
+                        "$done/${all.size} done",
+                        style = TextStyle(color = AerieColors.noteMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                    )
+                }
+                ToolbarButton("+ Text", "Add a block of free text") { current.onAddText() }
+                ToolbarButton(if (showClosed) "Closed ✓" else "Closed", "Show tasks closed more than 14 days ago") { showClosed = !showClosed }
+                ToolbarButton("⚙", "Task board settings: id prefix ($prefix-#), where workspaces go") { current.onSettings() }
                 CloseButton(if (confirmDelete) "Delete board?" else null) {
                     if (confirmDelete || all.isEmpty()) current.onDelete() else confirmDelete = true
                 }
@@ -196,90 +202,56 @@ fun TaskBoardView(
             if (confirmDelete) {
                 BasicText(
                     "Its ${all.size} tasks, notes and briefs are kept aside (not deleted). Click “Delete board?” again to delete it.",
-                    Modifier.fillMaxWidth().background(AerieColors.error.copy(alpha = 0.10f)).padding(horizontal = 18.dp, vertical = 6.dp),
+                    Modifier.fillMaxWidth().background(AerieColors.error.copy(alpha = 0.10f)).padding(horizontal = 12.dp, vertical = 6.dp),
                     style = TextStyle(color = AerieColors.text, fontSize = 12.sp),
                 )
             }
             problem?.let {
                 BasicText(
                     "⚠ $it",
-                    Modifier.fillMaxWidth().background(AerieColors.error.copy(alpha = 0.12f)).padding(horizontal = 18.dp, vertical = 6.dp),
+                    Modifier.fillMaxWidth().background(AerieColors.error.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 6.dp),
                     style = TextStyle(color = AerieColors.text, fontSize = 12.sp),
                 )
             }
 
             val scroll = rememberScrollState()
-            Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                val blocks = tasks.visibleBlocks(now, showClosed)
-                if (all.isEmpty() && blocks.none { it is TaskText }) {
-                    BasicText(
-                        "No tasks yet. Type one below; it gets the id $prefix-${tasks.next}.",
-                        Modifier.padding(6.dp),
-                        style = TextStyle(color = AerieColors.textMuted, fontSize = 13.sp),
-                    )
-                }
-                blocks.forEach { block ->
-                    key(block.key) {
-                        when (block) {
-                            is TaskText -> TaskTextBlock(block, { current.onEditText(block.id, it) }, { current.onRemoveText(block.id) })
-                            is TaskRow -> TaskRowView(block.task, prefix, workspaceOf(block.task), current)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    val workspaces = rows.toMap()
+                    blocks.forEach { block ->
+                        key(block.key) {
+                            when (block) {
+                                is TaskText -> TaskTextBlock(block, { current.onEditText(block.id, it) }, { current.onRemoveText(block.id) })
+                                is TaskRow -> TaskRowView(block.task, prefix, workspaces[block.task], current)
+                            }
                         }
                     }
-                }
-                val hidden = all.size - blocks.count { it is TaskRow }
-                if (hidden > 0 && !showClosed) {
-                    BasicText(
-                        "$hidden closed more than 14 days ago · show",
-                        Modifier.padding(6.dp).onPrimaryClick { showClosed = true },
-                        style = TextStyle(color = AerieColors.textMuted, fontSize = 12.sp),
-                    )
-                }
-            }
-
-            // Add a task (Enter) or a block of free text.
-            Row(
-                Modifier.fillMaxWidth().background(AerieColors.boardHeader.copy(alpha = 0.5f)).padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                var newTitle by remember { mutableStateOf("") }
-                BasicText("$prefix-${tasks.next}", style = TextStyle(color = AerieColors.textFaint, fontSize = 12.sp, fontFamily = FontFamily.Monospace))
-                Box(Modifier.weight(1f)) {
-                    if (newTitle.isEmpty()) {
-                        BasicText("Add a task…  (Enter)", style = TextStyle(color = AerieColors.textFaint, fontSize = 13.sp))
+                    NewTaskRow("$prefix-${tasks.next}", addError, { addError = null }) { title ->
+                        addError = current.onAddTask(title)
+                        addError == null
                     }
-                    BasicTextField(
-                        newTitle,
-                        { newTitle = it.replace("\n", " "); addError = null },
-                        Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
-                            if (e.type == KeyEventType.KeyDown && e.key == Key.Enter) {
-                                if (newTitle.isNotBlank()) {
-                                    addError = current.onAddTask(newTitle)
-                                    if (addError == null) newTitle = ""
-                                }
-                                true
-                            } else {
-                                false
-                            }
-                        },
-                        singleLine = true,
-                        textStyle = TextStyle(color = AerieColors.text, fontSize = 13.sp),
-                        cursorBrush = SolidColor(AerieColors.accent),
-                    )
+                    addError?.let {
+                        BasicText(it, Modifier.padding(start = 4.dp), style = TextStyle(color = AerieColors.error, fontSize = 12.sp))
+                    }
+                    val hidden = all.size - rows.size
+                    if (hidden > 0 && !showClosed) {
+                        BasicText(
+                            "$hidden closed more than 14 days ago · show",
+                            Modifier.padding(top = 4.dp, start = 4.dp).onPrimaryClick { showClosed = true },
+                            style = TextStyle(color = AerieColors.noteMuted, fontSize = 12.sp),
+                        )
+                    }
                 }
-                PillButton("+ Text", { current.onAddText() }, AerieColors.textMuted)
-            }
-            addError?.let {
-                BasicText(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = TextStyle(color = AerieColors.error, fontSize = 12.sp))
+                ScrollBar(scroll, Modifier.matchParentSize())
             }
         }
 
         var startRect by remember { mutableStateOf(board.bounds) }
         EdgeHandles(
-            markColor = tint ?: AerieColors.textMuted,
+            markColor = AerieColors.noteMuted,
             onStart = { startRect = currentBoard.bounds; current.onFront() },
             onDrag = { edges, dx, dy -> current.onResize(startRect, edges, dx, dy) },
             onEnd = { current.onGestureEnd() },
@@ -287,15 +259,15 @@ fun TaskBoardView(
     }
 }
 
-/** Free text between tasks; emptied and left, it goes away. */
+/** Free text between tasks, like a note's text; emptied and left, it goes away. */
 @Composable
 private fun TaskTextBlock(block: TaskText, onEdit: (String) -> Unit, onRemove: () -> Unit) {
     var text by remember { mutableStateOf(block.text) }
     var focused by remember { mutableStateOf(false) }
     // Changed elsewhere (e.g. through MCP) while not being typed in: show the new text.
     LaunchedEffect(block.text) { if (!focused) text = block.text }
-    Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) {
-        if (text.isEmpty()) BasicText("Write anything here…", style = TextStyle(color = AerieColors.textFaint, fontSize = 13.sp))
+    Box(Modifier.fillMaxWidth()) {
+        if (text.isEmpty()) BasicText("Write anything here…", style = noteTextStyle.copy(color = AerieColors.noteMuted))
         BasicTextField(
             text,
             { text = it; onEdit(it) },
@@ -303,12 +275,13 @@ private fun TaskTextBlock(block: TaskText, onEdit: (String) -> Unit, onRemove: (
                 if (focused && !it.isFocused && text.isBlank()) onRemove()
                 focused = it.isFocused
             },
-            textStyle = TextStyle(color = AerieColors.text, fontSize = 13.sp, lineHeight = 19.sp),
+            textStyle = noteTextStyle,
             cursorBrush = SolidColor(AerieColors.accent),
         )
     }
 }
 
+/** A task as a note's checklist row. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun TaskRowView(task: Task, prefix: String, workspace: TaskWorkspace?, actions: TaskBoardActions) {
@@ -317,28 +290,48 @@ private fun TaskRowView(task: Task, prefix: String, workspace: TaskWorkspace?, a
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(4.dp))
             .background(if (hovered) Color.White.copy(alpha = 0.04f) else Color.Transparent)
             .onPointerEvent(PointerEventType.Enter) { hovered = true }
             .onPointerEvent(PointerEventType.Exit) { hovered = false }
-            .padding(horizontal = 4.dp, vertical = 4.dp),
+            .padding(vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        BasicText(
-            task.id(prefix),
-            Modifier.widthIn(min = 44.dp),
-            style = TextStyle(color = AerieColors.textMuted, fontSize = 12.sp, fontFamily = FontFamily.Monospace),
-            maxLines = 1,
-        )
+        TaskId(task.id(prefix))
+        if (workspace is TaskWorkspace.OnCanvas && !closed) {
+            // Linked, like a note's task: the workspace's live status instead of a tick. Click to bring it on screen.
+            val s = workspace.status.takeIf { workspace.live }
+            Row(
+                Modifier.clip(RoundedCornerShape(4.dp)).onPrimaryClick { actions.onShowWorkspace(workspace.workspace.id) }.padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                StatusDot(s, 9.dp)
+                BasicText(
+                    workspace.label,
+                    style = TextStyle(color = if (workspace.live) AerieColors.of(s) else AerieColors.noteMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                )
+            }
+        } else {
+            BasicText(
+                when (task.state) {
+                    TaskState.Open -> "☐"
+                    TaskState.Done -> "☑"
+                    TaskState.Parked -> "⊟"
+                },
+                Modifier.onPrimaryClick { if (closed) actions.onReopenTask(task) else actions.onCloseTask(task) },
+                style = TextStyle(color = if (task.state == TaskState.Done) AerieColors.working else AerieColors.noteMuted, fontSize = 15.sp),
+            )
+        }
         Column(
             Modifier.weight(1f).pointerInput(task.number) { detectTapGestures(onDoubleTap = { actions.onDetails(task) }) },
-            verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
             BasicText(
                 task.title,
-                style = TextStyle(
-                    color = if (closed) AerieColors.textMuted else AerieColors.text, fontSize = 13.sp,
+                style = noteTextStyle.copy(
+                    color = if (closed) AerieColors.noteMuted else AerieColors.text,
                     textDecoration = if (task.state == TaskState.Done) TextDecoration.LineThrough else null,
                 ),
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -346,47 +339,68 @@ private fun TaskRowView(task: Task, prefix: String, workspace: TaskWorkspace?, a
             val second = when {
                 closed -> task.state.label + (if (task.note.isNotBlank()) ": " + task.note.lineSequence().first() else " · no note")
                 task.verdict.isNotBlank() -> task.verdict
+                workspace is TaskWorkspace.FolderOnly -> "folder, not on canvas"
                 else -> null
             }
             if (second != null) {
-                BasicText(second, style = TextStyle(color = AerieColors.textMuted, fontSize = 11.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText(second, style = TextStyle(color = AerieColors.noteMuted, fontSize = 11.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        WorkspaceBadge(workspace, actions)
-        if (task.links.isNotEmpty()) SymbolButton("↗", task.links.joinToString("\n"), { openLink(task.links.first()) })
-        if (!closed) {
-            PillButton("Open", { actions.onOpenTask(task) })
-            SymbolButton("✓", "Close: done, or parked", { actions.onCloseTask(task) }, color = AerieColors.working)
-        } else {
-            SymbolButton("↺", "Reopen (its note is kept in its history)", { actions.onReopenTask(task) })
+        if (task.links.isNotEmpty()) {
+            SmallAction("↗", AerieColors.accent, "Open ${task.links.first()}") { openLink(task.links.first()) }
         }
-        SymbolButton("≡", "Details, brief and history", { actions.onDetails(task) })
-        if (task.deletable) {
-            SymbolButton("✕", "Delete (its number is never used again)", { actions.onDeleteTask(task) }, color = AerieColors.error)
-        } else {
-            Box(Modifier.width(28.dp)) // keeps the columns lined up; tasks from another system are parked, not deleted
+        // Always there and always the same, so the details are easy to find; brighter when they hold something.
+        val hasDetails = task.verdict.isNotBlank() || task.note.isNotBlank() || task.links.isNotEmpty() || task.briefHash != null
+        SmallAction("ⓘ", if (hasDetails) AerieColors.accent else AerieColors.noteMuted, "Details, brief and history") { actions.onDetails(task) }
+        if (hovered) {
+            if (!closed) SmallAction("Open", AerieColors.accent, "Open in a workspace") { actions.onOpenTask(task) }
+            if (task.deletable) {
+                SmallAction("✕", AerieColors.error, "Delete (its number is never used again)") { actions.onDeleteTask(task) }
+            }
         }
     }
 }
 
-/** The task's workspace, found live: its status (click to show it), or nothing. */
 @Composable
-private fun WorkspaceBadge(workspace: TaskWorkspace?, actions: TaskBoardActions) {
-    when (workspace) {
-        is TaskWorkspace.OnCanvas -> Row(
-            Modifier.clip(RoundedCornerShape(4.dp)).onPrimaryClick { actions.onShowWorkspace(workspace.workspace.id) }.padding(horizontal = 4.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            val s = workspace.status.takeIf { workspace.live }
-            StatusDot(s, 9.dp)
-            BasicText(
-                workspace.label,
-                style = TextStyle(color = if (workspace.live) AerieColors.of(s) else AerieColors.textMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
-                maxLines = 1,
+private fun TaskId(id: String) {
+    BasicText(
+        id,
+        Modifier.widthIn(min = 36.dp),
+        style = TextStyle(color = AerieColors.noteMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace),
+        maxLines = 1,
+    )
+}
+
+/** The last row: an empty task to type into; Enter adds it (and [onAdd] says whether it was added). */
+@Composable
+private fun NewTaskRow(nextId: String, error: String?, onTyped: () -> Unit, onAdd: (String) -> Boolean) {
+    var title by remember { mutableStateOf("") }
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        TaskId(nextId)
+        BasicText("☐", style = TextStyle(color = AerieColors.noteMuted.copy(alpha = 0.5f), fontSize = 15.sp))
+        Box(Modifier.weight(1f)) {
+            if (title.isEmpty()) BasicText("Add a task…  (Enter)", style = noteTextStyle.copy(color = AerieColors.noteMuted))
+            BasicTextField(
+                title,
+                { title = it.replace("\n", " "); if (error != null) onTyped() },
+                Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
+                    if (e.type == KeyEventType.KeyDown && e.key == Key.Enter) {
+                        if (title.isNotBlank() && onAdd(title)) title = ""
+                        true
+                    } else {
+                        false
+                    }
+                },
+                singleLine = true,
+                textStyle = noteTextStyle,
+                cursorBrush = SolidColor(AerieColors.accent),
             )
         }
-        is TaskWorkspace.FolderOnly -> BasicText("folder, not on canvas", style = TextStyle(color = AerieColors.textMuted, fontSize = 11.sp), maxLines = 1)
-        is TaskWorkspace.Gone, TaskWorkspace.None, null -> Unit
     }
 }
+
+private const val HEADER_HEIGHT = 30
