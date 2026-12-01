@@ -45,6 +45,9 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -69,6 +72,7 @@ import app.aerie.ui.common.AerieColors
 import app.aerie.ui.common.ScrollBar
 import app.aerie.ui.common.onPrimaryClick
 import app.aerie.ui.common.openLink
+import kotlin.math.roundToInt
 
 /** Callbacks from a task board to the canvas screen, which maps them to use cases. */
 class TaskBoardActions(
@@ -91,6 +95,8 @@ class TaskBoardActions(
     val onDetails: (Task) -> Unit,
     val onDeleteTask: (Task) -> Unit,
     val onShowWorkspace: (TerminalId) -> Unit,
+    /** Drag on a task's or text's handle: the block (by key) moves to that position among all the board's blocks. */
+    val onMoveBlock: (String, Int) -> Unit,
 )
 
 /**
@@ -126,6 +132,21 @@ fun TaskBoardView(
     val blocks = tasks.visibleBlocks(now, showClosed)
     val rows = blocks.filterIsInstance<TaskRow>().map { it.task to workspaceOf(it.task) }
     val waiting = rows.any { (_, w) -> w is TaskWorkspace.OnCanvas && w.live && w.status == SessionStatus.NeedsInput }
+    val currentBlocks by rememberUpdatedState(blocks)
+    val currentAllBlocks by rememberUpdatedState(tasks.blocks)
+
+    /**
+     * Moves block [key] to where the shown block at [target] is. Hidden (old closed) tasks are among all the blocks
+     * too, so the position is that block's place among all of them: before it going up, after it going down.
+     */
+    fun moveBlock(key: String, target: Int) {
+        val shown = currentBlocks
+        if (shown.isEmpty()) return
+        val anchor = shown[target.coerceIn(0, shown.lastIndex)].key
+        if (anchor == key) return
+        val index = currentAllBlocks.indexOfFirst { it.key == anchor }
+        if (index >= 0) current.onMoveBlock(key, index)
+    }
 
     Box(
         Modifier
@@ -223,9 +244,13 @@ fun TaskBoardView(
                     val workspaces = rows.toMap()
                     blocks.forEach { block ->
                         key(block.key) {
+                            val handle = BlockMove(
+                                indexNow = { currentBlocks.indexOfFirst { it.key == block.key } },
+                                onMove = { target -> moveBlock(block.key, target) },
+                            )
                             when (block) {
-                                is TaskText -> TaskTextBlock(block, { current.onEditText(block.id, it) }, { current.onRemoveText(block.id) })
-                                is TaskRow -> TaskRowView(block.task, prefix, workspaces[block.task], current)
+                                is TaskText -> TaskTextBlock(block, handle, { current.onEditText(block.id, it) }, { current.onRemoveText(block.id) })
+                                is TaskRow -> TaskRowView(block.task, prefix, workspaces[block.task], handle, current)
                             }
                         }
                     }
@@ -259,45 +284,107 @@ fun TaskBoardView(
     }
 }
 
+/** Where a block is among the shown ones right now, and moving it to another shown position. */
+private class BlockMove(val indexNow: () -> Int, val onMove: (Int) -> Unit)
+
+/** The state a row shares with its ⠿ handle: its height (one step of a drag), hover and whether it is being moved. */
+private class RowDrag {
+    var height by mutableStateOf(1)
+    var hovered by mutableStateOf(false)
+    var moving by mutableStateOf(false)
+}
+
+/** A row's look while hovered or moved, as on a note. */
+@OptIn(ExperimentalComposeUiApi::class)
+private fun Modifier.dragRow(drag: RowDrag): Modifier = this
+    .fillMaxWidth()
+    .onSizeChanged { drag.height = it.height.coerceAtLeast(1) }
+    .clip(RoundedCornerShape(4.dp))
+    .background(
+        when {
+            drag.moving -> AerieColors.accent.copy(alpha = 0.14f)
+            drag.hovered -> Color.White.copy(alpha = 0.04f)
+            else -> Color.Transparent
+        },
+    )
+    .onPointerEvent(PointerEventType.Enter) { drag.hovered = true }
+    .onPointerEvent(PointerEventType.Exit) { drag.hovered = false }
+
+/**
+ * The ⠿ handle, as on a note's tasks: dragging up or down moves the block one place per row height (at most
+ * [MAX_STEP] dp, so tall text moves as easily as a task).
+ */
+@Composable
+private fun DragHandle(drag: RowDrag, move: BlockMove) {
+    val currentMove by rememberUpdatedState(move)
+    val step = with(LocalDensity.current) { MAX_STEP.dp.toPx() }
+    BasicText(
+        "⠿",
+        Modifier
+            .pointerHoverIcon(PointerIcon.Hand)
+            .pointerInput(Unit) {
+                // Positions are relative to this row, which itself moves as the block moves: the summed movement is
+                // the pointer's movement minus the row's, so the target is counted from where the row is now.
+                var total = 0f
+                var placed = -1
+                detectDragGestures(
+                    onDragStart = { placed = currentMove.indexNow(); total = 0f; drag.moving = true },
+                    onDragEnd = { drag.moving = false },
+                    onDragCancel = { drag.moving = false },
+                ) { change, amount ->
+                    change.consume()
+                    total += amount.y
+                    val now = currentMove.indexNow()
+                    if (now < 0) return@detectDragGestures
+                    val target = (now + (total / minOf(drag.height.toFloat(), step)).roundToInt()).coerceAtLeast(0)
+                    if (target != now && target != placed) {
+                        placed = target
+                        currentMove.onMove(target)
+                    }
+                }
+            },
+        style = TextStyle(color = AerieColors.noteMuted.copy(alpha = if (drag.hovered || drag.moving) 1f else 0.5f), fontSize = 13.sp),
+    )
+}
+
 /** Free text between tasks, like a note's text; emptied and left, it goes away. */
 @Composable
-private fun TaskTextBlock(block: TaskText, onEdit: (String) -> Unit, onRemove: () -> Unit) {
+private fun TaskTextBlock(block: TaskText, move: BlockMove, onEdit: (String) -> Unit, onRemove: () -> Unit) {
     var text by remember { mutableStateOf(block.text) }
     var focused by remember { mutableStateOf(false) }
+    val drag = remember { RowDrag() }
     // Changed elsewhere (e.g. through MCP) while not being typed in: show the new text.
     LaunchedEffect(block.text) { if (!focused) text = block.text }
-    Box(Modifier.fillMaxWidth()) {
-        if (text.isEmpty()) BasicText("Write anything here…", style = noteTextStyle.copy(color = AerieColors.noteMuted))
-        BasicTextField(
-            text,
-            { text = it; onEdit(it) },
-            Modifier.fillMaxWidth().onFocusChanged {
-                if (focused && !it.isFocused && text.isBlank()) onRemove()
-                focused = it.isFocused
-            },
-            textStyle = noteTextStyle,
-            cursorBrush = SolidColor(AerieColors.accent),
-        )
+    Row(Modifier.dragRow(drag), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        DragHandle(drag, move)
+        Box(Modifier.weight(1f)) {
+            if (text.isEmpty()) BasicText("Write anything here…", style = noteTextStyle.copy(color = AerieColors.noteMuted))
+            BasicTextField(
+                text,
+                { text = it; onEdit(it) },
+                Modifier.fillMaxWidth().onFocusChanged {
+                    if (focused && !it.isFocused && text.isBlank()) onRemove()
+                    focused = it.isFocused
+                },
+                textStyle = noteTextStyle,
+                cursorBrush = SolidColor(AerieColors.accent),
+            )
+        }
     }
 }
 
 /** A task as a note's checklist row. */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun TaskRowView(task: Task, prefix: String, workspace: TaskWorkspace?, actions: TaskBoardActions) {
-    var hovered by remember { mutableStateOf(false) }
+private fun TaskRowView(task: Task, prefix: String, workspace: TaskWorkspace?, move: BlockMove, actions: TaskBoardActions) {
+    val drag = remember { RowDrag() }
+    val hovered = drag.hovered
     val closed = task.state.closed
     Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(4.dp))
-            .background(if (hovered) Color.White.copy(alpha = 0.04f) else Color.Transparent)
-            .onPointerEvent(PointerEventType.Enter) { hovered = true }
-            .onPointerEvent(PointerEventType.Exit) { hovered = false }
-            .padding(vertical = 1.dp),
+        Modifier.dragRow(drag).padding(vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        DragHandle(drag, move)
         TaskId(task.id(prefix))
         if (workspace is TaskWorkspace.OnCanvas && !closed) {
             // Linked, like a note's task: the workspace's live status instead of a tick. Click to bring it on screen.
@@ -380,6 +467,7 @@ private fun NewTaskRow(nextId: String, error: String?, onTyped: () -> Unit, onAd
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        BasicText("⠿", style = TextStyle(color = Color.Transparent, fontSize = 13.sp)) // lines up with the handles above
         TaskId(nextId)
         BasicText("☐", style = TextStyle(color = AerieColors.noteMuted.copy(alpha = 0.5f), fontSize = 15.sp))
         Box(Modifier.weight(1f)) {
@@ -404,3 +492,4 @@ private fun NewTaskRow(nextId: String, error: String?, onTyped: () -> Unit, onAd
 }
 
 private const val HEADER_HEIGHT = 30
+private const val MAX_STEP = 28

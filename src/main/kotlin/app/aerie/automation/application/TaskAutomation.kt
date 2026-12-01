@@ -11,6 +11,7 @@ import app.aerie.tasks.application.CreateTaskBoard
 import app.aerie.tasks.application.DeleteTask
 import app.aerie.tasks.application.EditTask
 import app.aerie.tasks.application.EditTaskText
+import app.aerie.tasks.application.MoveTaskBlock
 import app.aerie.tasks.application.ImportTasks
 import app.aerie.tasks.application.LinkTaskWorkspace
 import app.aerie.tasks.application.OpenTask
@@ -50,6 +51,7 @@ class TaskAutomation(
     private val reopenTask: ReopenTask,
     private val deleteTask: DeleteTask,
     private val editTaskText: EditTaskText,
+    private val moveTaskBlock: MoveTaskBlock,
     private val importTasks: ImportTasks,
     private val setTaskBrief: SetTaskBrief,
     private val openTask: OpenTask,
@@ -173,6 +175,27 @@ class TaskAutomation(
             else -> block.also { editTaskText.change(ref.board.id, it, text.orEmpty(), ref.project.id) }
         }
         mapOf("block" to id, "content" to content(ref))
+    }
+
+    /** Moves a task or text block after another block ("top": first), or to position [index] (0 = top). */
+    fun move(boardRef: String, block: String, after: String?, index: Int?, projectRef: String?): Map<String, Any?> = guard {
+        val ref = taskBoard(boardRef, projectRef)
+        val blocks = boards.list(ref).blocks
+        val key = blockKey(ref, block)
+        val from = blocks.indexOfFirst { it.key == key }
+        if (from < 0) throw AutomationException("There is no task or text block '$block' on this board.")
+        val to = when {
+            after != null && after.trim().equals("top", ignoreCase = true) -> 0
+            after != null -> {
+                val anchor = blocks.indexOfFirst { it.key == blockKey(ref, after) }
+                if (anchor < 0) throw AutomationException("There is no task or text block '$after' on this board.")
+                if (from < anchor) anchor else anchor + 1
+            }
+            index != null -> index
+            else -> throw AutomationException("Give after (a task id, a block id or \"top\") or index.")
+        }
+        moveTaskBlock(ref.board.id, key, to, ref.project.id)
+        mapOf("content" to content(ref))
     }
 
     // ----------------------------------------------------------------- briefs

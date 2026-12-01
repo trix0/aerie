@@ -431,7 +431,7 @@ class AerieServices(private val justRestored: Boolean = false) {
 
     private val taskAutomation = app.aerie.automation.application.TaskAutomation(
         taskBoards, taskWorkspaces, createTaskBoard, changeTaskBoard, addTask, editTask, closeTask, reopenTask, deleteTask,
-        editTaskText, importTasks, setTaskBrief, openTask, linkTaskWorkspace, clock,
+        editTaskText, moveTaskBlock, importTasks, setTaskBrief, openTask, linkTaskWorkspace, clock,
         projectOf = { automation.resolveProject(it) },
         boardOf = { ref, project -> automation.resolveBoard(ref, project) },
         workspaceOf = { ref, project -> automation.resolveWorkspace(ref, project).third.id },

@@ -79,6 +79,7 @@ fun taskBoardActions(
         onDetails = { onDialog(TaskUi.Details(id, it.number)) },
         onDeleteTask = { t -> tryTask { services.deleteTask(id, t.number, project = project) } },
         onShowWorkspace = onShowWorkspace,
+        onMoveBlock = { key, index -> tryTask { services.moveTaskBlock(id, key, index, project = project) } },
     )
 }
 

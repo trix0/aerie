@@ -82,6 +82,20 @@ class TaskListTest {
         assertEquals(listOf("x1", "#2"), list.blocks.map { it.key })
     }
 
+    @Test fun `tasks and text are rearranged, and text left next to text becomes one`() {
+        var list = TaskList().plus("a").addText("x1", "Notes").plus("b")
+        assertEquals(listOf("#1", "x1", "#2"), list.blocks.map { it.key })
+        list = list.move("#2", 0)
+        assertEquals(listOf("#2", "#1", "x1"), list.blocks.map { it.key })
+        list = list.move("x1", 0)
+        assertEquals(listOf("x1", "#2", "#1"), list.blocks.map { it.key })
+        list = list.addText("x2", "More").move("#2", 3)
+        assertEquals(listOf("x1", "#1", "x2", "#2"), list.blocks.map { it.key })
+        list = list.move("#1", 3)
+        assertEquals(listOf("x1", "#2", "#1"), list.blocks.map { it.key })
+        assertEquals("Notes\nMore", (list.blocks.first() as TaskText).text)
+    }
+
     @Test fun `rewording a task keeps its number and everything on it`() {
         val list = TaskList().plus("fix login").close(1, TaskState.Done, "done", 1)
             .edit(1, TaskEdit(title = "Fix the login\nbug", verdict = "token\nexpired", links = listOf(" jira.example.com/browse/ABC-1 ", "")))

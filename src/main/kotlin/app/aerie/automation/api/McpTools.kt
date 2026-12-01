@@ -809,6 +809,19 @@ class McpTools(
         ) { a -> tasks().text(a.string("board"), a.stringOrNull("block"), a.stringOrNull("text"), a.stringOrNull("after"), a.bool("remove") ?: false, a.project) },
 
         Tool(
+            "move_task_block",
+            "Rearrange a task board (the ⠿ handle): move a task or a text block after another one, to the top, or to a " +
+                "position. Text blocks that end up next to each other become one. Returns the board's content in order.",
+            listOf(
+                Param("board", "string", "Task board id, title or prefix", required = true),
+                Param("block", "string", "The task id (T-7) or text block id to move", required = true),
+                Param("after", "string", "Put it after this task id or block id; \"top\" puts it first"),
+                Param("index", "number", "Or: its position among all blocks, 0 = top"),
+                project,
+            ),
+        ) { a -> tasks().move(a.string("board"), a.string("block"), a.stringOrNull("after"), a.number("index")?.toInt(), a.project) },
+
+        Tool(
             "get_task_brief",
             "A task's brief: the markdown handoff its agent starts from (title, the task's wording, resolved links, findings, " +
                 "open questions, a first move), whether it was edited by hand, and its file.",

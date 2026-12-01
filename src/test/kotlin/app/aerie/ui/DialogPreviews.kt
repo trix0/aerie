@@ -250,7 +250,7 @@ class DialogPreviews {
                     workspaceOf = { t -> if (t.number == 1) running else null },
                     now = now, startEditing = false,
                     actions = app.aerie.ui.canvas.TaskBoardActions(
-                        {}, { _, _, _, _ -> }, {}, {}, {}, {}, {}, {}, { null }, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {},
+                        {}, { _, _, _, _ -> }, {}, {}, {}, {}, {}, {}, { null }, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, { _, _ -> },
                     ),
                 )
             }
