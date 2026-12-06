@@ -1,0 +1,43 @@
+name: Bug report
+description: Something in Aerie doesn't work as it should
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Create a board…
+        2. Add a Claude Code workspace…
+        3. …
+  - type: input
+    id: version
+    attributes:
+      label: Aerie version
+      description: From the installer's name or the release you downloaded (or the commit, if you built it yourself).
+      placeholder: "1.0.10"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS (Apple silicon)
+        - macOS (Intel)
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Screenshots, the agent or shell involved (Claude Code, Codex, PowerShell, zsh…). Please remove tokens and private paths.

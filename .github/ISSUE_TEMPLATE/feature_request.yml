@@ -1,0 +1,20 @@
+name: Feature request
+description: An idea for Aerie
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The situation or workflow, and what makes it hard today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: How you imagine it working, in Aerie and, if it matters, through Claude (MCP).
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else

@@ -10,3 +10,8 @@ out/
 *.dmg
 *.pkg
 *.exe
+
+# Private notes (CLAUDE.md, roadmap, design): the private repo trix0/aerie-internal, cloned here.
+internal/
+CLAUDE.local.md
+.opencove/

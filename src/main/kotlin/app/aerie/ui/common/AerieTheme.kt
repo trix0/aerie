@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Spacing: multiples of 4 only (docs/DESIGN.md). Dialogs pad with [l]/[xl], groups with [l], rows apart by [s]/[m].
+ * Spacing: multiples of 4 only (see CONTRIBUTING.md). Dialogs pad with [l]/[xl], groups with [l], rows apart by [s]/[m].
  */
 object Space {
     val xxs = 2.dp

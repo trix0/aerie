@@ -52,7 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-// The building blocks of Aerie's dialogs and panels (docs/DESIGN.md). Use these instead of styling Material
+// The building blocks of Aerie's dialogs and panels (see CONTRIBUTING.md). Use these instead of styling Material
 // components one by one, so every dialog looks and behaves the same.
 
 /** A 1dp line across its parent. */

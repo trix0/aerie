@@ -104,16 +104,7 @@ src/main/kotlin/app/aerie/
 Features talk through domain events (`WorkspaceAdded`, `StatusChanged`, …) published on the `EventBus`;
 e.g. Sessions starts a process when it sees `WorkspaceAdded`. Domain code has no framework imports.
 
-## What was verified, and what wasn't
-
-Verified headlessly on Linux (real PTY): shell start, truecolor/256-color parsing, bell, resize, alternate
-screen, exit codes, Working → Needs input → Working → Idle, moving a card between areas without touching the
-session, board save/load, and the 21 unit tests.
-
-Not yet run: the Compose UI (written against Compose Multiplatform 1.8.2 but not compiled in the sandbox),
-macOS/Windows notifications and ConPTY. Expect small fixes on first build.
-
-## Known gaps (on purpose, for the spike)
+## Terminal notes and known gaps
 
 - Open terminals (maximised, master): the mouse wheel scrolls back (10,000 lines; on vim/less it sends arrow keys),
   drag selects, Ctrl+C copies a selection (Ctrl+Shift+C always; Cmd+C on macOS), right-click copies or pastes, Ctrl+V
@@ -124,3 +115,16 @@ macOS/Windows notifications and ConPTY. Expect small fixes on first build.
 - No Claude Code hooks / `aerie` CLI yet — status comes from screen rules, bell and output activity.
 - Clicking a notification does not jump to the card yet; use ⌘J / Ctrl+J.
 - Wide characters (CJK, some emoji) may misalign in the preview.
+
+## Contributing
+
+Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) for how to build, test and how the code
+is organised.
+
+## License
+
+Aerie is open source under the [Apache License 2.0](LICENSE). Third-party components and their licenses are listed in
+[NOTICE](NOTICE).
+
+**Trademark:** the license covers the code, not the name. "Aerie", "Aerie Studio" and the Aerie logo identify the
+official project; if you distribute a modified version, please give it a different name and icon.

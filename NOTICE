@@ -1,0 +1,20 @@
+Aerie
+Copyright 2026 The Aerie Authors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The name "Aerie", "Aerie Studio" and the Aerie logo are not licensed under the Apache License; see README.md.
+
+Aerie's installers include the following third-party software, each under its own license:
+
+- Kotlin standard library, kotlinx.coroutines (JetBrains)          Apache License 2.0
+- Compose Multiplatform, Skiko (JetBrains)                          Apache License 2.0
+- JetBrains Runtime API (jbr-api)                                   Apache License 2.0
+- JediTerm (jediterm-core, JetBrains)                               Apache License 2.0 or LGPL 3.0 (used under Apache 2.0)
+- pty4j (JetBrains)                                                 Eclipse Public License 1.0
+- Java Native Access (JNA)                                          Apache License 2.0 or LGPL 2.1 (used under Apache 2.0)
+- SLF4J (slf4j-api, slf4j-nop)                                      MIT License
+- JetBrains Runtime 21 (the bundled Java runtime)                   GPL 2.0 with the Classpath Exception
+
+pty4j's source code is available at https://github.com/JetBrains/pty4j and the JetBrains Runtime's at
+https://github.com/JetBrains/JetBrainsRuntime.
