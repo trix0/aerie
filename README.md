@@ -21,71 +21,83 @@ that runs in a terminal. Each task gets a **workspace**: a real terminal on its 
 never edit the same files. You arrange workspaces on a zoomable canvas in boards you name yourself, such as *Running*,
 *Questions* and *Review*. Every card shows its terminal live, and Aerie tells you when one of them needs you.
 
-## What it does
+## Features
 
-### See every agent at once, and know which one needs you
+**Workspaces and git**
+- One workspace per task: a real terminal on its own git branch and worktree, so agents never edit the same files
+- New branches from the base branch you choose, or use a checkout you already have
+- Closing a workspace lists uncommitted files and unmerged commits before anything is deleted
+- Agent presets for Claude Code, Codex, a plain shell or your own command, with arguments and environment variables
+- The task can be passed to the agent, so it starts working right away
+- Per-project MCP servers given to every agent, setup scripts for new workspaces, files such as `.env` copied into each worktree
+- Terminals come back after a restart, and Claude workspaces resume their conversation
+- Clean-up of leftover branches and worktree folders
+
+**Canvas and boards**
+- Infinite, zoomable canvas with a minimap
+- Boards you name, colour, resize and snap together; workspaces move between them by dragging
+- Live preview of every terminal on its card
+- Workspaces can be collapsed to their title bar
+- Boards that sort themselves: collect workspaces that need input, have finished or have stopped, and send them back afterwards
+- Several projects (one repository each), switched from the sidebar
+- Pop-out windows: a terminal or a whole project in its own window, e.g. on a second monitor
+
+**Status and notifications**
+- Status of every workspace in words and colour: Working, Needs input, Idle, Exited, Error
+- System notification and amber card when an agent needs you; counts per board in the sidebar
+- Ctrl/⌘+J jumps to the next terminal that needs input, in any project
+- Keep a laptop awake with the lid closed while agents run
+
+**Notes and tasks**
+- Sticky notes with text and checklists; items link to workspaces, show their live status and tick themselves when done
+- Task boards with numbered tasks (T-1, T-2, …), notes, briefs and closing notes
+- Open a task to start its workspace, or bring back the one already working on it
+- Drag tasks and text to reorder them
+
+**Master terminal and automation**
+- A master Claude Code docked at the side of each project that plans and runs the work through workspaces
+- Local MCP server with 94 tools: anything you can do in the app, Claude can do too
+- Works with Claude Code started outside Aerie, with one setup command
+
+**Conversations**
+- Summary view: a Claude conversation as a readable transcript, with a short summary and an outline of each prompt
+- Search the conversations of every workspace, or of all projects
+
+**Terminal**
+- Real PTYs (ConPTY on Windows, forkpty on macOS)
+- Scrollback, selection and copy, clickable links, Shift+Enter for new lines
+- Mouse support for programs like vim and htop, wide characters (CJK, emoji)
+- Custom buttons in the terminal that type a prompt or run a script
+
+**Sync and sharing**
+- Encrypted (AES-GCM) snapshot of your setup pushed to a git repository you own, restored on another Mac or PC
+- Optional sync of Claude conversations
+- Export a setup for a colleague: presets, MCP servers, project scripts and settings in one `.aerie-setup` file, secrets left out
+
+**Look**
+- Dark and light themes, terminal colours and fonts, interface size, canvas backgrounds
+
+## Screenshots
+
+**See which agent needs you.** A workspace waiting for an answer, one ready for review, and a note that follows them.
 
 ![A workspace waiting for an answer, one done and ready for review, and a note that follows them](.github/screenshots/boards.png)
 
-- **Live previews.** Each card shows its terminal as it runs, with a status in words and colour: *Working*,
-  *Needs input*, *Idle*, *Exited* or *Error*.
-- **Notifications.** When an agent asks a question, its card and board turn amber, the sidebar counts it and the
-  system shows a notification. **Ctrl/⌘+J** jumps to the next terminal that needs you, in any project.
-- **Boards that sort themselves.** A board can collect the workspaces that need input, have finished or have
-  stopped, such as a *Questions* column, and send them back to their own board once that's over.
-- **Notes linked to the work.** Checklist items link to workspaces, show their live status and can tick themselves
-  when the work is done.
-
-### One task, one branch, one terminal
-
-![New workspace: choose the agent, the task and the branch](.github/screenshots/new-workspace.png)
-
-- Aerie creates a **branch and worktree** for each workspace from the base branch you choose, or uses a checkout you
-  already have. Before it closes a workspace, Aerie lists any uncommitted files and unmerged commits.
-- **Agent presets** start Claude Code, Codex, a plain shell or your own command, with arguments and environment
-  variables. The task can be passed to the agent, so it starts working right away.
-- Projects can share **MCP servers** with every agent started in them, run setup scripts for new workspaces and copy
-  files such as `.env` into each worktree.
-- When you restart Aerie, every terminal comes back, and Claude workspaces resume their conversation.
-
-### A master agent that runs the canvas for you
+**The master terminal** creates workspaces and keeps the note up to date.
 
 ![The master terminal, docked at the side, creating workspaces and keeping the note up to date](.github/screenshots/master.png)
 
-Every project has a **master terminal**, a Claude Code docked at the side (**Ctrl/⌘+Shift+M**). It can use Aerie
-itself: it creates workspaces, waits for them, reads their output, answers or moves them, keeps notes up to date and
-cleans up finished branches. Ask it something like *"split the release checklist into workspaces and tell me when one
-needs me"*.
-
-Aerie runs a local **MCP server** with 94 tools, so any Claude Code can do everything you can do in the app (see
-[Let Claude drive Aerie](#let-claude-drive-aerie)).
-
-### Task boards
+**Task boards** with numbered tasks and the live status of their workspaces.
 
 ![A task board with numbered tasks, their live workspace status and closing notes](.github/screenshots/task-board.png)
 
-A **task board** keeps numbered tasks (T-1, T-2, …) with notes, briefs and closing notes. **Open** on a task starts a
-workspace for it, or brings back the one already working on it. Drag tasks to reorder them.
-
-### Read what an agent did without scrolling the terminal
+**Summary view:** the conversation, a short summary and an outline of each prompt.
 
 ![Summary: the conversation, a short summary and an outline of each prompt](.github/screenshots/summary.png)
 
-**Ctrl/⌘+Shift+Y** shows a Claude conversation as a readable transcript, with a short summary and an outline of what
-happened after each prompt: files changed, commands run, failures and questions. Click a point in the outline to jump
-to it. **Ctrl/⌘+Shift+F** searches the conversations of every workspace.
+**New workspace:** choose the agent, the task and the branch.
 
-### And more
-
-- **Pop-out windows.** Open a terminal or a whole project in its own window, for example on a second monitor.
-- **A proper terminal.** Scrollback, selection and copy, clickable links, mouse support for programs like vim and
-  htop, wide characters, and Shift+Enter for new lines in Claude Code.
-- **Sync between computers.** Push an encrypted snapshot of your setup to a git repository you own (**Ctrl/⌘+S**)
-  and restore it on another Mac or PC. Claude conversations can be synced too if you turn that on.
-- **Share a setup with a colleague.** Export presets, MCP servers, project scripts and settings to one
-  `.aerie-setup` file. Secrets are left out, and your colleague chooses what to import.
-- **Your look.** Dark and light themes, terminal colours and fonts, interface size, and canvas backgrounds.
-- **Keep working with the lid closed.** A toggle keeps a laptop awake while agents run.
+![New workspace: choose the agent, the task and the branch](.github/screenshots/new-workspace.png)
 
 ## Install
 
