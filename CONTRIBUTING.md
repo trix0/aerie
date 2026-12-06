@@ -45,6 +45,8 @@ terminal; in git projects on its own branch and worktree), a `Project` is one re
   `CheckRow`, `Notice`, the buttons, `NavLayout`). Don't style Material components one by one.
 - `AERIE_PREVIEWS=1 ./gradlew test --tests app.aerie.ui.DialogPreviews` draws every dialog, dark and light, into
   `build/dialog-previews/`.
+- `AERIE_SHOWCASE=1 ./gradlew test --tests app.aerie.ui.ShowcasePreviews` draws the README's screenshots (a made-up
+  project) into `build/showcase/`; copy them to `.github/screenshots/` when the UI changes.
 - UI text is in English. A status is always shown with text or an icon, never by colour alone.
 
 ## Privacy
