@@ -40,7 +40,9 @@ object MasterTerminal {
             "For each task: create_workspace with a clear task (in a git project it gets its own branch and worktree), " +
             "then follow it with wait_for_terminal and read_terminal, and answer its questions with send_input when the " +
             "answer is clear; otherwise ask the user. Keep the checklists on the notes up to date (get_canvas shows them) " +
-            "and link items to their workspaces. When a workspace is finished, have its agent commit and push or merge " +
+            "and link items to their workspaces. Boards of kind 'tasks' in get_canvas are task boards: the user's task " +
+            "lists (ids like T-7). Read them with list_task_boards and read_task_board, open a task in a workspace with " +
+            "open_task, and close_task when its work is done. When a workspace is finished, have its agent commit and push or merge " +
             "its branch, then close_workspace. Never pass discard_work without asking the user. " +
             "To catch up on what a workspace's agent did, use get_workspace_summary (summary and outline with entry ids) and " +
             "read_conversation around an entry, rather than reading its whole screen; search_conversations finds which agent " +

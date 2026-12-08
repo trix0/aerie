@@ -22,6 +22,7 @@ class JsonSummaryRepository(private val dir: File = File(AppData.dir, "summaries
             coveredUpTo = m["coveredUpTo"] as? String,
             madeAtMillis = (m["madeAt"] as? Number)?.toLong(),
             keep = m["keep"] == true,
+            focus = (m["focus"] as? String)?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -36,6 +37,7 @@ class JsonSummaryRepository(private val dir: File = File(AppData.dir, "summaries
                     "coveredUpTo" to summary.coveredUpTo,
                     "madeAt" to summary.madeAtMillis,
                     "keep" to summary.keep,
+                    "focus" to summary.focus,
                 ),
             ),
         )

@@ -736,6 +736,7 @@ private fun WorkspaceSummary(
             state, enabled,
             onUpdate = { services.summaries.update(id) },
             onKeep = { services.summaries.setKeep(id, it) },
+            onAsk = { services.summaries.summarizeAbout(id, it) },
         ),
     )
 }

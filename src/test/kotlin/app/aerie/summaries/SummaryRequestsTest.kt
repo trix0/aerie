@@ -46,6 +46,19 @@ class SummaryRequestsTest {
         assertNull(SummaryRequests.read("not json", request, keep = false, now = 0L))
     }
 
+    @Test fun `a summary about a subject asks Claude about it, keeps it, and a new subject starts over`() {
+        val request = SummaryRequests.request(null, entries, focus = "why\ncheckout fails")
+        assertTrue(request.prompt.startsWith("Developer's question: why checkout fails\n\n"))
+        assertEquals(SummaryRequests.FOCUSED_PROMPT, SummaryRequests.systemPrompt("why checkout fails"))
+        assertEquals(SummaryRequests.SYSTEM_PROMPT, SummaryRequests.systemPrompt(null))
+        assertTrue("Developer's question" !in SummaryRequests.request(null, entries).prompt)
+        val summary = SummaryRequests.read("""{"points":[]}""", request, keep = true, now = 1L, focus = "why checkout fails")!!
+        assertEquals("why checkout fails", summary.focus)
+        assertEquals("a3#0", summary.coveredUpTo) // nothing about it yet, but these entries were read
+        assertEquals(Summary(keep = true, focus = "how sync works"), summary.refocused("  how sync works "))
+        assertNull(summary.refocused(" ").focus)
+    }
+
     @Test fun `only entries after the covered one are new, and a conversation rewritten under it starts over`() {
         val t = Transcript() + entries.map { TranscriptItem.Entry(it) }
         assertEquals(listOf("a2#0", "a3#0"), Summary(coveredUpTo = "a1#0").newEntries(t).map { it.id })

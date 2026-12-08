@@ -108,10 +108,17 @@ class DialogPreviews {
                         app.aerie.summaries.domain.SummaryPoint("Tax is now rounded on the total too, as you chose, and committed.", listOf("a10#0", "a12#0")),
                     ),
                     coveredUpTo = "a13#0", madeAtMillis = System.currentTimeMillis() - 4 * 60_000, keep = true,
+                    focus = "Why were checkout totals off by a cent?",
                 )
                 app.aerie.ui.summaries.SummarySplit(
                     "t_1", { sampleConversation }, androidx.compose.ui.Modifier.padding(20.dp),
                     claude = app.aerie.ui.summaries.ClaudeSummary(app.aerie.summaries.application.SummaryState(summary), true, {}, {}),
+                )
+            }
+            shot("summary-ask-$theme") {
+                app.aerie.ui.summaries.SummarySplit(
+                    "t_1", { sampleConversation }, androidx.compose.ui.Modifier.padding(20.dp),
+                    claude = app.aerie.ui.summaries.ClaudeSummary(app.aerie.summaries.application.SummaryState(), true, {}, {}),
                 )
             }
             shot("summary-search-$theme") {

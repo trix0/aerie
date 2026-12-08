@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,13 +36,15 @@ import kotlinx.coroutines.delay
 
 /**
  * What the summary panel shows and does: the [state] of the conversation's Claude summary, whether summaries are
- * [enabled] (Settings › Summaries), and the actions: make or update it now, keep it up to date even while not shown.
+ * [enabled] (Settings › Summaries), and the actions: update it now, keep it up to date even while not shown, and
+ * [onAsk]: summarize the conversation about what the user wants to know from it (blank: what happened in it).
  */
 class ClaudeSummary(
     val state: SummaryState,
     val enabled: Boolean,
     val onUpdate: () -> Unit,
     val onKeep: (Boolean) -> Unit,
+    val onAsk: (String) -> Unit = {},
 )
 
 /** The Claude summary of a conversation: points that jump to what they cite, its status, and its controls. */
@@ -68,24 +71,33 @@ fun ClaudeSummaryPanel(claude: ClaudeSummary, selected: String?, modifier: Modif
             verticalArrangement = Arrangement.spacedBy(Space.xxs),
         ) {
             state.error?.let { Notice(NoticeKind.Error, it, Modifier.padding(bottom = Space.s)) }
+            val made = summary?.coveredUpTo != null
+            // Asking (again): open until a summary is made, and while the user changes the question.
+            var asking by remember(summary?.focus, made) { mutableStateOf(false) }
             when {
                 !claude.enabled -> HelpText(
                     "Summaries by Claude are off (Settings › Summaries). The outline below is made without AI.",
                     Modifier.padding(horizontal = Space.xs),
                 )
-                summary == null || summary.points.isEmpty() -> {
-                    if (state.running) {
-                        Notice(NoticeKind.Progress, "Claude is reading the conversation and writing the summary…")
-                    } else {
-                        HelpText(
-                            "A few sentences on what this agent was asked, did, and what is still open, each pointing at where it " +
-                                "happened. Written by your own Claude Code: it counts toward your Claude usage.",
-                            Modifier.padding(horizontal = Space.xs, vertical = Space.xs),
-                        )
-                        Box(Modifier.padding(Space.xs)) { PrimaryButton("Summarize with Claude", claude.onUpdate) }
+                (!made && !state.running) || asking -> AskBox(
+                    summary?.focus.orEmpty(),
+                    onAsk = { asking = false; claude.onAsk(it) },
+                    onCancel = if (made) ({ asking = false }) else null,
+                )
+                else -> {
+                    FocusLine(summary?.focus, onChange = if (state.running) null else ({ asking = true }))
+                    when {
+                        summary == null || summary.points.isEmpty() -> when {
+                            state.running -> Notice(NoticeKind.Progress, "Claude is reading the conversation and writing the summary…")
+                            summary?.focus != null -> HelpText(
+                                "Nothing in this conversation is about that yet.",
+                                Modifier.padding(horizontal = Space.xs, vertical = Space.xs),
+                            )
+                            else -> HelpText("Nothing to summarize yet.", Modifier.padding(horizontal = Space.xs, vertical = Space.xs))
+                        }
+                        else -> summary.points.forEach { point -> SummaryPointRow(point, selected in point.entries) { onPoint(point) } }
                     }
                 }
-                else -> summary.points.forEach { point -> SummaryPointRow(point, selected in point.entries) { onPoint(point) } }
             }
         }
         if (claude.enabled && summary?.coveredUpTo != null) {
@@ -96,6 +108,42 @@ fun ClaudeSummaryPanel(claude: ClaudeSummary, selected: String?, modifier: Modif
                 )
             }
         }
+    }
+}
+
+/** Asks what the user wants to know from the conversation; the summary is written about that. */
+@Composable
+private fun AskBox(initial: String, onAsk: (String) -> Unit, onCancel: (() -> Unit)?) {
+    var text by remember(initial) { mutableStateOf(initial) }
+    Column(Modifier.padding(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+        Field(
+            text, { text = it }, "What do you want to know from this conversation?",
+            placeholder = "e.g. How does sync handle a conflict?",
+            help = "Claude reads the whole conversation and writes only about that, each point linked to where it was said. " +
+                "Leave it empty for what the agent was asked, did and left open. Written by your own Claude Code: it " +
+                "counts toward your Claude usage.",
+            singleLine = false, minLines = 2, maxLines = 5,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+            PrimaryButton("Summarize with Claude", { onAsk(text.trim()) })
+            if (onCancel != null) QuietButton("Cancel", onCancel)
+        }
+    }
+}
+
+/** What the summary is about, and a way to ask about something else ([onChange] null: not now). */
+@Composable
+private fun FocusLine(focus: String?, onChange: (() -> Unit)?) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = Space.xs, bottom = Space.s),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.s),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
+            HelpText(if (focus != null) "About" else "About the whole session")
+            if (focus != null) Text(focus, style = AerieType.label, color = AerieColors.text)
+        }
+        if (onChange != null) QuietButton("Ask something else", onChange)
     }
 }
 

@@ -500,7 +500,9 @@ class McpTools(
             "get_canvas",
             "List every board (a user-named group, like a column) on a project's canvas with its workspaces, and the " +
                 "canvas's sticky notes with their checklists (linked items show their workspace's status). Workspaces: ids, titles, commands, branches, setup (preparing, ready, failed, missing) and live terminal status " +
-                "(Starting, Working, NeedsInput, Idle, Exited, Error). Call this first to see what exists.",
+                "(Starting, Working, NeedsInput, Idle, Exited, Error). A board with kind 'tasks' is a task board: it holds " +
+                "numbered tasks (T-7) and text, not workspaces; read them with read_task_board (list_task_boards lists them all). " +
+                "Call this first to see what exists.",
             listOf(project),
         ) { a -> automation.canvas(a.project) },
 
@@ -981,9 +983,17 @@ class McpTools(
         Tool(
             "summarize_workspace",
             "Make or update a workspace's summary with the user's own Claude Code (in the background; it counts toward the user's Claude " +
-                "usage, so only when the outline is not enough). keep=true keeps it up to date after each of the agent's turns.",
-            listOf(terminal, Param("keep", "boolean", "Keep it up to date after each turn (default: unchanged)"), project),
-        ) { a -> summaries.summarize(a.string("workspace"), a.project, a.bool("keep")) },
+                "usage, so only when the outline is not enough). keep=true keeps it up to date after each of the agent's turns. " +
+                "about: what the user wants to know from the conversation (e.g. 'how sync handles conflicts'); the summary then " +
+                "covers only that subject, explained so the user need not read the conversation. A new 'about' replaces the " +
+                "summary the user sees in Aerie; ask the user before changing theirs.",
+            listOf(
+                terminal,
+                Param("keep", "boolean", "Keep it up to date after each turn (default: unchanged)"),
+                Param("about", "string", "The subject to summarize the conversation about; empty: the whole session (default: unchanged)"),
+                project,
+            ),
+        ) { a -> summaries.summarize(a.string("workspace"), a.project, a.bool("keep"), a.stringOrNull("about")) },
 
         Tool(
             "read_conversation",

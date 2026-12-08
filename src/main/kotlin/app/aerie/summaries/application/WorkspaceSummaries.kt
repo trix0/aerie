@@ -89,6 +89,22 @@ class WorkspaceSummaries(
         if (keep) update(terminal)
     }
 
+    /**
+     * Summarize [terminal]'s conversation about [focus], what the user wants to know from it (blank: what the agent was
+     * asked, did and left open). A new focus starts the summary over; the same one only brings it up to date.
+     */
+    fun summarizeAbout(terminal: TerminalId, focus: String?) {
+        val id = conversationOf(terminal) ?: return
+        val current = stateOf(terminal).summary ?: Summary()
+        val next = current.refocused(focus)
+        if (next.focus != current.focus || current.coveredUpTo == null) {
+            // A run still going finishes the old focus first; it is redone at once with the new one (see update).
+            runCatching { repository.save(id, next) }
+            states.update { it + (id to (it[id] ?: SummaryState()).copy(summary = next, error = null)) }
+        }
+        update(terminal)
+    }
+
     /** An agent paused (finished its turn, or asks something): its summary follows if it is shown or kept. */
     fun onPause(terminal: TerminalId) {
         val id = conversationOf(terminal) ?: return
@@ -101,6 +117,7 @@ class WorkspaceSummaries(
     fun update(terminal: TerminalId) {
         if (!enabled()) return
         val id = conversationOf(terminal) ?: return
+        stateOf(terminal) // loaded from disk before the state below is set, which would hide the saved summary
         synchronized(this) {
             if (id in running) { again += id; return }
             running += id
@@ -130,9 +147,12 @@ class WorkspaceSummaries(
         val fresh = summary.newEntries(transcript)
         if (fresh.isEmpty()) return
         for (part in SummaryRequests.parts(fresh)) {
-            val request = SummaryRequests.request(summary.takeIf { it.points.isNotEmpty() }, part)
-            val answer = summarizer.summarize(SummaryRequests.SYSTEM_PROMPT, request.prompt, SummaryRequests.SCHEMA, model())
-            summary = SummaryRequests.read(answer, request, summary.keep, clock.nowMillis())
+            val focus = summary.focus
+            val request = SummaryRequests.request(summary.takeIf { it.points.isNotEmpty() }, part, focus)
+            val answer = summarizer.summarize(SummaryRequests.systemPrompt(focus), request.prompt, SummaryRequests.SCHEMA, model())
+            // The user asked about something else meanwhile: this answer is not wanted (the next run starts over).
+            if (states.value[id]?.summary?.focus != focus) return
+            summary = SummaryRequests.read(answer, request, states.value[id]?.summary?.keep ?: summary.keep, clock.nowMillis(), focus)
                 ?: throw SummarizerException("Claude's answer could not be read. Try again.")
             repository.save(id, summary)
             val shownSummary = summary

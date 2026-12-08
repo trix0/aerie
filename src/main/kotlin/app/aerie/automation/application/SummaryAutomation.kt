@@ -36,6 +36,8 @@ class SummaryAutomation(
             "entries" to (transcript?.entries?.size ?: 0),
             "summary" to state.summary?.let { s ->
                 mapOf(
+                    // What the user asked the summary to be about; null: the whole session.
+                    "about" to s.focus,
                     "points" to s.points.map { mapOf("text" to it.text, "entries" to it.entries) },
                     "updatedSecondsAgo" to s.madeAtMillis?.let { (clock.nowMillis() - it) / 1000 },
                     "upToDate" to (transcript != null && s.newEntries(transcript).isEmpty()),
@@ -54,11 +56,11 @@ class SummaryAutomation(
         )
     }
 
-    fun summarize(workspaceRef: String, projectRef: String?, keep: Boolean?): Map<String, Any?> {
+    fun summarize(workspaceRef: String, projectRef: String?, keep: Boolean?, about: String? = null): Map<String, Any?> {
         val (id, _) = terminalNamed(workspaceRef, projectRef)
         if (conversations.refresh(id) == null) throw AutomationException("This terminal has no conversation on this computer to summarize.")
         keep?.let { summaries.setKeep(id, it) }
-        summaries.update(id)
+        if (about != null) summaries.summarizeAbout(id, about) else summaries.update(id)
         return summary(workspaceRef, projectRef, 5) + ("note" to "Summarizing in the background with the user's Claude Code; call get_workspace_summary in a while.")
     }
 

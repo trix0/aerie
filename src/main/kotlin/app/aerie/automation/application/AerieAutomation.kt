@@ -1209,10 +1209,12 @@ class AerieAutomation(
             null -> null
         },
         "sendBack" to board.rule?.sendBack,
-        // A task board holds tasks (see list_tasks), never workspaces.
-        "taskBoard" to board.tasks?.let { mapOf("prefix" to it.prefix, "ids" to "${it.prefix}-<number>") },
-        "workspaces" to board.workspaces.map { workspaceView(it) },
-    )
+        // "tasks": a task board, holding numbered tasks and text (read_task_board), never workspaces. "workspaces": the rest.
+        "kind" to if (board.isTaskBoard) "tasks" else "workspaces",
+        "taskBoard" to board.tasks?.let {
+            mapOf("prefix" to it.prefix, "ids" to "${it.prefix}-<number>", "read" to "read_task_board board=${board.id.value}")
+        },
+    ) + if (board.isTaskBoard) emptyMap() else mapOf("workspaces" to board.workspaces.map { workspaceView(it) })
 
     private fun workspaceView(workspace: Workspace): Map<String, Any?> {
         val status = statuses.value[workspace.id]

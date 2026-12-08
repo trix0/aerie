@@ -7,14 +7,20 @@ data class SummaryPoint(val text: String, val entries: List<String>)
 
 /**
  * A conversation's summary written by Claude: [points] in order, up to entry [coveredUpTo] (later entries are not
- * in it yet), made at [madeAtMillis]. [keep]: the user asked for it to be kept up to date even while not shown.
+ * in it yet), made at [madeAtMillis]. [focus]: what the user wants to know from the conversation (e.g. "how sync
+ * works"); the summary is about that subject only. Null: what the agent was asked, did and left open. [keep]: the
+ * user asked for it to be kept up to date even while not shown.
  */
 data class Summary(
     val points: List<SummaryPoint> = emptyList(),
     val coveredUpTo: String? = null,
     val madeAtMillis: Long? = null,
     val keep: Boolean = false,
+    val focus: String? = null,
 ) {
+    /** This summary started over about [focus] (blank: no focus): nothing covered yet, [keep] stays. */
+    fun refocused(focus: String?): Summary = Summary(keep = keep, focus = focus?.trim()?.takeIf { it.isNotEmpty() })
+
     /** The entries of [transcript] this summary does not cover yet (sub-agents' left out). */
     fun newEntries(transcript: Transcript): List<TranscriptEntry> {
         val entries = transcript.entries.filter { !it.subAgent }
@@ -31,6 +37,9 @@ data class Summary(
  * and a point citing nothing known is dropped: every point can be clicked.
  */
 object SummaryRequests {
+    /** The system prompt for a summary about [focus] (see [Summary.focus]), or of the whole session without one. */
+    fun systemPrompt(focus: String?): String = if (focus == null) SYSTEM_PROMPT else FOCUSED_PROMPT
+
     const val SYSTEM_PROMPT =
         "You keep a running summary of a coding agent's session for the developer who started it. You get the previous " +
             "summary (points P1, P2…, possibly none) and the session's new entries (e1, e2…). Return the whole updated " +
@@ -38,6 +47,17 @@ object SummaryRequests {
             "decided, changed, found, or is still open (questions waiting for the developer, failing tests). Merge and " +
             "drop points so it stays short. Every point cites the entries it comes from (entries) and/or the previous " +
             "points it continues (previous). Do not invent anything that is not in the entries."
+
+    const val FOCUSED_PROMPT =
+        "A developer had a long conversation with a coding agent and wants to know one thing from it, given as the " +
+            "developer's question. You get the summary written so far about that subject (points P1, P2…, possibly none) and " +
+            "the conversation's new entries (e1, e2…). Return the whole updated summary of what the conversation says about " +
+            "the developer's question, and only that: how things work, what was explained, decided or changed about it, and " +
+            "what is still open or unclear. Leave out everything unrelated to the question. Write it so the developer " +
+            "understands the subject without reading the conversation: at most 12 points, in the order that explains it best, " +
+            "each one to three sentences in plain words; where the agent corrected itself, keep only what turned out true. " +
+            "Every point cites the entries it comes from (entries) and/or the previous points it continues (previous). If " +
+            "nothing so far is about the question, return no points. Do not invent anything that is not in the entries."
 
     /** The JSON Schema the answer must follow. */
     const val SCHEMA =
@@ -65,10 +85,11 @@ object SummaryRequests {
         return parts
     }
 
-    fun request(previous: Summary?, entries: List<TranscriptEntry>): Request {
+    fun request(previous: Summary?, entries: List<TranscriptEntry>, focus: String? = null): Request {
         val labels = LinkedHashMap<String, String>()
         val points = LinkedHashMap<String, List<String>>()
         val prompt = buildString {
+            focus?.let { append("Developer's question: ").append(it.replace('\n', ' ')).append("\n\n") }
             append("Previous summary:\n")
             if (previous == null || previous.points.isEmpty()) append("(none)\n")
             previous?.points?.forEachIndexed { i, p ->
@@ -87,7 +108,7 @@ object SummaryRequests {
     }
 
     /** The updated summary from the summarizer's [answer] (its JSON), or null when it cannot be read. */
-    fun read(answer: String, request: Request, keep: Boolean, now: Long): Summary? {
+    fun read(answer: String, request: Request, keep: Boolean, now: Long, focus: String? = null): Summary? {
         val root = runCatching { MiniJson.parse(answer) }.getOrNull() as? Map<*, *> ?: return null
         val list = root["points"] as? List<*> ?: return null
         val points = list.mapNotNull { raw ->
@@ -98,7 +119,7 @@ object SummaryRequests {
             (p["entries"] as? List<*>).orEmpty().forEach { label -> request.entryLabels[label as? String]?.let(cited::add) }
             if (cited.isEmpty()) null else SummaryPoint(text, cited.toList())
         }
-        return Summary(points, request.lastEntry, now, keep)
+        return Summary(points, request.lastEntry, now, keep, focus)
     }
 
     /** An entry in the short form the summarizer reads. */
