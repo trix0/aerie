@@ -66,21 +66,29 @@ fun TaskBoardSettingsDialog(
     boards: List<Board>,
     canChangePrefix: Boolean,
     error: String?,
-    onSave: (prefix: String, workspaceBoard: Board?) -> Unit,
+    onSave: (prefix: String, workspaceBoard: Board?, primary: Boolean) -> Unit,
     onCancel: () -> Unit,
+    /** The canvas's primary task board now, if another one is. */
+    otherPrimary: Board? = null,
 ) {
     val spec = board.tasks ?: return
     var prefix by remember { mutableStateOf(spec.prefix) }
     var target by remember { mutableStateOf(boards.firstOrNull { it.id == spec.workspaceBoard }) }
+    var primary by remember { mutableStateOf(spec.primary) }
     val clean = TaskBoardSpec.cleanPrefix(prefix)
     DialogFrame(
-        "Task board settings", onCancel, onSubmit = { if (clean != null) onSave(prefix, target) }, width = 480.dp,
+        "Task board settings", onCancel, onSubmit = { if (clean != null) onSave(prefix, target, primary) }, width = 480.dp,
         subtitle = board.title,
         footer = {
             QuietButton("Cancel", onCancel)
-            PrimaryButton("Save", { onSave(prefix, target) }, enabled = clean != null)
+            PrimaryButton("Save", { onSave(prefix, target, primary) }, enabled = clean != null)
         },
     ) {
+        CheckRow(
+            primary, { primary = it }, "Primary task board",
+            "The canvas's main task list: Claude uses it when no task board is named. One per canvas" +
+                (otherPrimary?.let { if (primary) ": “${it.title}” stops being primary." else "; now “${it.title}”." } ?: "."),
+        )
         Field(
             prefix, { prefix = it }, "Id prefix", mono = true, enabled = canChangePrefix,
             help = if (canChangePrefix) "Tasks get the ids ${clean ?: "?"}-1, ${clean ?: "?"}-2, …"

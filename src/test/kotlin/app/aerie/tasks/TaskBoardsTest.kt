@@ -196,6 +196,24 @@ class TaskBoardsTest {
         val c = Canvas().createTaskBoard(BoardId("a_t"), "Working tasks", TaskBoardSpec("T", BoardId("a_run")), WorldPoint(0f, 0f)).canvas
         repo.save(c)
         assertEquals(TaskBoardSpec("T", BoardId("a_run")), repo.load()!!.board(BoardId("a_t"))!!.tasks)
+        repo.save(c.setPrimaryTaskBoard(BoardId("a_t")).canvas)
+        assertEquals(BoardId("a_t"), repo.load()!!.primaryTaskBoard?.id)
+    }
+
+    @Test fun `a canvas has at most one primary task board`() {
+        var c = Canvas()
+            .createTaskBoard(BoardId("a_t"), "Working", TaskBoardSpec("T"), WorldPoint(0f, 0f)).canvas
+            .createTaskBoard(BoardId("a_b"), "Bugs", TaskBoardSpec("B", primary = true), WorldPoint(500f, 0f)).canvas
+            .createBoard(BoardId("a_run"), "Running", WorldPoint(1000f, 0f)).canvas
+        assertEquals(BoardId("a_b"), c.primaryTaskBoard?.id) // created as primary
+        c = c.setPrimaryTaskBoard(BoardId("a_t")).canvas
+        assertEquals(listOf(BoardId("a_t")), c.taskBoards.filter { it.tasks!!.primary }.map { it.id }) // the other one unmarked
+        assertEquals(c, c.setPrimaryTaskBoard(BoardId("a_run")).canvas) // an ordinary board cannot be primary
+        c = c.setTaskBoardSpec(BoardId("a_t"), TaskBoardSpec("W")).canvas
+        assertEquals(BoardId("a_t"), c.primaryTaskBoard?.id) // a prefix change keeps it primary…
+        c = c.setTaskBoardSpec(BoardId("a_b"), TaskBoardSpec("B", primary = true)).canvas
+        assertEquals(BoardId("a_t"), c.primaryTaskBoard?.id) // …and cannot make a second one
+        assertNull(c.setPrimaryTaskBoard(null).canvas.primaryTaskBoard)
     }
 
     @Test fun `tasks and briefs sync as their own part, without home-folder rewriting`() {

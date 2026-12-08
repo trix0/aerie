@@ -68,7 +68,7 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                 "tint" to a.tint?.name,
                 "rule" to a.rule?.let { mapOf("collect" to it.collect.name, "sendBack" to it.sendBack) },
                 "layer" to a.layer,
-                "tasks" to a.tasks?.let { t -> mapOf("prefix" to t.prefix, "workspaceBoard" to t.workspaceBoard?.value) },
+                "tasks" to a.tasks?.let { t -> mapOf("prefix" to t.prefix, "workspaceBoard" to t.workspaceBoard?.value, "primary" to t.primary) },
                 "workspaces" to a.workspaces.map { c ->
                     mapOf(
                         "id" to c.id.value,
@@ -134,7 +134,7 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                         Collect.entries.firstOrNull { it.name == r["collect"] }?.let { BoardRule(it, r["sendBack"] as? Boolean ?: true) }
                     },
                     tasks = (a["tasks"] as? Map<*, *>)?.let { t ->
-                        (t["prefix"] as? String)?.let { TaskBoardSpec(it, (t["workspaceBoard"] as? String)?.let(::BoardId)) }
+                        (t["prefix"] as? String)?.let { TaskBoardSpec(it, (t["workspaceBoard"] as? String)?.let(::BoardId), t["primary"] == true) }
                     },
                     workspaces = (a["workspaces"] as List<*>).map { it as Map<*, *> }.map { c ->
                         val r = rectOf(c["rect"] as Map<*, *>)
@@ -202,7 +202,7 @@ class JsonCanvasRepository(private val file: File) : CanvasRepository {
                     },
                 )
             },
-        )
+        ).let { canvas -> canvas.setPrimaryTaskBoard(canvas.primaryTaskBoard?.id).canvas } // at most one primary, even in an edited file
     }
 
     private fun code(c: WorkspaceCode) =

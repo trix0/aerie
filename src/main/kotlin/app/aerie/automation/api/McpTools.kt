@@ -671,25 +671,29 @@ class McpTools(
                 Param("title", "string", "Title, e.g. 'Working tasks'", required = true),
                 Param("prefix", "string", "Id prefix: letters and digits, starting with a letter, e.g. T, B, INT", required = true),
                 Param("workspace_board", "string", "Board (id or title) that workspaces opened from its tasks go to (default: asked each time)"),
+                Param("primary", "boolean", "Make it the canvas's primary task board (the one used when no task board is named; it replaces the current one)"),
                 project,
             ),
-        ) { a -> tasks().createBoard(a.string("title"), a.string("prefix"), a.stringOrNull("workspace_board"), a.project) },
+        ) { a -> tasks().createBoard(a.string("title"), a.string("prefix"), a.stringOrNull("workspace_board"), a.project, a.bool("primary") ?: false) },
 
         Tool(
             "update_task_board",
-            "Change a task board's prefix (only while it has issued no number) or the board its tasks' workspaces go to " +
-                "(workspace_board; '' to ask each time). Rename it with rename_board, delete it with delete_board (its tasks are kept aside).",
+            "Change a task board's prefix (only while it has issued no number), the board its tasks' workspaces go to " +
+                "(workspace_board; '' to ask each time), or whether it is the canvas's primary task board (at most one per canvas: " +
+                "marking one unmarks the other). Rename it with rename_board, delete it with delete_board (its tasks are kept aside).",
             listOf(
                 Param("board", "string", "Task board id, title or prefix", required = true),
                 Param("prefix", "string", "New id prefix"),
                 Param("workspace_board", "string", "Board id or title for workspaces opened from its tasks; '' to clear"),
+                Param("primary", "boolean", "true: make it the primary task board; false: unmark it (then none is primary)"),
                 project,
             ),
-        ) { a -> tasks().updateBoard(a.string("board"), a.stringOrNull("prefix"), a.stringOrNull("workspace_board"), a.project) },
+        ) { a -> tasks().updateBoard(a.string("board"), a.stringOrNull("prefix"), a.stringOrNull("workspace_board"), a.project, a.bool("primary")) },
 
         Tool(
             "list_task_boards",
-            "List a project's task boards: id, title, prefix, the next id they will issue, open and closed counts.",
+            "List a project's task boards: id, title, prefix, whether it is the primary one, the next id they will issue, open and closed counts. " +
+                "Task tools use the primary task board when no board is given.",
             listOf(project),
         ) { a -> tasks().listBoards(a.project) },
 
@@ -700,19 +704,19 @@ class McpTools(
                 "terminal runs, its status). Closed tasks drop out 14 days after closing unless all is true or states are given. " +
                 "Fast: no network, no agents.",
             listOf(
-                Param("board", "string", "Task board id, title or prefix", required = true),
+                Param("board", "string", "Task board id, title or prefix (default: the primary task board)"),
                 Param("states", "array", "Only these states: open, done, parked (default: open, and closed in the last 14 days)", itemType = "string"),
                 Param("all", "boolean", "Include tasks closed more than 14 days ago (default false)"),
                 project,
             ),
-        ) { a -> tasks().list(a.string("board"), a.stringsOrNull("states"), a.bool("all") ?: false, a.project) },
+        ) { a -> tasks().list((a.stringOrNull("board") ?: ""), a.stringsOrNull("states"), a.bool("all") ?: false, a.project) },
 
         Tool(
             "get_task",
             "Everything about one task: its fields, closing note and every earlier note (history), dates, the workspace names " +
                 "it was worked under, its brief (and whether it was edited by hand), and unlinked workspaces that look like it.",
-            listOf(Param("board", "string", "Task board id, title or prefix", required = true), Param("task", "string", "Task id (T-7) or number", required = true), project),
-        ) { a -> tasks().get(a.string("board"), a.string("task"), a.project) },
+            listOf(Param("board", "string", "Task board id, title or prefix (default: the primary task board)"), Param("task", "string", "Task id (T-7) or number", required = true), project),
+        ) { a -> tasks().get((a.stringOrNull("board") ?: ""), a.string("task"), a.project) },
 
         Tool(
             "find_task",
@@ -731,7 +735,7 @@ class McpTools(
                 "leave verdict empty when nobody concluded anything. Tasks from another system's record (source) cannot be " +
                 "deleted later, only parked.",
             listOf(
-                Param("board", "string", "Task board id, title or prefix", required = true),
+                Param("board", "string", "Task board id, title or prefix (default: the primary task board)"),
                 Param("title", "string", "The task's wording, one line", required = true),
                 Param("verdict", "string", "One line: what an investigation concluded (default: empty)"),
                 Param("links", "array", "Links (Jira, GitHub, Slack …)", itemType = "string"),
@@ -746,7 +750,7 @@ class McpTools(
             ),
         ) { a ->
             tasks().add(
-                a.string("board"), a.string("title"), taskEdit(a, title = false), a.stringOrNull("source"), a.stringOrNull("source_ref"),
+                (a.stringOrNull("board") ?: ""), a.string("title"), taskEdit(a, title = false), a.stringOrNull("source"), a.stringOrNull("source_ref"),
                 a.strings("aliases"), a.stringOrNull("after"), a.number("number")?.toInt(), a.project,
             )
         },
@@ -756,7 +760,7 @@ class McpTools(
             "Change a task's title, verdict, links (replaces them), assignee or investigated, add aliases, or mark it seen again " +
                 "in its source (seen: true). Its number, state and notes are not changed here (close_task, reopen_task).",
             listOf(
-                Param("board", "string", "Task board id, title or prefix", required = true),
+                Param("board", "string", "Task board id, title or prefix (default: the primary task board)"),
                 Param("task", "string", "Task id (T-7) or number", required = true),
                 Param("title", "string", "New wording"),
                 Param("verdict", "string", "One line ('' to clear)"),
@@ -767,7 +771,7 @@ class McpTools(
                 Param("seen", "boolean", "Its source showed it again (updates last seen)"),
                 project,
             ),
-        ) { a -> tasks().update(a.string("board"), a.string("task"), taskEdit(a, title = true), a.bool("seen") ?: false, a.project) },
+        ) { a -> tasks().update((a.stringOrNull("board") ?: ""), a.string("task"), taskEdit(a, title = true), a.bool("seen") ?: false, a.project) },
 
         Tool(
             "close_task",
@@ -775,60 +779,60 @@ class McpTools(
                 "why — reassigned, overtaken, dropped). Closing a closed task again updates its note; the old note is kept in its " +
                 "history. A missing note is allowed but answered with a warning. Closing never opens or closes a workspace.",
             listOf(
-                Param("board", "string", "Task board id, title or prefix", required = true),
+                Param("board", "string", "Task board id, title or prefix (default: the primary task board)"),
                 Param("task", "string", "Task id (T-7) or number", required = true),
                 Param("state", "string", "done or parked", required = true, enum = listOf("done", "parked")),
                 Param("note", "string", "The closing note"),
                 project,
             ),
-        ) { a -> tasks().close(a.string("board"), a.string("task"), a.string("state"), a.stringOrNull("note").orEmpty(), a.project) },
+        ) { a -> tasks().close((a.stringOrNull("board") ?: ""), a.string("task"), a.string("state"), a.stringOrNull("note").orEmpty(), a.project) },
 
         Tool(
             "reopen_task",
             "Open a closed task again. Its closing note is kept in its history.",
-            listOf(Param("board", "string", "Task board id, title or prefix", required = true), Param("task", "string", "Task id (T-7) or number", required = true), project),
-        ) { a -> tasks().reopen(a.string("board"), a.string("task"), a.project) },
+            listOf(Param("board", "string", "Task board id, title or prefix (default: the primary task board)"), Param("task", "string", "Task id (T-7) or number", required = true), project),
+        ) { a -> tasks().reopen((a.stringOrNull("board") ?: ""), a.string("task"), a.project) },
 
         Tool(
             "delete_task",
             "Delete a task the user added (the red ✕): it leaves the board; its number is never issued again. Tasks from another " +
                 "system (source) cannot be deleted: park them. Only when the user asks.",
-            listOf(Param("board", "string", "Task board id, title or prefix", required = true), Param("task", "string", "Task id (T-7) or number", required = true), project),
-        ) { a -> tasks().delete(a.string("board"), a.string("task"), a.project) },
+            listOf(Param("board", "string", "Task board id, title or prefix (default: the primary task board)"), Param("task", "string", "Task id (T-7) or number", required = true), project),
+        ) { a -> tasks().delete((a.stringOrNull("board") ?: ""), a.string("task"), a.project) },
 
         Tool(
             "set_task_text",
             "The free text between a task board's tasks: without block, add a text block (after a task id or block id, default " +
                 "at the end); with block, change its text, or remove it (remove: true). Returns the board's content in order.",
             listOf(
-                Param("board", "string", "Task board id, title or prefix", required = true),
+                Param("board", "string", "Task board id, title or prefix (default: the primary task board)"),
                 Param("block", "string", "Text block id to change or remove"),
                 Param("text", "string", "The text (any number of lines)"),
                 Param("after", "string", "For a new block: after this task id or block id"),
                 Param("remove", "boolean", "Remove the block (default false)"),
                 project,
             ),
-        ) { a -> tasks().text(a.string("board"), a.stringOrNull("block"), a.stringOrNull("text"), a.stringOrNull("after"), a.bool("remove") ?: false, a.project) },
+        ) { a -> tasks().text((a.stringOrNull("board") ?: ""), a.stringOrNull("block"), a.stringOrNull("text"), a.stringOrNull("after"), a.bool("remove") ?: false, a.project) },
 
         Tool(
             "move_task_block",
             "Rearrange a task board (the ⠿ handle): move a task or a text block after another one, to the top, or to a " +
                 "position. Text blocks that end up next to each other become one. Returns the board's content in order.",
             listOf(
-                Param("board", "string", "Task board id, title or prefix", required = true),
+                Param("board", "string", "Task board id, title or prefix (default: the primary task board)"),
                 Param("block", "string", "The task id (T-7) or text block id to move", required = true),
                 Param("after", "string", "Put it after this task id or block id; \"top\" puts it first"),
                 Param("index", "number", "Or: its position among all blocks, 0 = top"),
                 project,
             ),
-        ) { a -> tasks().move(a.string("board"), a.string("block"), a.stringOrNull("after"), a.number("index")?.toInt(), a.project) },
+        ) { a -> tasks().move((a.stringOrNull("board") ?: ""), a.string("block"), a.stringOrNull("after"), a.number("index")?.toInt(), a.project) },
 
         Tool(
             "get_task_brief",
             "A task's brief: the markdown handoff its agent starts from (title, the task's wording, resolved links, findings, " +
                 "open questions, a first move), whether it was edited by hand, and its file.",
-            listOf(Param("board", "string", "Task board id, title or prefix", required = true), Param("task", "string", "Task id (T-7) or number", required = true), project),
-        ) { a -> tasks().getBrief(a.string("board"), a.string("task"), a.project) },
+            listOf(Param("board", "string", "Task board id, title or prefix (default: the primary task board)"), Param("task", "string", "Task id (T-7) or number", required = true), project),
+        ) { a -> tasks().getBrief((a.stringOrNull("board") ?: ""), a.string("task"), a.project) },
 
         Tool(
             "set_task_brief",
@@ -836,14 +840,14 @@ class McpTools(
                 "replace: true, and one edited by hand since a tool wrote it only with replace_edited: true (ask the user first). " +
                 "Keep an empty '## Open questions' section rather than leaving it out; never invent what a task means.",
             listOf(
-                Param("board", "string", "Task board id, title or prefix", required = true),
+                Param("board", "string", "Task board id, title or prefix (default: the primary task board)"),
                 Param("task", "string", "Task id (T-7) or number", required = true),
                 Param("text", "string", "The brief, markdown", required = true),
                 Param("replace", "boolean", "Replace a brief written by a tool (default false)"),
                 Param("replace_edited", "boolean", "Replace a brief edited by hand (default false)"),
                 project,
             ),
-        ) { a -> tasks().setBrief(a.string("board"), a.string("task"), a.string("text"), a.bool("replace") ?: false, a.bool("replace_edited") ?: false, a.project) },
+        ) { a -> tasks().setBrief((a.stringOrNull("board") ?: ""), a.string("task"), a.string("text"), a.bool("replace") ?: false, a.bool("replace_edited") ?: false, a.project) },
 
         Tool(
             "open_task",
@@ -854,7 +858,7 @@ class McpTools(
                 "name is refused (slug_taken), never changed. Workspaces that look like the task's but are not linked come back " +
                 "as candidate: ask the user, then link_task_workspace, or call again with ignore_candidates.",
             listOf(
-                Param("board", "string", "Task board id, title or prefix", required = true),
+                Param("board", "string", "Task board id, title or prefix (default: the primary task board)"),
                 Param("task", "string", "Task id (T-7) or number", required = true),
                 Param("slug", "string", "The workspace name the user confirmed (becomes the branch and folder)"),
                 Param("workspace_board", "string", "Board for the new workspace (default: the task board's workspace board)"),
@@ -864,7 +868,7 @@ class McpTools(
             ),
         ) { a ->
             tasks().open(
-                a.string("board"), a.string("task"), a.stringOrNull("slug"), a.stringOrNull("workspace_board"),
+                (a.stringOrNull("board") ?: ""), a.string("task"), a.stringOrNull("slug"), a.stringOrNull("workspace_board"),
                 a.bool("adopt_folder") ?: false, a.bool("ignore_candidates") ?: false, a.project,
             )
         },
@@ -874,12 +878,12 @@ class McpTools(
             "Link a task to an existing workspace of its project (after the user confirmed it is the task's), or unlink it " +
                 "(omit workspace). The task keeps the workspace's name and finds it again live; the workspace is not changed.",
             listOf(
-                Param("board", "string", "Task board id, title or prefix", required = true),
+                Param("board", "string", "Task board id, title or prefix (default: the primary task board)"),
                 Param("task", "string", "Task id (T-7) or number", required = true),
                 Param("workspace", "string", "Workspace id or title (omit to unlink)"),
                 project,
             ),
-        ) { a -> tasks().link(a.string("board"), a.string("task"), a.stringOrNull("workspace"), a.project) },
+        ) { a -> tasks().link((a.stringOrNull("board") ?: ""), a.string("task"), a.stringOrNull("workspace"), a.project) },
 
         Tool(
             "import_tasks",
@@ -889,7 +893,7 @@ class McpTools(
                 "another system), note_history. reserve: numbers that were issued but are not brought now; they stay unused " +
                 "except to bring those tasks back later (add_task with number). Briefs come after, with set_task_brief.",
             listOf(
-                Param("board", "string", "Task board id, title or prefix", required = true),
+                Param("board", "string", "Task board id, title or prefix (default: the primary task board)"),
                 Param("tasks", "array", "The tasks", required = true, itemType = "object"),
                 Param("reserve", "array", "Numbers to keep for tasks brought later", itemType = "number"),
                 Param("next_at_least", "number", "The old store's own next number, if higher than any task's"),
@@ -897,7 +901,7 @@ class McpTools(
             ),
         ) { a ->
             tasks().import(
-                a.string("board"), a.objects("tasks"), a.stringsOrNull("reserve").orEmpty().map { it.toDouble().toInt() },
+                (a.stringOrNull("board") ?: ""), a.objects("tasks"), a.stringsOrNull("reserve").orEmpty().map { it.toDouble().toInt() },
                 a.number("next_at_least")?.toInt(), a.project,
             )
         },
@@ -906,8 +910,8 @@ class McpTools(
             "read_task_board",
             "A task board as markdown, to show or read out: its text as written, its tasks as table rows (id, task, state with " +
                 "note, workspace, verdict, links). Closed tasks older than 14 days only with all.",
-            listOf(Param("board", "string", "Task board id, title or prefix", required = true), Param("all", "boolean", "Include old closed tasks"), project),
-        ) { a -> tasks().readOut(a.string("board"), a.bool("all") ?: false, a.project) },
+            listOf(Param("board", "string", "Task board id, title or prefix (default: the primary task board)"), Param("all", "boolean", "Include old closed tasks"), project),
+        ) { a -> tasks().readOut((a.stringOrNull("board") ?: ""), a.bool("all") ?: false, a.project) },
 
         // ------------------------------------------------------------- workspaces
 

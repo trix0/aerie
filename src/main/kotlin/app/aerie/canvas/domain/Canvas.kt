@@ -237,17 +237,37 @@ data class Canvas(
         if (taskBoardWithPrefix(spec.prefix) != null) return CanvasChange.none(this)
         val board = Board(
             id, cleanTitle(title, "Tasks"), WorldRect(at.x, at.y, size.width, size.height),
-            layout = BoardLayout.Free, layer = topLayer + 1, tasks = spec,
+            layout = BoardLayout.Free, layer = topLayer + 1, tasks = spec.copy(primary = false),
         )
-        return CanvasChange(copy(boards = boards + board), listOf(CanvasEvent.BoardCreated(id)))
+        val created = CanvasChange(copy(boards = boards + board), listOf(CanvasEvent.BoardCreated(id)))
+        return if (spec.primary) CanvasChange(created.canvas.setPrimaryTaskBoard(id).canvas, created.events) else created
     }
 
-    /** Changes a task board's prefix or workspace board; refused (no change) for a prefix another task board uses. */
+    /**
+     * Changes a task board's prefix or workspace board; refused (no change) for a prefix another task board uses.
+     * Whether it is primary does not change here (see [setPrimaryTaskBoard]).
+     */
     fun setTaskBoardSpec(id: BoardId, spec: TaskBoardSpec): CanvasChange {
         val board = board(id)?.takeIf { it.isTaskBoard } ?: return CanvasChange.none(this)
         if (taskBoardWithPrefix(spec.prefix)?.let { it.id != id } == true) return CanvasChange.none(this)
-        return CanvasChange(replace(board.copy(tasks = spec)), emptyList())
+        return CanvasChange(replace(board.copy(tasks = spec.copy(primary = board.tasks!!.primary))), emptyList())
     }
+
+    /**
+     * Makes task board [id] the canvas's primary one, and no other: there is at most one. Null: none is primary.
+     * No change when [id] is not a task board.
+     */
+    fun setPrimaryTaskBoard(id: BoardId?): CanvasChange {
+        if (id != null && board(id)?.isTaskBoard != true) return CanvasChange.none(this)
+        val next = boards.map { b ->
+            val spec = b.tasks ?: return@map b
+            if (spec.primary == (b.id == id)) b else b.copy(tasks = spec.copy(primary = b.id == id))
+        }
+        return CanvasChange(copy(boards = next), emptyList())
+    }
+
+    /** The task board marked primary, if any. */
+    val primaryTaskBoard: Board? get() = boards.firstOrNull { it.tasks?.primary == true }
 
     /** The task board whose tasks are numbered with [prefix] (any case). */
     fun taskBoardWithPrefix(prefix: String): Board? = boards.firstOrNull { it.tasks?.prefix.equals(prefix, ignoreCase = true) }

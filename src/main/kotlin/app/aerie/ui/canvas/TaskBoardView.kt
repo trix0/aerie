@@ -227,6 +227,13 @@ fun TaskBoardView(
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
+                if (board.tasks?.primary == true) {
+                    BasicText(
+                        "★ Primary",
+                        style = TextStyle(color = AerieColors.noteMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                    )
+                }
                 if (all.isNotEmpty()) {
                     val done = all.count { it.state.closed }
                     BasicText(
@@ -237,7 +244,7 @@ fun TaskBoardView(
                 }
                 ToolbarButton("+ Text", "Add a block of free text") { current.onAddText() }
                 ToolbarButton(if (showClosed) "Closed ✓" else "Closed", "Show tasks closed more than 14 days ago") { showClosed = !showClosed }
-                ToolbarButton("⚙", "Task board settings: id prefix ($prefix-#), where workspaces go") { current.onSettings() }
+                ToolbarButton("⚙", "Task board settings: id prefix ($prefix-#), where workspaces go, primary") { current.onSettings() }
                 CloseButton(if (confirmDelete) "Delete board?" else null) {
                     if (confirmDelete || all.isEmpty()) current.onDelete() else confirmDelete = true
                 }

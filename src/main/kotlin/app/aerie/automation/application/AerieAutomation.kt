@@ -1212,7 +1212,7 @@ class AerieAutomation(
         // "tasks": a task board, holding numbered tasks and text (read_task_board), never workspaces. "workspaces": the rest.
         "kind" to if (board.isTaskBoard) "tasks" else "workspaces",
         "taskBoard" to board.tasks?.let {
-            mapOf("prefix" to it.prefix, "ids" to "${it.prefix}-<number>", "read" to "read_task_board board=${board.id.value}")
+            mapOf("prefix" to it.prefix, "ids" to "${it.prefix}-<number>", "primary" to it.primary, "read" to "read_task_board board=${board.id.value}")
         },
     ) + if (board.isTaskBoard) emptyMap() else mapOf("workspaces" to board.workspaces.map { workspaceView(it) })
 

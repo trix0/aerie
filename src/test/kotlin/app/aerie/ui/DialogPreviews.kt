@@ -263,7 +263,7 @@ class DialogPreviews {
             }
         }
         shot("new-task-board-$theme") { app.aerie.ui.canvas.NewTaskBoardDialog(null, { _, _ -> }, {}) }
-        shot("task-board-settings-$theme") { app.aerie.ui.canvas.TaskBoardSettingsDialog(taskBoard, listOf(board), canChangePrefix = false, error = null, onSave = { _, _ -> }, onCancel = {}) }
+        shot("task-board-settings-$theme") { app.aerie.ui.canvas.TaskBoardSettingsDialog(taskBoard, listOf(board), canChangePrefix = false, error = null, onSave = { _, _, _ -> }, onCancel = {}, otherPrimary = board) }
         shot("close-task-$theme") { app.aerie.ui.canvas.CloseTaskDialog("T-2", list.task(2)!!, { _, _ -> }, {}) }
         shot("task-details-$theme") {
             app.aerie.ui.canvas.TaskDialog(

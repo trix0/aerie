@@ -136,13 +136,15 @@ fun TaskBoardDialogs(
             val tasks by services.taskStores.flow(project, board.id).collectAsState()
             TaskBoardSettingsDialog(
                 board, ordinaryBoards, canChangePrefix = !tasks.hasIssued, error = ui.error,
-                onSave = { prefix, target ->
+                onSave = { prefix, target, primary ->
                     val error = tryTask {
                         services.changeTaskBoard(board.id, prefix, target?.id, clearWorkspaceBoard = target == null, project = project)
+                        if (primary != board.tasks?.primary) services.setPrimaryTaskBoard(board.id, primary, project)
                     }
                     onUi(error?.let { ui.copy(error = it) })
                 },
                 onCancel = { onUi(null) },
+                otherPrimary = canvas.primaryTaskBoard?.takeIf { it.id != board.id },
             )
         }
         is TaskUi.Close -> {

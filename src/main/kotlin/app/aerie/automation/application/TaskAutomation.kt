@@ -16,6 +16,7 @@ import app.aerie.tasks.application.ImportTasks
 import app.aerie.tasks.application.LinkTaskWorkspace
 import app.aerie.tasks.application.OpenTask
 import app.aerie.tasks.application.ReopenTask
+import app.aerie.tasks.application.SetPrimaryTaskBoard
 import app.aerie.tasks.application.SetTaskBrief
 import app.aerie.tasks.application.TaskBoardRef
 import app.aerie.tasks.application.TaskBoards
@@ -45,6 +46,7 @@ class TaskAutomation(
     private val workspaces: TaskWorkspaces,
     private val createTaskBoard: CreateTaskBoard,
     private val changeTaskBoard: ChangeTaskBoard,
+    private val setPrimaryTaskBoard: SetPrimaryTaskBoard,
     private val addTask: AddTask,
     private val editTask: EditTask,
     private val closeTask: CloseTask,
@@ -63,17 +65,19 @@ class TaskAutomation(
 ) {
     // ----------------------------------------------------------------- boards
 
-    fun createBoard(title: String, prefix: String, workspaceBoard: String?, projectRef: String?): Map<String, Any?> = guard {
+    fun createBoard(title: String, prefix: String, workspaceBoard: String?, projectRef: String?, primary: Boolean = false): Map<String, Any?> = guard {
         val project = projectOf(projectRef)
         val id = createTaskBoard(title, prefix, project = project.id)
         workspaceBoard?.takeIf { it.isNotBlank() }?.let { changeTaskBoard(id, workspaceBoard = boardOf(it, project.id.value).second.id, project = project.id) }
+        if (primary) setPrimaryTaskBoard(id, true, project.id)
         boardView(boards.ref(id, project.id))
     }
 
-    fun updateBoard(boardRef: String, prefix: String?, workspaceBoard: String?, projectRef: String?): Map<String, Any?> = guard {
+    fun updateBoard(boardRef: String, prefix: String?, workspaceBoard: String?, projectRef: String?, primary: Boolean? = null): Map<String, Any?> = guard {
         val ref = taskBoard(boardRef, projectRef)
         val wb = workspaceBoard?.let { if (it.isBlank()) null else boardOf(it, ref.project.id.value).second.id }
         changeTaskBoard(ref.board.id, prefix?.takeIf { it.isNotBlank() }, wb, clearWorkspaceBoard = workspaceBoard?.isBlank() == true, project = ref.project.id)
+        primary?.let { setPrimaryTaskBoard(ref.board.id, it, ref.project.id) }
         boardView(boards.ref(ref.board.id, ref.project.id))
     }
 
@@ -308,6 +312,7 @@ class TaskAutomation(
             "id" to ref.board.id.value,
             "title" to ref.board.title,
             "prefix" to ref.prefix,
+            "primary" to ref.spec.primary,
             "nextId" to ref.idOf(list.next),
             "open" to list.tasks.count { !it.state.closed },
             "closed" to list.tasks.count { it.state.closed },
@@ -364,6 +369,13 @@ class TaskAutomation(
         val project = projectOf(projectRef)
         val canvas = boards.projects.canvasOf(project.id)?.canvas?.value ?: throw AutomationException("Project '${project.name}' no longer exists.")
         val r = ref.trim()
+        if (r.isEmpty()) {
+            val primary = canvas.primaryTaskBoard ?: throw AutomationException(
+                "No task board given, and ${project.name} has no primary task board (update_task_board primary=true marks one). Task boards: " +
+                    canvas.taskBoards.joinToString { "'${it.title}' (${it.tasks!!.prefix})" }.ifEmpty { "none yet (create_task_board)" },
+            )
+            return TaskBoardRef(project, primary)
+        }
         val board = canvas.taskBoards.firstOrNull { it.id.value == r }
             ?: canvas.taskBoards.firstOrNull { it.tasks!!.prefix.equals(r.removeSuffix("-"), ignoreCase = true) }
             ?: canvas.taskBoards.filter { it.title.equals(r, ignoreCase = true) }.singleOrNull()
